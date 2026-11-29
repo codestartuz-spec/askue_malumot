@@ -198,3 +198,10 @@ Qashqadaryo bo'limi o'z tuman PDF'lari bilan o'zgarishsiz qoladi.
 
 ### v14c — PDF yuklash: ikki bosqichli jarayon (Qashqadaryo / Respublika / AG)
 1. **Serverga yuklash** (progress 0–100%), 2. **PDF o'qish va bazaga yozish** orqa fonda (worker). «Yuklangan sanalar» jadvalida holat ko'rinadi: *Yuklanmoqda → Navbatda → PDF o'qilmoqda → Yuklandi* (xato bo'lsa sababi bilan, ✕ bilan yopiladi). Sahifani yopsa ham jarayon davom etadi. API: `POST /{bo'lim}/upload/start`, `GET /{bo'lim}/jobs` (eski sinxron `POST /upload` ham saqlangan). Jadval `pdf_jobs` (migratsiya 0005).
+
+
+## v15 — Kunlik yuklash: bir nechta fayl (generator qismlari)
+Generator katta Details faylini `…part001-of-008.csv.gz` ko'rinishida qismlarga bo'ladi. Endi "Ma'lumot yuklash"da
+barcha qismlarni **bir vaqtda** tanlash (Ctrl+A) yoki sudrab tashlash mumkin. Sahifa qismlar to'liqligini tekshiradi
+(yetishmasa — qaysi raqam yo'qligini ko'rsatadi), server qismlarni bitta oqim sifatida ketma-ket o'qiydi
+(2-qismdan takrorlangan sarlavha tashlanadi). Area uchun ham xuddi shunday.

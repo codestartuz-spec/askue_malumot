@@ -69,8 +69,76 @@ class _Capped(io.RawIOBase):
         return len(data)
 
 
+def _open_stream(path: str):
+    raw = open(path, "rb")
+    if path.lower().endswith(".gz"):
+        return raw, io.BufferedReader(_Capped(gzip.GzipFile(fileobj=raw), settings.max_unzipped_mb * 1048576), 1 << 20)
+    return raw, raw
+
+
+class _Parts(io.RawIOBase):
+    """Generator bo'laklarga bo'lgan fayl (…part001-of-008.csv.gz) ni bitta uzluksiz oqim sifatida o'qiydi.
+    Har bir qism alohida gzip; 2-qismdan boshlab takrorlangan sarlavha qatori tashlab yuboriladi."""
+
+    def __init__(self, paths: list[str]):
+        self.paths, self.i, self.cur, self.raw, self.buf, self.header, self.last = paths, 0, None, None, b"", None, b"\n"
+        self.total = 0
+
+    def readable(self):
+        return True
+
+    def _next(self) -> bool:
+        if self.i >= len(self.paths):
+            return False
+        self.raw, self.cur = _open_stream(self.paths[self.i])
+        first = self.cur.readline()
+        if self.i == 0:
+            self.header = first.strip()
+            self.buf = first
+        elif first.strip() != self.header:       # qismda sarlavha yo'q — bu ma'lumot qatori
+            self.buf = first
+        else:
+            self.buf = b""
+        self.i += 1
+        return True
+
+    def readinto(self, b):
+        while True:
+            if self.buf:
+                n = min(len(b), len(self.buf))
+                b[:n] = self.buf[:n]
+                self.last = self.buf[n - 1:n]
+                self.buf = self.buf[n:]
+                return n
+            if self.cur is None:
+                if not self._next():
+                    return 0
+                continue
+            chunk = self.cur.read(len(b))
+            if chunk:
+                self.buf = chunk
+                continue
+            self.cur.close()
+            self.raw.close()
+            self.cur = self.raw = None
+            if self.last != b"\n":                  # qism oxirida qator tugamagan bo'lsa — yopamiz
+                self.buf = b"\n"
+
+    def close(self):
+        if self.raw:
+            self.raw.close()
+        super().close()
+
+
+def part_files(path: str) -> list[str]:
+    return sorted(str(p) for p in Path(path).iterdir() if p.is_file())
+
+
 def open_csv(path: str):
-    """CSV/CSV.GZ ni oqim bilan o'qiydi (butun fayl xotiraga yuklanmaydi)."""
+    """CSV/CSV.GZ ni oqim bilan o'qiydi (butun fayl xotiraga yuklanmaydi). Papka bo'lsa — qismlarni ketma-ket."""
+    if os.path.isdir(path):
+        raw = _Parts(part_files(path))
+        return raw, csv.reader(io.TextIOWrapper(io.BufferedReader(raw, 1 << 20), encoding="utf-8-sig", newline=""))
     raw = open(path, "rb")
     if path.lower().endswith(".gz"):
         stream = io.BufferedReader(_Capped(gzip.GzipFile(fileobj=raw), settings.max_unzipped_mb * 1048576), 1 << 20)

@@ -11,22 +11,41 @@ const dateFromName = (n = '') => {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
 }
 
-function Drop({ label, hint, file, onFile, icon: Icon, accept = '.gz,.csv' }) {
+function Drop({ label, hint, file, onFile, icon: Icon, accept = '.gz,.csv', multiple = false }) {
   const ref = useRef(null)
   const [over, setOver] = useState(false)
   return (
     <div className={`drop ${over ? 'over' : ''} ${file ? 'has' : ''}`}
       onClick={() => ref.current.click()}
       onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); e.dataTransfer.files[0] && onFile(e.dataTransfer.files[0]) }}>
-      <input ref={ref} type="file" accept={accept} hidden onChange={(e) => e.target.files[0] && onFile(e.target.files[0])} />
+      onDrop={(e) => { e.preventDefault(); setOver(false); const fs = [...e.dataTransfer.files]; fs.length && onFile(multiple ? fs : fs[0]) }}>
+      <input ref={ref} type="file" accept={accept} multiple={multiple} hidden onChange={(e) => { const fs = [...e.target.files]; fs.length && onFile(multiple ? fs : fs[0]); e.target.value = '' }} />
       <div className="drop-ic"><Icon size={30} /></div>
       <b>{label}</b>
-      {file ? (<><span className="fname"><FileArchive size={15} />{file.name}</span><small>{(file.size / 1048576).toFixed(1)} MB</small>
+      {file ? (<><span className="fname"><FileArchive size={15} />{file.name}</span><small>{file.size != null ? `${(file.size / 1048576).toFixed(1)} MB` : file.note}</small>
         <button className="icon-btn x" onClick={(e) => { e.stopPropagation(); onFile(null) }} title="Olib tashlash"><X size={16} /></button></>)
         : <small>{hint}</small>}
     </div>
   )
+}
+
+const PART = /^(.*?)\.part(\d+)-of-(\d+)(\.csv(?:\.gz)?)$/i
+// Fayllar ro'yxati -> { name, size, note, error } (generator qismlari bo'lsa to'liqligini tekshiradi)
+function group(files) {
+  if (!files || !files.length) return null
+  const mb = (files.reduce((a, f) => a + f.size, 0) / 1048576).toFixed(1)
+  if (files.length === 1) {
+    const m = files[0].name.match(PART)
+    const err = m && +m[3] > 1 ? `${m[3]} qismdan faqat bittasi tanlangan — hammasini birga tanlang` : ''
+    return { name: files[0].name, size: files[0].size, error: err }
+  }
+  const ms = files.map((f) => f.name.match(PART))
+  if (ms.some((m) => !m)) return { name: `${files.length} ta fayl`, size: null, note: `${mb} MB`, error: "Bir nechta fayl faqat generator qismlari bo'lsa qabul qilinadi (…part001-of-008)" }
+  const total = +ms[0][3]
+  if (ms.some((m) => m[1] !== ms[0][1] || +m[3] !== total)) return { name: `${files.length} ta fayl`, size: null, note: `${mb} MB`, error: 'Turli fayllarning qismlari aralashib ketgan' }
+  const have = new Set(ms.map((m) => +m[2]))
+  const miss = []; for (let i = 1; i <= total; i++) if (!have.has(i)) miss.push(String(i).padStart(3, '0'))
+  return { name: `${ms[0][1]}${ms[0][4]} — ${files.length}/${total} qism`, size: null, note: `${mb} MB`, error: miss.length ? `Yetishmayotgan qism: ${miss.join(', ')}` : '' }
 }
 
 const STATUS = {
@@ -206,7 +225,7 @@ function DailyUpload() {
     catch (e) { toast(e.message, 'err') }
   }
   const toast = useToast()
-  const [area, setArea] = useState(null)
+  const [area, setArea] = useState(null)       // File[] | null
   const [details, setDetails] = useState(null)
   const [date, setDate] = useState('')
   const [sending, setSending] = useState(null)   // 0..1
@@ -229,11 +248,13 @@ function DailyUpload() {
     return () => clearInterval(id)
   }, [poll, jobs.some((j) => j.status === 'queued' || j.status === 'running')])
 
-  const pick = (setter) => (f) => { setter(f); const d = f && dateFromName(f.name); if (d) setDate(d) }
+  const pick = (setter) => (fs) => { const arr = fs ? [].concat(fs) : null; setter(arr); const d = arr && dateFromName(arr[0].name); if (d) setDate(d) }
+  const gA = group(area), gD = group(details)
+  const problem = (gA && gA.error) || (gD && gD.error)
   const send = async () => {
     const f = new FormData()
-    if (area) f.append('area', area)
-    if (details) f.append('details', details)
+    if (area) area.forEach((x) => f.append('area', x))
+    if (details) details.forEach((x) => f.append('details', x))
     if (date) f.append('snap_date', date)
     setSending(0)
     try {
@@ -251,17 +272,18 @@ function DailyUpload() {
       {!alive && <div className="alert"><Server size={18} />Worker (orqa fon jarayoni) ishlamayapti. <code>start.bat</code> orqali ishga tushiring — aks holda yuklangan fayllar navbatda turib qoladi.</div>}
       <div className="card pad">
         <div className="drops">
-          <Drop icon={UploadCloud} label="Area fayli (konsentratorlar)" hint="Area_Qashqadaryo_HETK-…csv.gz" file={area} onFile={pick(setArea)} />
-          <Drop icon={UploadCloud} label="Details fayli (hisoblagichlar)" hint="Details_Qashqadaryo_HETK-…csv.gz" file={details} onFile={pick(setDetails)} />
+          <Drop icon={UploadCloud} label="Area fayli (konsentratorlar)" hint="Area_Qashqadaryo_HETK-…csv.gz (bir nechta qism bo'lsa — hammasini tanlang)" multiple file={gA} onFile={pick(setArea)} />
+          <Drop icon={UploadCloud} label="Details fayli (hisoblagichlar)" hint="Details_…csv.gz yoki …part001-of-008 qismlari — hammasini birdan tanlang (Ctrl+A)" multiple file={gD} onFile={pick(setDetails)} />
         </div>
         <div className="upl-row">
           <label className="field inline"><span><CalendarDays size={15} />Ma'lumot sanasi</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <small className="hint">Sana fayl nomidan olinadi. Shu sana uchun dinamika jadvali avtomatik saqlanadi; xuddi shu sana qayta yuklansa, u yangilanadi.</small>
           <div className="spacer" />
-          <button className="btn primary big" disabled={(!area && !details) || sending !== null} onClick={send}>
+          <button className="btn primary big" disabled={(!area && !details) || !!problem || sending !== null} onClick={send}>
             <Rocket size={18} />{sending !== null ? `Yuborilmoqda ${Math.round(sending * 100)}%` : 'Yuklashni boshlash'}</button>
         </div>
         {sending !== null && <div className="progress"><div className="bar" style={{ width: `${sending * 100}%` }} /></div>}
+        {problem && <div className="alert"><XCircle size={18} />{problem}</div>}
         {(area || details) && !(area && details) && <div className="hint warn-hint">Eslatma: dinamika to'g'ri bo'lishi uchun ikkala faylni birga yuklash tavsiya etiladi.</div>}
       </div>
       <h3 className="sec-title">Yuklashlar tarixi</h3>

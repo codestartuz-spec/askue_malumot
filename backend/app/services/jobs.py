@@ -1,4 +1,5 @@
 import os
+import shutil
 import threading
 import time
 import traceback
@@ -92,7 +93,9 @@ def run_job(job_id: int) -> None:
                       {"m": msg[:1500], "t": datetime.now(), "i": job_id})
     finally:
         for p in (job["area_path"], job["details_path"]):
-            if p and os.path.exists(p):
+            if p and os.path.isdir(p):
+                shutil.rmtree(p, ignore_errors=True)
+            elif p and os.path.exists(p):
                 try:
                     os.remove(p)
                 except OSError:
