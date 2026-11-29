@@ -155,3 +155,21 @@ def test_streaming_ingest_small_roundtrip(tmp_path):
         c.execute(text("SELECT 1"))
     with eng.begin() as c:
         c.execute(text("DELETE FROM meters WHERE batch=777001"))
+
+
+def test_streaming_ingest_from_parts_dir(tmp_path):
+    """Generator qismlari (papka) — progress (tell) bilan to'liq ingest."""
+    from app.services import ingest
+    from app.db import engine as eng
+    rows = [[("Qarshi ShETK"), "TP-1", f"acc{i}", f"M{i:06d}", "t", "GPRS", "1", "1", "1", "38.8", "65.7",
+             "1", f"Nom {i}", "Manzil", "2026-11-20 10:00:00", "1", "1", "0", "0", "0", "0", "0"] for i in range(50)]
+    for n, chunk in enumerate((rows[:20], rows[20:])):
+        with gzip.open(tmp_path / f"part{n + 1:03d}.csv.gz", "wt", encoding="utf-8", newline="") as f:
+            w = csv.writer(f)
+            if n == 0:
+                w.writerow(ingest.DETAILS_COLS)
+            w.writerows(chunk)
+    res = ingest.ingest_details(str(tmp_path), 777002, lambda frac, stage, force=False: None)
+    assert res["meters"] == 50
+    with eng.begin() as c:
+        c.execute(text("DELETE FROM meters WHERE batch=777002"))

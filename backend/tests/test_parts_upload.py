@@ -60,3 +60,17 @@ def test_multi_part_upload_and_validation(client, make_user):
     # o'chirilganda papka ham o'chadi
     assert client.delete(f"/api/uploads/jobs/{j['id']}", headers=h).status_code == 200
     assert not os.path.exists(folders[0])
+
+
+def test_parts_tell_for_progress(tmp_path):
+    for i, f in enumerate(_parts(3)):
+        (tmp_path / f"part{i + 1:03d}.csv.gz").write_bytes(f[1][1])
+    total = sum(p.stat().st_size for p in tmp_path.iterdir())
+    raw, rd = ingest.open_csv(str(tmp_path))
+    last = 0
+    with raw:
+        for _ in rd:
+            t = raw.tell()
+            assert t >= last
+            last = t
+    assert last <= total

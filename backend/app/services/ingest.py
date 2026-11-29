@@ -87,6 +87,14 @@ class _Parts(io.RawIOBase):
     def readable(self):
         return True
 
+    def seekable(self):
+        return False
+
+    def tell(self):                                  # siqilgan baytlar bo'yicha jarayon (progress uchun)
+        done = sum(os.path.getsize(p) for p in self.paths[:max(self.i - 1, 0)]) if self.cur is not None else \
+            sum(os.path.getsize(p) for p in self.paths[:self.i])
+        return done + (self.raw.tell() if self.raw else 0)
+
     def _next(self) -> bool:
         if self.i >= len(self.paths):
             return False
@@ -267,7 +275,7 @@ _METER_SQL = (f"INSERT INTO meters ({_METER_COLS}) VALUES ({','.join(['%s'] * 19
 
 
 def ingest_details(path: str, batch: int, progress) -> dict:
-    size = max(os.path.getsize(path), 1)
+    size = max(sum(os.path.getsize(p) for p in part_files(path)) if os.path.isdir(path) else os.path.getsize(path), 1)
     with engine.begin() as conn:
         esps = {r[1]: r[0] for r in conn.execute(text("SELECT id,name FROM esps"))}
         trmap = {}
