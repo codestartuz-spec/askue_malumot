@@ -44,18 +44,6 @@ def test_parse_real_files():
     assert Decimal(k["h"]) == Decimal("-5974.652")
 
 
-def test_flags():
-    cfg = _cfg()
-    c = L.calc(*(Decimal(x) for x in ("24955.072", "828.212", "4984.240", "-5974.652", "8400.060")))
-    codes = {f["code"] for f in L.flags(c, None, cfg)}
-    assert {"neg", "diff"} <= codes and "loss" not in codes          # 19,3% < 20% chegara
-    hi = L.calc(*(Decimal(x) for x in (100, 0, 30, 35, 35)))
-    assert any(f["code"] == "loss" for f in L.flags(hi, None, cfg))
-    p = L.calc(*(Decimal(x) for x in (100, 0, 10, 50, 50)))
-    n = L.calc(*(Decimal(x) for x in (200, 0, 10, 50, 50)))
-    assert any(f["code"] == "jump" for f in L.flags(n, p, cfg))
-
-
 def test_export_roundtrip():
     p = _parse("loss_2026-10.xlsx")
     rows = [{"key": r["key"], "name": next(d["name"] for d in L.DEFAULT_CFG["districts"] if d["key"] == r["key"]),
@@ -91,11 +79,11 @@ def test_api_flow(client, admin, make_user):
     assert client.get("/api/loss/months/2026-09/form", headers=adder).status_code == 403
     # oktabr (manfiy qiymat bilan) kiritiladi, ogohlantirish chiqadi
     pv = client.post("/api/loss/months/2026-10/preview", json=_body(s10), headers=adder).json()
-    assert not pv["exists"] and any(f["code"] == "neg" for f in pv["flags"])
+    assert not pv["exists"] and "flags" not in pv
     r = client.put("/api/loss/months/2026-10", json=_body(s10), headers=editor)
     assert r.status_code == 200
     kos = next(x for x in r.json()["rows"] if x["key"] == "d09")
-    assert kos["h"] == -5974.652 and {f["code"] for f in kos["flags"]} >= {"neg", "diff"}
+    assert kos["h"] == -5974.652
 
     # yangilash: bitta qiymat o'zgaradi — tarixda eski/yangi qiymat
     rows = [dict(x) for x in s10["rows"]]
@@ -150,28 +138,28 @@ def test_parse_endpoint_and_settings(client, admin, make_user):
 
     _, cfgu = make_user(["loss.view", "loss.settings", "loss.add"])
     st = client.get("/api/loss/settings", headers=cfgu).json()
-    assert len(st["districts"]) == 17 and st["diff_pct"] == 10
+    assert len(st["districts"]) == 17 
     ds = [{"key": d["key"], "name": d["name"]} for d in st["districts"]]
     # yangi tuman qo'shish, nomini o'zgartirish, chegara
     ds[0]["name"] = "Бахористон тумани (янги)"
     ds.append({"key": "", "name": "Янги туман"})
-    r = client.put("/api/loss/settings", json={"districts": ds, "diff_pct": 12, "jump_pct": 25, "loss_pct": 18}, headers=cfgu)
+    r = client.put("/api/loss/settings", json={"districts": ds}, headers=cfgu)
     assert r.status_code == 200 and len(r.json()["districts"]) == 18 and r.json()["districts"][-1]["key"] == "d18"
     # takroriy nom rad etiladi
     dup = [*ds, {"key": "", "name": "янги туман"}]
-    assert client.put("/api/loss/settings", json={"districts": dup, "diff_pct": 12, "jump_pct": 25, "loss_pct": 18}, headers=cfgu).status_code == 400
+    assert client.put("/api/loss/settings", json={"districts": dup}, headers=cfgu).status_code == 400
     # forma endi 18 qator talab qiladi; ma'lumot kiritilgach tumanni o'chirib bo'lmaydi
     p = _parse("loss_2026-09.xlsx")
     rows = p["rows"] + [{"key": "d18", "b": "1", "c": "0", "e": "0", "h": "1", "i": "0"}]
     assert client.put("/api/loss/months/2026-08", json={"rows": p["rows"]}, headers=cfgu).status_code == 400
     assert client.put("/api/loss/months/2026-08", json={"rows": rows}, headers=cfgu).status_code == 200
     back = [d for d in ds if d["key"] != "d18"]
-    r = client.put("/api/loss/settings", json={"districts": back, "diff_pct": 12, "jump_pct": 25, "loss_pct": 18}, headers=cfgu)
+    r = client.put("/api/loss/settings", json={"districts": back}, headers=cfgu)
     assert r.status_code == 400 and "o'chirib bo'lmaydi" in r.json()["detail"]
     # sozlamani qayta tiklash (boshqa testlar uchun) va oyni tozalash
-    client.put("/api/loss/settings", json={"districts": ds[:17], "diff_pct": 10, "jump_pct": 30, "loss_pct": 20}, headers=admin) if False else None
+    client.put("/api/loss/settings", json={"districts": ds[:17]}, headers=admin) if False else None
     assert client.delete("/api/loss/months/2026-08", headers=admin).status_code == 200
-    ok = client.put("/api/loss/settings", json={"districts": ds[:17], "diff_pct": 10, "jump_pct": 30, "loss_pct": 20}, headers=admin)
+    ok = client.put("/api/loss/settings", json={"districts": ds[:17]}, headers=admin)
     assert ok.status_code == 200 and len(ok.json()["districts"]) == 17
 
 
@@ -201,7 +189,7 @@ def test_rank_target_district_history(client, admin, make_user):
     # reja: umumiy 15%, bitta tuman uchun 12%
     st["districts"][0]["target"] = 12
     body = {"districts": [{"key": d["key"], "name": d["name"], "target": d.get("target")} for d in st["districts"]],
-            "diff_pct": st["diff_pct"], "jump_pct": st["jump_pct"], "loss_pct": st["loss_pct"], "target_pct": 15}
+            "target_pct": 15}
     assert client.put("/api/loss/settings", json=body, headers=u).status_code == 200
     body["target_pct"] = 150
     assert client.put("/api/loss/settings", json=body, headers=u).status_code == 400
@@ -257,7 +245,7 @@ def test_permission_matrix(client, admin, make_user):
                      ("post", "/api/loss/parse", {"files": {"file": ("a.xlsx", blob)}})],
         "loss.history": [("get", "/api/loss/history", {})],
         "loss.download": [("get", "/api/loss/months/2026-10/download?fmt=xlsx", {})],
-        "loss.settings": [("get", "/api/loss/settings", {}), ("put", "/api/loss/settings", {"json": {k: st[k] for k in ("districts", "diff_pct", "jump_pct", "loss_pct", "target_pct")}})],
+        "loss.settings": [("get", "/api/loss/settings", {}), ("put", "/api/loss/settings", {"json": {k: st[k] for k in ("districts", "target_pct")}})],
     }
     every = ["loss.view", "loss.analysis", "loss.add", "loss.edit", "loss.download", "loss.history", "loss.delete", "loss.settings"]
     _, nobody = make_user([])

@@ -88,18 +88,8 @@ def _changes(old: dict, new: dict, cfg: dict) -> list[dict]:
 
 def _preview(db: Session, period: str, new: dict, cfg: dict) -> dict:
     old = L.load(db, [period])[period]
-    pp = L.prev_period(period)
-    prev = L.load(db, [pp])[pp]
-    fl = []
-    for k, name, v in L.ordered(cfg, new):
-        if not v:
-            continue
-        c = L.calc(**{x: v[x] for x in L.COLS})
-        pc = L.calc(**{x: prev[k][x] for x in L.COLS}) if k in prev else None
-        for f in L.flags(c, pc, cfg):
-            fl.append({"key": k, "name": name, **f})
     ch = _changes(old, new, cfg) if old else []
-    return {"exists": bool(old), "changes": ch[:300], "n_changes": len(ch), "flags": fl, "total": L.out(L.total(list(new.values()))),
+    return {"exists": bool(old), "changes": ch[:300], "n_changes": len(ch), "total": L.out(L.total(list(new.values()))),
             "old_total": L.out(L.total(list(old.values()))) if old else None}
 
 
@@ -108,7 +98,7 @@ def meta(db: Session = Depends(get_db), _: User = Depends(need("loss.view"))):
     cfg = L.get_cfg(db)
     ms = db.execute(select(LossMonth).order_by(LossMonth.period.desc())).scalars().all()
     n = dict(db.execute(select(LossRow.month_id, func.count()).group_by(LossRow.month_id)).all())
-    return {"districts": cfg["districts"], "cfg": {k: cfg[k] for k in ("diff_pct", "jump_pct", "loss_pct")},
+    return {"districts": cfg["districts"],
             "months": [{"period": m.period, "label": L.label(m.period), "rows": n.get(m.id, 0), "by": m.updated_by,
                         "at": m.updated_at.isoformat()} for m in ms]}
 
@@ -310,9 +300,6 @@ def get_settings(db: Session = Depends(get_db), _: User = Depends(need("loss.set
 
 class CfgIn(BaseModel):
     districts: list[dict]
-    diff_pct: float
-    jump_pct: float
-    loss_pct: float
     target_pct: float | None = None
 
 
@@ -323,6 +310,6 @@ def put_settings(body: CfgIn, db: Session = Depends(get_db), user: User = Depend
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     L.save_cfg(db, cfg)
-    log(db, user.username, "loss_sozlama", f"{len(cfg['districts'])} ta tuman; chegaralar {cfg['diff_pct']:g}/{cfg['jump_pct']:g}/{cfg['loss_pct']:g}; reja {cfg['target_pct'] if cfg['target_pct'] is not None else '—'}")
+    log(db, user.username, "loss_sozlama", f"{len(cfg['districts'])} ta tuman; reja {cfg['target_pct'] if cfg['target_pct'] is not None else '—'}")
     db.commit()
     return get_settings(db, user)

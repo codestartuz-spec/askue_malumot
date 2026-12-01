@@ -329,12 +329,10 @@ function MonthChips({ months, sel, onPick }) {
   )
 }
 
-function MonthTab({ period, goEdit, set, reloadMeta, can }) {
+function MonthTab({ period, can }) {
   const toast = useToast()
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
-  const [ask, setAsk] = useState(false)
-  const [open, setOpen] = useState(false)
   const [filt, setFilt] = useState('all')
   useEffect(() => {
     setD(null); setErr('')
@@ -343,13 +341,8 @@ function MonthTab({ period, goEdit, set, reloadMeta, can }) {
   const dl = async (fmt, mode) => {
     try { await download(`/loss/months/${period}/download${qs({ fmt, mode })}`, `Yoqotishlar_${period}.${fmt}`) } catch (e) { toast(e.message, 'err') }
   }
-  const del = async () => {
-    setAsk(false)
-    try { await api.del(`/loss/months/${period}`); toast(`${lab(period)} jadvali o'chirildi`); await reloadMeta(); set({ m: '' }) } catch (e) { toast(e.message, 'err') }
-  }
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!d) return <Spinner />
-  const fl = d.rows.filter((r) => r.flags?.length)
   const has = (r, code) => r.flags?.some((f) => f.code === code)
   const FILTERS = [
     { k: 'all', label: 'Hammasi', icon: Table2, fn: () => true },
@@ -369,21 +362,11 @@ function MonthTab({ period, goEdit, set, reloadMeta, can }) {
           { label: `PDF · ${d.label}`, run: () => dl('pdf', 'month') },
           { label: 'Excel · yil boshidan jamlanma', run: () => dl('xlsx', 'ytd') },
           { label: 'PDF · yil boshidan jamlanma', run: () => dl('pdf', 'ytd') }]} />}
-        {can('loss.edit') && <button className="btn amber sm" onClick={goEdit}><PencilLine size={15} />Tahrirlash</button>}
-        {can('loss.delete') && <button className="btn danger sm" onClick={() => setAsk(true)}><Trash2 size={15} />O'chirish</button>}
       </div>
       <div className="ffilter"><Filter size={15} />{FILTERS.filter((f) => f.k === 'all' || f.n > 0).map((f) => (
         <button key={f.k} className={`ff ${filt === f.k ? 'on' : ''}`} onClick={() => setFilt(f.k)}><f.icon size={13} />{f.label}<em>{f.n}</em></button>))}</div>
       <div className="card tcard"><BalanceTable rows={shown} total={d.total} />{shown.length === 0 && <div className="pad mut">Bu filtr bo'yicha tuman yo'q.</div>}</div>
       {filt !== 'all' && <small className="hint">«Jami» qatori filtrdan qat'i nazar barcha tumanlar bo'yicha hisoblangan.</small>}
-      {fl.length > 0 && (
-        <div className="card pad loss-flags">
-          <button className="lf-h" onClick={() => setOpen(!open)}><AlertTriangle size={17} />E'tibor talab etadigan joylar: <b>{fl.length} ta tuman</b>{open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>
-          {open && <ul>{fl.map((r) => <li key={r.key}><b>{r.name}</b>{r.flags.map((f, i) => <span key={i}>{f.text}</span>)}</li>)}</ul>}
-          <small className="hint">Bular xato emas, faqat e'tibor uchun belgi (chegaralar «Sozlamalar»da).</small>
-        </div>)}
-      {ask && <Confirm icon={Trash2} danger title="Oy jadvalini o'chirish" ok="Ha, o'chirish" onOk={del} onCancel={() => setAsk(false)}>
-        <b>{d.label}</b> jadvali o'chiriladi (qiymatlar «Tarix»da saqlanadi). Dashboard va yil boshidan jamlanma qayta hisoblanadi.</Confirm>}
     </>
   )
 }
@@ -459,7 +442,7 @@ function HeatTable({ hm }) {
   )
 }
 
-function Dash({ mode, period }) {
+function Dash({ mode, period, picker }) {
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -472,9 +455,10 @@ function Dash({ mode, period }) {
     const byDiff = [...dist].sort((a, b) => Math.abs(b.j) - Math.abs(a.j))
     return { dist, byDiff }
   }, [d])
-  if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
-  if (!d) return <Spinner />
-  if (d.empty) return <div className="card pad"><Empty icon={Database}>Bu davr uchun ma'lumot kiritilmagan.</Empty></div>
+  const bar = (extra) => <div className="home-bar"><CalendarRange size={16} />{mode === 'yil' ? 'Yil boshidan' : 'Oy'}: {picker}{extra}</div>
+  if (err) return <>{bar(null)}<div className="card pad"><Empty icon={Database}>{err}</Empty></div></>
+  if (!d) return <>{bar(null)}<Spinner /></>
+  if (d.empty) return <>{bar(null)}<div className="card pad"><Empty icon={Database}>Bu davr uchun ma'lumot kiritilmagan.</Empty></div></>
   const { cur, prev } = d
   const ytd = d.mode === 'ytd'
   const dl = (k) => (prev ? cur[k] - prev[k] : null)
@@ -483,8 +467,7 @@ function Dash({ mode, period }) {
   const cmp = prev ? ` ${d.prev_label}ga nisbatan` : ''
   return (
     <>
-      <div className="home-bar"><CalendarRange size={16} />{ytd ? 'Yil boshidan' : 'Oy'}: <b>{d.label}</b>{prev && <> • solishtirish: <b>{d.prev_label}</b></>}<span className="grow" />
-        {ytd && <span className="mut">{d.included.length} oy kiritilgan</span>}</div>
+      {bar(<>{prev && <span className="mut">• solishtirish: <b>{d.prev_label}</b></span>}<span className="grow" /><span className="mut">{ytd ? `${d.included.length} oy jamlangan` : `${d.periods?.length ?? ''} oy kiritilgan`}</span></>)}
       {ytd && d.missing.length > 0 && <div className="alert warn"><Info size={17} />Kiritilmagan oylar jamlanmaga kirmagan: {d.missing.join(', ')}</div>}
       <div className="kpis">
         <Kpi icon={Zap} label="Jami resurs (3)" value={cur.d} d={dl('d')} bad={false} tone="blue" sub={cmp ? undefined : undefined} />
@@ -546,11 +529,6 @@ function Dash({ mode, period }) {
       <section className="card tcard" style={{ marginTop: 14 }}>
         <DistTable rows={x.dist} total={cur} target={d.target} />
       </section>
-      {!ytd && d.flagged?.length > 0 && (
-        <div className="card pad loss-flags" style={{ marginTop: 14 }}>
-          <div className="lf-h"><AlertTriangle size={17} />E'tibor talab etadigan joylar: <b>{d.flagged.length} ta tuman</b></div>
-          <ul>{d.flagged.map((r) => <li key={r.key}><b>{r.name}</b>{r.flags.map((f, i) => <span key={i}>{f.text}</span>)}</li>)}</ul>
-        </div>)}
     </>
   )
 }
@@ -619,8 +597,9 @@ const nextMonth = (months) => {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
 
-function Entry({ meta, initial, onSaved, can }) {
+function Entry({ meta, initial, onSaved, onDeleted, can }) {
   const toast = useToast()
+  const [ask, setAsk] = useState(false)
   const [period, setPeriod] = useState(initial || nextMonth(meta.months))
   const [rows, setRows] = useState([])
   const [note, setNote] = useState('')
@@ -689,13 +668,20 @@ function Entry({ meta, initial, onSaved, can }) {
       setPrev(null); onSaved(period)
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
+  const del = async () => {
+    setAsk(false); setBusy(true)
+    try { await api.del(`/loss/months/${period}`); toast(`${lab(period)} jadvali o'chirildi`); await onDeleted() } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
   const T = totals
   return (
     <>
+      {ask && <Confirm icon={Trash2} danger title="Oy jadvalini o'chirish" ok="Ha, o'chirish" onOk={del} onCancel={() => setAsk(false)}>
+        <b>{lab(period)}</b> jadvali o'chiriladi (qiymatlar «Tarix»da saqlanadi). Dashboard va yil boshidan jamlanma qayta hisoblanadi.</Confirm>}
       <div className="home-bar"><PencilLine size={16} />Oy:
         <input type="month" value={period} onChange={(e) => { if (e.target.value) { setInfo(null); setPeriod(e.target.value) } }} />
         {valid && !denied && !loading && <span className={`lbadge ${exists ? 'upd' : 'new'}`}>{exists ? 'Mavjud oy — yangilanadi' : 'Yangi oy'}</span>}
         <span className="grow" />
+        {exists && can('loss.delete') && !denied && <button className="btn danger sm" disabled={busy} onClick={() => setAsk(true)}><Trash2 size={15} />Oyni o'chirish</button>}
         <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => pick(e.target.files[0])} />
         <button className="btn ghost sm" disabled={up !== null || !!denied} onClick={() => fileRef.current.click()}><Upload size={15} />{up !== null ? `${Math.round(up * 100)}%` : 'Excel fayldan to\'ldirish'}</button>
       </div>
@@ -857,16 +843,14 @@ export default function Loss({ section = 'jadval' }) {
       {needsMonth && noMonths && emptyBox('Hali birorta oy kiritilmagan.')}
       {tab === 'oylik' && sel && <>
         <MonthChips months={meta.months} sel={sel} onPick={(m) => set({ m })} />
-        <MonthTab key={sel} period={sel} can={can} goEdit={() => nav(`${BASE}/sozlamalar?t=kiritish&m=${sel}`)} set={set} reloadMeta={reloadMeta} /></>}
+        <MonthTab key={sel} period={sel} can={can} /></>}
       {tab === 'yillik' && (noMonths ? emptyBox('Hali birorta oy kiritilmagan.') : <YearTab meta={meta} can={can} />)}
       {tab === 'solishtirish' && (noMonths ? emptyBox('Solishtirish uchun oy kiritilmagan.') : <CompareTab months={meta.months} />)}
-      {(tab === 'oyma' || tab === 'yil') && sel && <>
-        <div className="home-bar"><CalendarRange size={16} />Oy:
-          <select value={sel} onChange={(e) => set({ m: e.target.value })}>{meta.months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>
-          <span className="mut">{meta.months.length} oy kiritilgan</span></div>
-        <Dash mode={tab} period={sel} /></>}
+      {(tab === 'oyma' || tab === 'yil') && sel && <Dash mode={tab} period={sel} picker={
+        <select value={sel} onChange={(e) => set({ m: e.target.value })}>{meta.months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>} />}
       {tab === 'kiritish' && <Entry key={sp.get('m') || 'new'} meta={meta} initial={sp.get('m') || ''} can={can}
-        onSaved={async (p) => { await reloadMeta(); nav(`${BASE}/jadval?m=${p}`) }} />}
+        onSaved={async (p) => { await reloadMeta(); nav(`${BASE}/jadval?m=${p}`) }}
+        onDeleted={async () => { await reloadMeta(); nav(`${BASE}/jadval`) }} />}
       {tab === 'tarix' && <HistoryTab months={meta.months} />}
       {tab === 'sozlamalar' && <SettingsTab reloadMeta={reloadMeta} />}
       {!tab && <div className="card pad denied">Bu bo'limga kirish uchun ruxsat berilmagan.</div>}
