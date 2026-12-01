@@ -289,3 +289,13 @@ def test_agq_flow_and_separation(client, make_user, admin):
     _, h2 = make_user(["ag.view"])
     assert all(x["end"] != "2026-12-01" for x in client.get("/api/ag", headers=h2).json())
     assert client.get("/api/agq", headers=h2).status_code == 403
+
+
+def test_worker_registry_knows_all_pdf_kinds():
+    """Alohida worker jarayoni faqat tasks.load_all() orqali modullarni yuklaydi — barcha PDF turlari shu yerda bo'lishi shart."""
+    import subprocess
+    import sys
+    code = "from app import tasks; tasks.load_all(); from app.routers import pdf_reports as p; print(sorted(p.KINDS))"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(pdfcheck.BASE), timeout=60).stdout
+    for k in ("republic", "nation", "ag", "agq"):
+        assert f"'{k}'" in out, out
