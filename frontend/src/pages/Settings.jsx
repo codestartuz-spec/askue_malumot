@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Bot, Megaphone, Users, Plus, Trash2, Send, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup } from 'lucide-react'
+import { Bot, Megaphone, Users, Plus, Trash2, Send, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Confirm, Spinner, useToast } from '../ui'
 import TgBotLink from '../TgBot'
 import SystemStatus from './SystemStatus'
 import Backup from './Backup'
+import Districts from './Districts'
+import Devices from './Devices'
+import Audit from './Audit'
 
 export default function Settings() {
   const { user, can, reload } = useAuth()
@@ -18,12 +21,15 @@ export default function Settings() {
   const [busy, setBusy] = useState('')
   const [ask, setAsk] = useState(null)       // tasdiqlash oynasi: { title, text, ok, run }
   const load = () => api.get('/telegram').then(setD).catch((e) => toast(e.message, 'err'))
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [])
+  useEffect(() => { if (!can('settings.manage')) return undefined; load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [])
 
   const TABS = [
     can('settings.manage') && { k: 'bot', label: 'Bot va guruh sozlamalari', icon: Settings2 },
     can('system.view') && { k: 'tizim', label: 'Tizim va server holati', icon: Activity },
     can('backup.manage') && { k: 'zaxira', label: 'Zaxira nusxa', icon: DatabaseBackup },
+    can('districts.manage') && { k: 'tumanlar', label: 'Tumanlar', icon: MapPinned },
+    user.is_super && { k: 'qurilmalar', label: 'Qurilmalar', icon: MonitorSmartphone },
+    can('audit.view') && { k: 'jurnal', label: 'Harakatlar jurnali', icon: ScrollText },
   ].filter(Boolean)
   const tab = TABS.find((t) => t.k === sp.get('t'))?.k || TABS[0].k
 
@@ -41,7 +47,7 @@ export default function Settings() {
     <div className="settings">
       <div className="card head-card">
         <div className="titles"><h2 className="ttl">Sozlamalar</h2>
-          <p className="sub">Telegram bot, kanal va guruhlar, tizim holati va zaxira nusxa.</p></div>
+          <p className="sub">Telegram bot, kanal va guruhlar, tizim holati, zaxira nusxa, tumanlar, qurilmalar va harakatlar jurnali.</p></div>
       </div>
 
       <div className="tabs" role="tablist">
@@ -53,6 +59,9 @@ export default function Settings() {
 
       {tab === 'tizim' && <SystemStatus />}
       {tab === 'zaxira' && <Backup />}
+      {tab === 'tumanlar' && <Districts />}
+      {tab === 'qurilmalar' && <Devices />}
+      {tab === 'jurnal' && <Audit />}
 
       {tab === 'bot' && (
         <div className="set-halves">

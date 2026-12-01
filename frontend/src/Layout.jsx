@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, HardHat, Users, ScrollText, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, MonitorSmartphone, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight } from 'lucide-react'
+import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -27,11 +27,8 @@ const NAV = [
   { to: '/aktlar/sozlamalar', icon: SlidersHorizontal, label: 'Yuklash va sozlamalar', any: ['akt.upload', 'akt.settings'] },
   { group: 'Boshqaruv' },
   { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
-  { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage'] },
+  { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view'] },
   { to: '/xodimlar', icon: Users, label: 'Xodimlar va ruxsatlar', perm: 'users.manage' },
-  { to: '/tumanlar', icon: MapPinned, label: 'Tumanlar', perm: 'districts.manage' },
-  { to: '/qurilmalar', icon: MonitorSmartphone, label: 'Qurilmalar', sadmin: true },
-  { to: '/jurnal', icon: ScrollText, label: 'Harakatlar jurnali', perm: 'audit.view' },
 ]
 
 function ProfileModal({ onClose }) {
