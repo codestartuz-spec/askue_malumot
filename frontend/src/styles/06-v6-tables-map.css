@@ -14,7 +14,7 @@
 
 /* footer: deyarli ko'rinmas */
 .app-foot{padding:16px 24px 18px;text-align:center;font-size:11px;letter-spacing:.02em;color:#9aa8c0;opacity:.75;user-select:none}
-.login-foot{position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:11px;color:#9aa8c0;opacity:.8;z-index:3;pointer-events:none}
+.login-foot{position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:11px;color:#4f6590;opacity:.85;text-shadow:0 1px 0 rgba(255,255,255,.7);z-index:3;pointer-events:none}
 
 /* kanal va guruhlar: jadval */
 .chat-table-wrap{border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:360px;background:#fff}

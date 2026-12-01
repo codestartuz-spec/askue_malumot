@@ -38,3 +38,6 @@
 .dev-table td.acts{vertical-align:middle;text-align:right}
 .dev-table td.mono svg{vertical-align:-1px;color:var(--mut)}
 
+/* Kirish sahifasi: tor ekranda karta chetga chiqib ketmasin */
+.login-wrap{grid-template-columns:minmax(0,1fr)}
+.login-card{margin-inline:auto}

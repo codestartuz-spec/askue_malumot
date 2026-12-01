@@ -63,10 +63,10 @@ export default function Login() {
   }
   return (
     <div className="login-wrap">
-      <EnergyBackground intensity={1.25} />
+      <EnergyBackground hud />
       {forgot ? <Forgot onBack={() => setForgot(false)} bot={bot} /> : (
       <form className="login-card" onSubmit={submit}>
-        <div className="login-logo"><Logo theme="dark" height={78} /></div>
+        <div className="login-logo"><Logo theme="light" height={96} /></div>
         <div className="login-title"><Zap size={18} /><span>ASKUE ma'lumot</span></div>
         <p className="login-sub">{region}</p>
         <label className="input-ic"><User size={18} /><input autoFocus placeholder="Login" value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" /></label>

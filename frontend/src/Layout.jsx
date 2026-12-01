@@ -109,7 +109,7 @@ export default function Layout({ children }) {
   useEffect(() => { const g = groupOf(loc.pathname); if (g) setOpenG(g) }, [loc.pathname])
   return (
     <div className={`shell ${collapsed ? 'collapsed' : ''}`}>
-      <EnergyBackground />
+      <EnergyBackground calm />
       <aside className={`side ${open ? 'open' : ''}`}>
         <div className="side-logo">
           <Logo theme="dark" height={64} />
