@@ -43,7 +43,10 @@ export default function App() {
           <Route path="/aloqa" element={<Navigate to="/dinamika?t=aloqa" replace />} />
           <Route path="/obxod" element={<Navigate to="/dinamika?t=obxod" replace />} />
           <Route path="/kunlik-topshiriq" element={<Guard perm="daily.view"><Daily /></Guard>} />
-          <Route path="/yoqotishlar" element={<Guard perm="loss.view"><Loss /></Guard>} />
+          <Route path="/yoqotishlar" element={<Navigate to="/yoqotishlar/jadval" replace />} />
+          <Route path="/yoqotishlar/jadval" element={<Guard perm="loss.view"><Loss section="jadval" /></Guard>} />
+          <Route path="/yoqotishlar/dashboard" element={<Guard perm="loss.analysis"><Loss section="dashboard" /></Guard>} />
+          <Route path="/yoqotishlar/sozlamalar" element={<Guard any={['loss.add', 'loss.history', 'loss.settings']}><Loss section="sozlamalar" /></Guard>} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
           <Route path="/respublika-dinamikasi" element={<Guard perm="nation.view"><Nation /></Guard>} />
           <Route path="/respublika" element={<Guard perm="republic.view"><Republic /></Guard>} />

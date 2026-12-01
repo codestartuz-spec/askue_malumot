@@ -173,3 +173,21 @@ def test_parse_endpoint_and_settings(client, admin, make_user):
     assert client.delete("/api/loss/months/2026-08", headers=admin).status_code == 200
     ok = client.put("/api/loss/settings", json={"districts": ds[:17], "diff_pct": 10, "jump_pct": 30, "loss_pct": 20}, headers=admin)
     assert ok.status_code == 200 and len(ok.json()["districts"]) == 17
+
+
+def test_year_table(client, admin, make_user):
+    _, u = make_user(["loss.view", "loss.add"])
+    for n, per in (("loss_2026-09.xlsx", "2026-09"), ("loss_2026-10.xlsx", "2026-10")):
+        assert client.put(f"/api/loss/months/{per}", json=_body(_parse(n)), headers=u).status_code == 200
+    r = client.get("/api/loss/year/2026", headers=u)
+    assert r.status_code == 200
+    j = r.json()
+    assert j["periods"] == ["2026-09", "2026-10"] and j["to"] == "2026-10" and len(j["missing"]) == 8
+    assert len(j["rows"]) == 17 and j["label"].endswith("yanvar–oktabr")
+    a = client.get("/api/loss/months/2026-09", headers=u).json()["total"]
+    b = client.get("/api/loss/months/2026-10", headers=u).json()["total"]
+    assert abs(j["total"]["b"] - (a["b"] + b["b"])) < 0.01 and abs(j["total"]["j"] - (a["j"] + b["j"])) < 0.01
+    r9 = client.get("/api/loss/year/2026?to=2026-09", headers=u).json()
+    assert r9["periods"] == ["2026-09"] and abs(r9["total"]["b"] - a["b"]) < 0.01
+    assert client.get("/api/loss/year/2025", headers=u).status_code == 404
+    assert client.get("/api/loss/year/abcd", headers=u).status_code == 400

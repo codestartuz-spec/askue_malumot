@@ -214,7 +214,7 @@ alohida ruxsatlar guruhi va sahifa (`/yoqotishlar`).
 
 - **Kiritish:** faqat 5 ta qiymat (1, 2, 4, 7, 8-ustun) kiritiladi, qolganlari (`3=1+2`, `5=3−4`, `6=7+8`, `9=5−6`) hisoblanadi.
   Qo'lda yoki hozirgi Excel shaklidan to'ldirish; manfiy qiymatga ruxsat. Oy mavjud bo'lsa — yangilanadi (eski/yangi qiymat tasdiqda ko'rinadi, tarixda saqlanadi).
-- **Tablar:** Oylik jadval · Dashboard: oyma-oy · Dashboard: yil boshidan · Solishtirish · Kiritish · Tarix · Sozlamalar.
+- **Menyu:** «ASKUE ma'lumoti» guruhi (ASKUE sahifalari) va alohida «Yo'qotishlar» guruhi: **Yo'qotishlar jadvali** (Oylik jadval — oy tugmalari bilan · Yillik jadval — yil boshidan/tanlangan oygacha jamlanma · Solishtirish), **Yo'qotishlar dashboardi** (Oyma-oy · Yil boshidan), **Kiritish va sozlamalar** (Kiritish · Tarix · Sozlamalar). Yo'llar: `/yoqotishlar/jadval|dashboard|sozlamalar`.
 - **Ogohlantirishlar** (xato emas): manfiy qiymat, normativ yo'qolish resursdan katta, farq/yo'qolish chegarasidan oshish, oldingi oyga nisbatan keskin o'zgarish.
 - **Excel / PDF:** hozirgi jadval shaklida (Excelda haqiqiy formulalar); oylik va yil boshidan jamlanma. Telegramga yuborish yo'q.
 - **Sozlamalar:** tumanlar ro'yxati (nomi, tartibi, qo'shish; ma'lumoti bor tumanni o'chirib bo'lmaydi) va ogohlantirish chegaralari.

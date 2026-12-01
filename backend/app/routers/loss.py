@@ -235,6 +235,30 @@ def history(period: str = "", page: int = 1, size: int = 30, db: Session = Depen
     return {"total": total, "page": page, "size": size, "items": items}
 
 
+@router.get("/year/{year}")
+def year_table(year: str, to: str = "", db: Session = Depends(get_db), _: User = Depends(need("loss.view"))):
+    """Yillik jadval: yil boshidan (yoki `to` oyigacha) kiritilgan barcha oylar yig'indisi."""
+    if not (year.isdigit() and len(year) == 4):
+        raise HTTPException(400, "Yil noto'g'ri")
+    have = [p for p in L.all_periods(db) if p.startswith(year)]
+    if not have:
+        raise HTTPException(404, "Bu yil uchun jadval kiritilmagan")
+    last = _per(to) if to else have[-1]
+    ps = [p for p in have if p <= last]
+    if not ps:
+        raise HTTPException(404, "Tanlangan oygacha jadval kiritilmagan")
+    cfg = L.get_cfg(db)
+    d = L.load(db, ps)
+    rows = L.sum_rows(cfg, [d[p] for p in ps])
+    plain = [{c: r[c] for c in L.COLS} for r in rows]
+    end = int(ps[-1][5:])
+    miss = [L.label(f"{year}-{m:02d}") for m in range(1, end + 1) if f"{year}-{m:02d}" not in ps]
+    return {"year": year, "to": ps[-1], "label": f"{year}-yil, yanvar–{L.MONTHS[end].lower()}", "periods": ps, "missing": miss,
+            "years": sorted({p[:4] for p in L.all_periods(db)}, reverse=True),
+            "rows": [{"key": r["key"], "name": r["name"], **L.out(L.calc(**{c: r[c] for c in L.COLS}))} for r in rows],
+            "total": L.out(L.total(plain)) if plain else None}
+
+
 @router.get("/months/{period}/download")
 def download(period: str, fmt: str = Query("xlsx", pattern="^(xlsx|pdf)$"), mode: str = Query("month", pattern="^(month|ytd)$"),
              db: Session = Depends(get_db), user: User = Depends(need("loss.download"))):

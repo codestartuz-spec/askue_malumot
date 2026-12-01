@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TrendingDown, Table2, LayoutDashboard, CalendarRange, GitCompareArrows, PencilLine, History, Settings2, FileSpreadsheet, FileText, AlertTriangle,
   ArrowUp, ArrowDown, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
@@ -28,15 +28,32 @@ const calcRow = (r) => {
 }
 const ACT = { create: 'Kiritildi', update: 'Yangilandi', delete: "O'chirildi" }
 
-const TABS = [
-  { k: 'jadval', label: 'Oylik jadval', icon: Table2, perm: 'loss.view' },
-  { k: 'oyma', label: 'Dashboard: oyma-oy', icon: LayoutDashboard, perm: 'loss.analysis' },
-  { k: 'yil', label: 'Dashboard: yil boshidan', icon: CalendarRange, perm: 'loss.analysis' },
-  { k: 'solishtirish', label: 'Solishtirish', icon: GitCompareArrows, perm: 'loss.analysis' },
-  { k: 'kiritish', label: 'Kiritish', icon: PencilLine, perm: 'loss.add' },
-  { k: 'tarix', label: 'Tarix', icon: History, perm: 'loss.history' },
-  { k: 'sozlamalar', label: 'Sozlamalar', icon: Settings2, perm: 'loss.settings' },
-]
+const SECTIONS = {
+  jadval: {
+    title: "Yo'qotishlar jadvali", sub: "Oylik balans jadvallari, yil boshidan jamlanma va oylarni solishtirish (ming kVt·soat).",
+    tabs: [
+      { k: 'oylik', label: 'Oylik jadval', icon: Table2, perm: 'loss.view' },
+      { k: 'yillik', label: 'Yillik jadval', icon: CalendarRange, perm: 'loss.view' },
+      { k: 'solishtirish', label: 'Solishtirish', icon: GitCompareArrows, perm: 'loss.analysis' },
+    ],
+  },
+  dashboard: {
+    title: "Yo'qotishlar dashboardi", sub: "Yo'qotishlar bo'yicha ko'rsatkichlar: oyma-oy va yil boshidan jamlanma.",
+    tabs: [
+      { k: 'oyma', label: 'Oyma-oy', icon: LayoutDashboard, perm: 'loss.analysis' },
+      { k: 'yil', label: 'Yil boshidan', icon: CalendarRange, perm: 'loss.analysis' },
+    ],
+  },
+  sozlamalar: {
+    title: "Kiritish va sozlamalar", sub: "Oylik ma'lumotni kiritish, o'zgarishlar tarixi, tumanlar ro'yxati va ogohlantirish chegaralari.",
+    tabs: [
+      { k: 'kiritish', label: 'Kiritish', icon: PencilLine, perm: 'loss.add' },
+      { k: 'tarix', label: 'Tarix', icon: History, perm: 'loss.history' },
+      { k: 'sozlamalar', label: 'Sozlamalar', icon: Settings2, perm: 'loss.settings' },
+    ],
+  },
+}
+const BASE = '/yoqotishlar'
 
 const Neg = ({ v, d = 3 }) => <span className={v < 0 ? 'neg' : ''}>{d === 3 ? f3(v) : f0(v)}</span>
 
@@ -101,7 +118,7 @@ function BalanceTable({ rows, total }) {
         {total && <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td>{C.map((k) => <td key={k}><Neg v={total[k]} /></td>)}<td>{p1(total.loss_pct)}</td></tr>}
         {rows.map((r) => r.empty
           ? <tr key={r.key} className="mut"><td className="l">{r.name}</td><td colSpan={10}>kiritilmagan</td></tr>
-          : <tr key={r.key} className={r.flags.length ? 'flag' : ''}><td className="l">{r.flags.length > 0 && <Flags list={r.flags} />}{r.name}</td>
+          : <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}{r.name}</td>
             {C.map((k) => <td key={k}><Neg v={r[k]} /></td>)}<td>{p1(r.loss_pct)}</td></tr>)}
       </tbody>
       <tfoot><tr><td /><td>1=2+3</td><td /><td /><td /><td>5=1-4</td><td>6=7+8</td><td /><td /><td>9=5-6</td><td /></tr></tfoot>
@@ -109,7 +126,23 @@ function BalanceTable({ rows, total }) {
   )
 }
 
-function MonthTab({ period, setTab, set, reloadMeta, can }) {
+function MonthChips({ months, sel, onPick }) {
+  const have = new Map(months.map((m) => [m.period, m]))
+  const years = [...new Set(months.map((m) => m.period.slice(0, 4)))]
+  const y = sel ? sel.slice(0, 4) : years[0]
+  return (
+    <div className="card pad mchips">
+      <div className="mc-y">{years.map((yy) => <button key={yy} className={`mc ${yy === y ? 'on' : ''}`} onClick={() => onPick(months.find((m) => m.period.startsWith(yy)).period)}>{yy}</button>)}</div>
+      <div className="mc-m">{MON.slice(1).map((n, i) => {
+        const p = `${y}-${String(i + 1).padStart(2, '0')}`
+        const ok = have.has(p)
+        return <button key={p} disabled={!ok} className={`mc ${p === sel ? 'on' : ''}`} title={ok ? '' : 'Kiritilmagan'} onClick={() => onPick(p)}>{n.slice(0, 3)}</button>
+      })}</div>
+    </div>
+  )
+}
+
+function MonthTab({ period, goEdit, set, reloadMeta, can }) {
   const toast = useToast()
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
@@ -135,9 +168,9 @@ function MonthTab({ period, setTab, set, reloadMeta, can }) {
         {can('loss.download') && <>
           <button className="btn ghost sm" onClick={() => dl('xlsx', 'month')}><FileSpreadsheet size={15} />Excel</button>
           <button className="btn ghost sm" onClick={() => dl('pdf', 'month')}><FileText size={15} />PDF</button>
-          <button className="btn ghost sm" onClick={() => dl('xlsx', 'ytd')} title="Yanvardan shu oygacha jamlanma"><FileSpreadsheet size={15} />Yil boshidan</button>
-          <button className="btn ghost sm" onClick={() => dl('pdf', 'ytd')} title="Yanvardan shu oygacha jamlanma"><FileText size={15} />Yil boshidan</button></>}
-        {can('loss.edit') && <button className="btn amber sm" onClick={() => setTab('kiritish')}><PencilLine size={15} />Tahrirlash</button>}
+          <button className="btn ghost sm" onClick={() => dl('xlsx', 'ytd')} title="Yanvardan shu oygacha jamlanma"><FileSpreadsheet size={15} />Excel · yil boshidan</button>
+          <button className="btn ghost sm" onClick={() => dl('pdf', 'ytd')} title="Yanvardan shu oygacha jamlanma"><FileText size={15} />PDF · yil boshidan</button></>}
+        {can('loss.edit') && <button className="btn amber sm" onClick={goEdit}><PencilLine size={15} />Tahrirlash</button>}
         {can('loss.delete') && <button className="btn danger sm" onClick={() => setAsk(true)}><Trash2 size={15} />O'chirish</button>}
       </div>
       <div className="card tcard"><BalanceTable rows={d.rows} total={d.total} /></div>
@@ -149,6 +182,43 @@ function MonthTab({ period, setTab, set, reloadMeta, can }) {
         </div>)}
       {ask && <Confirm icon={Trash2} danger title="Oy jadvalini o'chirish" ok="Ha, o'chirish" onOk={del} onCancel={() => setAsk(false)}>
         <b>{d.label}</b> jadvali o'chiriladi (qiymatlar «Tarix»da saqlanadi). Dashboard va yil boshidan jamlanma qayta hisoblanadi.</Confirm>}
+    </>
+  )
+}
+
+// ---------------------------------------------------------------- yillik jadval
+function YearTab({ meta, can }) {
+  const toast = useToast()
+  const years = [...new Set(meta.months.map((m) => m.period.slice(0, 4)))]
+  const [year, setYear] = useState(years[0])
+  const [to, setTo] = useState('')
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setD(null); setErr('')
+    api.get(`/loss/year/${year}${qs({ to })}`).then(setD).catch((e) => setErr(e.message))
+  }, [year, to])
+  const ms = meta.months.filter((m) => m.period.startsWith(year)).slice().reverse()
+  const dl = async (fmt) => {
+    try { await download(`/loss/months/${d.to}/download${qs({ fmt, mode: 'ytd' })}`, `Yoqotishlar_${year}_yil_boshidan.${fmt}`) } catch (e) { toast(e.message, 'err') }
+  }
+  return (
+    <>
+      <div className="home-bar"><CalendarRange size={16} />Yil:
+        <select value={year} onChange={(e) => { setYear(e.target.value); setTo('') }}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select>
+        <span>Oygacha:</span>
+        <select value={to || (ms[ms.length - 1]?.period ?? '')} onChange={(e) => setTo(e.target.value)}>{ms.map((m) => <option key={m.period} value={m.period}>{MON[+m.period.slice(5)]}</option>)}</select>
+        <span className="grow" />
+        {d && can('loss.download') && <>
+          <button className="btn ghost sm" onClick={() => dl('xlsx')}><FileSpreadsheet size={15} />Excel</button>
+          <button className="btn ghost sm" onClick={() => dl('pdf')}><FileText size={15} />PDF</button></>}
+      </div>
+      {err ? <div className="card pad"><Empty icon={Database}>{err}</Empty></div> : !d ? <Spinner /> : (
+        <>
+          <div className="home-bar"><Scale size={16} /><b>{d.label}</b><span className="mut">{d.periods.length} oy jamlangan</span></div>
+          {d.missing.length > 0 && <div className="alert warn"><AlertTriangle size={17} />Kiritilmagan oylar jamlanmaga kirmagan: {d.missing.join(', ')}</div>}
+          <div className="card tcard"><BalanceTable rows={d.rows} total={d.total} /></div>
+        </>)}
     </>
   )
 }
@@ -295,6 +365,8 @@ function CompareTab({ months }) {
         <select value={a} onChange={(e) => setA(e.target.value)}>{months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>
         <span>→</span>
         <select value={b} onChange={(e) => setB(e.target.value)}>{months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>
+        <button className="btn ghost sm" onClick={() => { const i = months.findIndex((m) => m.period === b); if (months[i + 1]) setA(months[i + 1].period) }}>Oldingi oy bilan</button>
+        <button className="btn ghost sm" onClick={() => { const y = `${+b.slice(0, 4) - 1}${b.slice(4)}`; if (months.some((m) => m.period === y)) setA(y) }}>O'tgan yil shu oyi bilan</button>
         <span className="grow" /><span className="mut">O'zgarish = ikkinchi oy − birinchi oy</span></div>
       {err ? <div className="card pad"><Empty icon={Database}>{err}</Empty></div> : !d ? <Spinner /> : (
         <div className="card tcard"><div className="tbl-scroll"><table className="loss-tbl cmp">
@@ -525,12 +597,14 @@ function SettingsTab({ reloadMeta }) {
 }
 
 // ---------------------------------------------------------------- sahifa
-export default function Loss() {
+export default function Loss({ section = 'jadval' }) {
   const { can } = useAuth()
+  const nav = useNavigate()
   const [sp, setSp] = useSearchParams()
   const [meta, setMeta] = useState(null)
   const [err, setErr] = useState('')
-  const tabs = TABS.filter((t) => can(t.perm))
+  const S = SECTIONS[section]
+  const tabs = S.tabs.filter((t) => can(t.perm))
   const tab = tabs.find((t) => t.k === sp.get('t'))?.k || tabs[0]?.k
   const reloadMeta = useCallback(async () => { try { setMeta(await api.get('/loss/meta')) } catch (e) { setErr(e.message) } }, [])
   useEffect(() => { reloadMeta() }, [reloadMeta])
@@ -539,26 +613,30 @@ export default function Loss() {
   if (!meta) return <Spinner />
   const latest = meta.months[0]?.period
   const sel = meta.months.some((m) => m.period === sp.get('m')) ? sp.get('m') : latest
-  const needsMonth = ['jadval', 'oyma', 'yil'].includes(tab)
+  const needsMonth = ['oylik', 'oyma', 'yil'].includes(tab)
+  const noMonths = meta.months.length === 0
+  const emptyBox = (txt) => <div className="card pad"><Empty icon={Database}>{txt}{can('loss.add') && <> <button className="btn primary sm" onClick={() => nav(`${BASE}/sozlamalar?t=kiritish`)}>Birinchi oyni kiritish</button></>}</Empty></div>
   return (
     <div className="loss">
-      <div className="card head-card"><div className="titles"><h2 className="ttl">Yo'qotishlar</h2>
-        <p className="sub">Hududiy elektr tarmoqlari bo'yicha oylik elektr energiyasi balansi va yo'qotishlar (ming kVt·soat). Bu bo'lim ASKUE ma'lumotlaridan alohida.</p></div></div>
-      <div className="tabs scroll" role="tablist">{tabs.map((t) => (
-        <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => set({ t: t.k === 'jadval' ? '' : t.k })}><t.icon size={18} /><span>{t.label}</span></button>))}</div>
-      {needsMonth && meta.months.length > 0 && (
+      <div className="card head-card"><div className="titles"><h2 className="ttl">{S.title}</h2><p className="sub">{S.sub} Bu bo'lim ASKUE ma'lumotlaridan alohida.</p></div></div>
+      {tabs.length > 1 && <div className="tabs scroll" role="tablist">{tabs.map((t) => (
+        <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => set({ t: t.k === tabs[0].k ? '' : t.k })}><t.icon size={18} /><span>{t.label}</span></button>))}</div>}
+      {needsMonth && noMonths && emptyBox('Hali birorta oy kiritilmagan.')}
+      {tab === 'oylik' && sel && <>
+        <MonthChips months={meta.months} sel={sel} onPick={(m) => set({ m })} />
+        <MonthTab key={sel} period={sel} can={can} goEdit={() => nav(`${BASE}/sozlamalar?t=kiritish&m=${sel}`)} set={set} reloadMeta={reloadMeta} /></>}
+      {tab === 'yillik' && (noMonths ? emptyBox('Hali birorta oy kiritilmagan.') : <YearTab meta={meta} can={can} />)}
+      {tab === 'solishtirish' && (noMonths ? emptyBox('Solishtirish uchun oy kiritilmagan.') : <CompareTab months={meta.months} />)}
+      {(tab === 'oyma' || tab === 'yil') && sel && <>
         <div className="home-bar"><CalendarRange size={16} />Oy:
           <select value={sel} onChange={(e) => set({ m: e.target.value })}>{meta.months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>
-          <span className="mut">{meta.months.length} oy kiritilgan</span></div>)}
-      {needsMonth && meta.months.length === 0 && (
-        <div className="card pad"><Empty icon={Database}>Hali birorta oy kiritilmagan.{can('loss.add') && <> <button className="btn primary sm" onClick={() => set({ t: 'kiritish' })}>Birinchi oyni kiritish</button></>}</Empty></div>)}
-      {tab === 'jadval' && sel && <MonthTab key={sel} period={sel} can={can} setTab={(k) => set({ t: k, m: sel })} set={set} reloadMeta={reloadMeta} />}
-      {(tab === 'oyma' || tab === 'yil') && sel && <Dash mode={tab} period={sel} />}
-      {tab === 'solishtirish' && (meta.months.length > 0 ? <CompareTab months={meta.months} /> : <div className="card pad"><Empty icon={Database}>Solishtirish uchun oy kiritilmagan.</Empty></div>)}
+          <span className="mut">{meta.months.length} oy kiritilgan</span></div>
+        <Dash mode={tab} period={sel} /></>}
       {tab === 'kiritish' && <Entry key={sp.get('m') || 'new'} meta={meta} initial={sp.get('m') || ''} can={can}
-        onSaved={async (p) => { await reloadMeta(); set({ t: '', m: p }, false) }} />}
+        onSaved={async (p) => { await reloadMeta(); nav(`${BASE}/jadval?m=${p}`) }} />}
       {tab === 'tarix' && <HistoryTab months={meta.months} />}
       {tab === 'sozlamalar' && <SettingsTab reloadMeta={reloadMeta} />}
+      {!tab && <div className="card pad denied">Bu bo'limga kirish uchun ruxsat berilmagan.</div>}
     </div>
   )
 }

@@ -38,3 +38,10 @@
 .loss .hb{grid-template-columns:170px 1fr auto}
 @media (max-width:860px){.loss .hb{grid-template-columns:110px 1fr auto}}
 .loss .icon-btn:disabled{opacity:.3;cursor:not-allowed}
+.loss .mchips{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+.loss .mc-y,.loss .mc-m{display:flex;gap:8px;flex-wrap:wrap}
+.loss .mc{border:1.5px solid #cfe0f7;background:#fff;color:#173a73;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer;transition:.15s}
+.loss .mc:hover:not(:disabled){border-color:#1d6fff}
+.loss .mc.on{background:linear-gradient(135deg,#1d6fff,#22b8e8);color:#fff;border-color:transparent}
+.loss .mc:disabled{background:#f1f5f9;color:#a3b1c6;border-color:#e3e9f2;cursor:not-allowed}
+.loss .loss-warn{display:flex;align-items:center;gap:9px;background:#fff7dc;color:#7a5200;font-weight:600;font-size:13.5px}

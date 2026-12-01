@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, HardHat, UploadCloud, Users, ScrollText, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, MonitorSmartphone, FileBarChart2, ClipboardList, TrendingDown } from 'lucide-react'
+import { Home, Table2, MapPinned, HardHat, UploadCloud, Users, ScrollText, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, MonitorSmartphone, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -9,14 +9,17 @@ import { dmy, dt } from './fmt'
 
 const NAV = [
   { to: '/', icon: Home, label: 'Bosh sahifa', end: true },
-  { group: "Ma'lumotlar" },
+  { group: "ASKUE ma'lumoti" },
   { to: '/dinamika', icon: Table2, label: 'Kunlik dinamika', any: ['view.konsentrator', 'view.aloqa', 'view.obxod'] },
   { to: '/respublika-dinamikasi', icon: Globe2, label: 'Respublika dinamikasi', perm: 'nation.view' },
   { to: '/respublika', icon: Globe2, label: 'Qashqadaryo dinamikasi', perm: 'republic.view' },
   { to: '/ag', icon: FileBarChart2, label: 'AG dinamikasi', perm: 'ag.view' },
   { to: '/kunlik-topshiriq', icon: ClipboardList, label: 'Kunlik topshiriq', perm: 'daily.view' },
-  { to: '/yoqotishlar', icon: TrendingDown, label: "Yo'qotishlar", perm: 'loss.view' },
   { to: '/xarita', icon: MapPinned, label: 'Xarita', perm: 'map.view' },
+  { group: "Yo'qotishlar" },
+  { to: '/yoqotishlar/jadval', icon: TrendingDown, label: "Yo'qotishlar jadvali", perm: 'loss.view' },
+  { to: '/yoqotishlar/dashboard', icon: LayoutDashboard, label: "Yo'qotishlar dashboardi", perm: 'loss.analysis' },
+  { to: '/yoqotishlar/sozlamalar', icon: SlidersHorizontal, label: 'Kiritish va sozlamalar', any: ['loss.add', 'loss.history', 'loss.settings'] },
   { group: 'Boshqaruv' },
   { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
   { to: '/brigadalar', icon: HardHat, label: 'Brigadalar', perm: 'brigade.view' },
