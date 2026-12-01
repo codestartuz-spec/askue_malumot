@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { UserPlus, Pencil, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, Clock, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { UserPlus, Pencil, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, Clock, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned, Save, ChevronRight } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { Modal, Spinner, useToast } from '../ui'
 import { dt } from '../fmt'
 
-const initials = (u) => (u.full_name || u.username || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
-const hue = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)
+export const initials = (u) => (u.full_name || u.username || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+export const hue = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)
 
-function PermEditor({ catalog, presets, value, onChange }) {
+export function PermEditor({ catalog, presets, value, onChange }) {
   const groups = useMemo(() => [...new Set(catalog.map((p) => p.group))], [catalog])
   const [open, setOpen] = useState(() => new Set(groups))
   const set = new Set(value)
@@ -69,10 +70,10 @@ function PermEditor({ catalog, presets, value, onChange }) {
   )
 }
 
-const ROLE_ORDER = ['admin', 'rahbar', 'tuman']
+export const ROLE_ORDER = ['admin', 'rahbar', 'tuman']
 
 /** Tuman rahbari uchun: «hamma tuman» yoki tanlangan tumanlar */
-function DistrictPicker({ districts, mode, ids, onChange }) {
+export function DistrictPicker({ districts, mode, ids, onChange }) {
   const set = new Set(ids)
   const flip = (id) => { const s = new Set(set); s.has(id) ? s.delete(id) : s.add(id); onChange(mode, [...s]) }
   return (
@@ -95,30 +96,35 @@ function DistrictPicker({ districts, mode, ids, onChange }) {
   )
 }
 
-function UserModal({ u, catalog, presets, roles, onClose, onSaved }) {
+/** Xodim formasi: yangi xodim (modal ichida) va xodim sahifasidagi «Sozlamalar» tabi uchun umumiy */
+export function UserForm({ u, catalog, presets, roles, onSaved, onCancel }) {
   const toast = useToast()
-  const { user: me } = useAuth()
+  const { user: me, reload } = useAuth()
   const isNew = !u
   const [districts, setDistricts] = useState([])
   useEffect(() => { api.get('/districts').then((r) => setDistricts(r.items)).catch(() => {}) }, [])
   const [starters, setStarters] = useState([])
   useEffect(() => { api.get('/telegram/starters').then(setStarters).catch(() => {}) }, [])
-  const [f, setF] = useState({ username: '', full_name: u?.full_name || '', password: '', phone: u?.phone || '', chat_id: u?.chat_id || '', role: u?.role || (me.is_super ? 'admin' : 'tuman'), district_mode: u?.district_mode || 'selected', districts: u?.districts || [],
+  const init = () => ({ username: '', full_name: u?.full_name || '', password: '', phone: u?.phone || '', chat_id: u?.chat_id || '',
+    role: u?.role || (me.is_super ? 'admin' : 'tuman'), district_mode: u?.district_mode || 'selected', districts: u?.districts || [],
     perms: u?.own_perms || ['view.konsentrator', 'view.aloqa', 'view.obxod', 'loss.view', 'loss.analysis'] })
+  const [f, setF] = useState(init)
+  useEffect(() => { setF(init()) }, [u?.id, u?.role, u?.full_name, u?.phone, u?.chat_id, u?.district_mode, JSON.stringify(u?.districts), JSON.stringify(u?.own_perms)]) // eslint-disable-line
   const [busy, setBusy] = useState(false)
+  const self = u?.id === me.id
   const save = async () => {
     setBusy(true)
     try {
-      const roleBody = u?.is_super ? {} : { role: f.role, district_mode: f.role === 'tuman' ? f.district_mode : 'all', districts: f.districts,
+      const roleBody = u?.is_super || self ? {} : { role: f.role, district_mode: f.role === 'tuman' ? f.district_mode : 'all', districts: f.districts,
         ...(f.role === 'admin' && me.is_super ? { perms: f.perms } : {}) }
       if (isNew) await api.post('/users', { username: f.username, full_name: f.full_name, password: f.password, phone: f.phone, chat_id: f.chat_id, ...roleBody })
-      else await api.patch(`/users/${u.id}`, { full_name: f.full_name, phone: f.phone, chat_id: f.chat_id, ...(u.id === me.id ? {} : roleBody), ...(f.password ? { password: f.password } : {}) })
-      toast('Saqlandi'); onSaved(); onClose()
+      else await api.patch(`/users/${u.id}`, { full_name: f.full_name, phone: f.phone, chat_id: f.chat_id, ...roleBody, ...(f.password ? { password: f.password } : {}) })
+      toast('Saqlandi'); setF((x) => ({ ...x, password: '' })); if (self) reload(); onSaved?.()
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
+  const bad = busy || (isNew && (!f.username || !f.password)) || (f.role === 'tuman' && f.district_mode === 'selected' && f.districts.length === 0 && !u?.is_super)
   return (
-    <Modal wide icon={isNew ? UserPlus : Pencil} title={isNew ? "Yangi xodim qo'shish" : `Xodim: ${u.username}`} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={busy || (isNew && (!f.username || !f.password)) || (f.role === 'tuman' && f.district_mode === 'selected' && f.districts.length === 0)} onClick={save}>Saqlash</button></>}>
+    <>
       <div className="two">
         {isNew && <label className="field"><span>Login</span><input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} autoComplete="off" /></label>}
         <label className="field"><span>F.I.Sh.</span><input value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></label>
@@ -127,20 +133,23 @@ function UserModal({ u, catalog, presets, roles, onClose, onSaved }) {
           {starters.length > 0 && <select className="sel-sm" value="" onChange={(e) => e.target.value && setF({ ...f, chat_id: e.target.value })}><option value="">Botga /start bosganlardan tanlash…</option>{starters.map((s) => <option key={s.chat_id} value={s.chat_id}>{s.name || s.username || s.chat_id} ({s.chat_id})</option>)}</select>}</label>
         <label className="field"><span><KeyRound size={14} />{isNew ? 'Parol' : 'Yangi parol (ixtiyoriy)'}</span><input type="text" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" /></label>
       </div>
-      {u?.is_super ? <small className="hint">Sadmin barcha ruxsatlarga ega — ularni o'zgartirib bo'lmaydi.</small> : u?.id === me.id ? <small className="hint">O'zingizning rol va ruxsatlaringizni o'zgartira olmaysiz.</small> : (<>
+      {u?.is_super ? <small className="hint">Sadmin barcha ruxsatlarga ega — ularni o'zgartirib bo'lmaydi.</small> : self ? <small className="hint">O'zingizning rol va ruxsatlaringizni o'zgartira olmaysiz.</small> : (<>
         <div className="perm-title"><ShieldCheck size={17} />Rol</div>
         <div className="rl-roles">{ROLE_ORDER.filter((r) => roles[r] && (me.is_super || r !== 'admin')).map((r) => (
           <button key={r} className={`rl-role ${f.role === r ? 'on' : ''}`} onClick={() => setF({ ...f, role: r, district_mode: r === 'tuman' ? 'selected' : 'all' })}>
             <b>{roles[r].title}</b><small>{roles[r].hint}</small></button>))}</div>
         {f.role === 'tuman' && <DistrictPicker districts={districts} mode={f.district_mode} ids={f.districts} onChange={(m, ids) => setF({ ...f, district_mode: m, districts: ids })} />}
         {f.role === 'admin' && me.is_super && <PermEditor catalog={catalog} presets={presets} value={f.perms} onChange={(perms) => setF({ ...f, perms })} />}
+        {f.role === 'admin' && !me.is_super && <small className="hint">Admin ruxsatlarini faqat sadmin belgilaydi.</small>}
         {f.role !== 'admin' && <small className="hint">Ruxsatlar rol bilan avtomatik belgilanadi: ko'rish, tahlil, solishtirish va yuklab olish. Yuklash, o'chirish, sozlamalar va Telegram — berilmaydi.</small>}
         {f.role === 'admin' && <small className="hint">Bog'liq ruxsatlar avtomatik belgilanadi (masalan, UB bo'limini tahrirlash uchun «UB bo'limlari sahifasi» kerak). Ruxsat berilmasa — sahifa menyuda ko'rinmaydi va server ham so'rovni rad etadi.</small>}</>)}
-    </Modal>
+      <div className="uf-bar">{onCancel && <button className="btn ghost" onClick={onCancel}>Bekor qilish</button>}
+        <button className="btn primary" disabled={bad} onClick={save}><Save size={16} />Saqlash</button></div>
+    </>
   )
 }
 
-function DeleteModal({ u, onClose, onDone }) {
+export function DeleteModal({ u, onClose, onDone }) {
   const toast = useToast()
   const [t, setT] = useState('')
   const [busy, setBusy] = useState(false)
@@ -163,89 +172,63 @@ function DeleteModal({ u, onClose, onDone }) {
   )
 }
 
-function UserCard({ u, catalog, roles, dnames, onEdit, onToggle, onDelete }) {
-  const [more, setMore] = useState(false)
-  const fixed = u.role === 'rahbar' || u.role === 'tuman'
-  const groups = useMemo(() => {
-    const g = {}
-    catalog.forEach((p) => { if (u.perms.includes(p.code)) (g[p.group] ||= []).push(p) })
-    return g
-  }, [u, catalog])
-  const h = hue(u.username)
-  return (
-    <div className={`ucard ${u.is_active ? '' : 'off'} ${u.is_super ? 'super' : ''}`}>
-      <div className="uc-top">
-        <div className="uc-av" style={{ '--h': h }}>{initials(u)}</div>
-        <div className="uc-id">
-          <b>{u.full_name || u.username}</b>
-          <span>{u.is_super && <Crown size={13} className="crown" />}@{u.username}</span>
-        </div>
-        {!u.is_super && <span className={`tag ${u.role === 'admin' ? 'amber' : u.role === 'rahbar' ? 'blue' : 'green'}`}>{roles[u.role]?.title || u.role}</span>}
-        {u.is_active ? <span className="tag green"><CheckCircle2 size={13} />Faol</span> : <span className="tag red"><Ban size={13} />Bloklangan</span>}
-      </div>
-      <div className="uc-info">
-        <div><Phone size={14} />{u.phone || <em>telefon kiritilmagan</em>}</div>
-        <div><Send size={14} />{u.chat_id ? <span className="mono">{u.chat_id}</span> : <em>Telegram ulanmagan</em>}</div>
-        <div><Clock size={14} />{u.last_login ? dt(u.last_login) : <em>hali kirmagan</em>}</div>
-      </div>
-      {u.role === 'tuman' && (
-        <div className="uc-dist"><MapPinned size={14} />{u.district_mode === 'all' ? <b>Barcha tumanlar</b>
-          : u.districts.length === 0 ? <em className="mut">tuman biriktirilmagan</em>
-          : <span className="tags">{u.districts.slice(0, 4).map((id) => <span key={id} className="tag">{dnames[id] || `#${id}`}</span>)}{u.districts.length > 4 && <span className="tag blue">+{u.districts.length - 4}</span>}</span>}</div>)}
-      <div className="uc-perms">
-        <div className="uc-ph"><ShieldCheck size={15} />{u.is_super ? <b>Barcha ruxsatlar</b> : <b>{u.perms.length} ta ruxsat{fixed ? ' (rol bo\'yicha)' : ''}</b>}
-          {!u.is_super && u.perms.length > 0 && <button className="lnk" onClick={() => setMore(!more)}>{more ? 'Yig\'ish' : 'Batafsil'}</button>}</div>
-        {u.is_super ? <small className="mut">Sadmin cheklanmagan, ruxsatlari o'zgarmaydi</small>
-          : u.perms.length === 0 ? <em className="mut">Ruxsat berilmagan — faqat bosh sahifa</em>
-          : <div className="uc-groups">{Object.entries(groups).map(([g, ps]) => (
-            <div key={g} className="ucg"><span className="ucg-t">{g}</span>
-              <div className="tags">{(more ? ps : ps.slice(0, 0)).map((p) => <span key={p.code} className="tag">{p.name}</span>)}
-                {!more && <span className="tag blue">{ps.length} ta</span>}</div></div>))}</div>}
-      </div>
-      <div className="uc-acts">
-        <button className="btn ghost sm" onClick={() => onEdit(u)}><Pencil size={15} />Tahrirlash</button>
-        {!u.is_super && <>
-          <button className="btn ghost sm" onClick={() => onToggle(u)}>{u.is_active ? <><Ban size={15} />Bloklash</> : <><UserCheck size={15} />Faollashtirish</>}</button>
-          <button className="btn ghost sm del" onClick={() => onDelete(u)}><Trash2 size={15} />O'chirish</button></>}
-      </div>
-    </div>
-  )
-}
+const ROLE_TAG = { admin: 'amber', rahbar: 'blue', tuman: 'green' }
 
 export default function Users() {
   const { boot } = useAuth()
   const toast = useToast()
+  const nav = useNavigate()
   const [list, setList] = useState(null)
-  const [edit, setEdit] = useState(undefined)   // undefined = yopiq, null = yangi
-  const [del, setDel] = useState(null)
+  const [add, setAdd] = useState(false)
   const [q, setQ] = useState('')
   const [flt, setFlt] = useState('all')
+  const [role, setRole] = useState('')
   const [dnames, setDnames] = useState({})
-  useEffect(() => { api.get('/districts').then((r) => setDnames(Object.fromEntries(r.items.map((d) => [d.id, d.name])))).catch(() => {}) }, [list])
+  const roles = boot.roles || {}
   const load = () => api.get('/users').then(setList).catch((e) => toast(e.message, 'err'))
   useEffect(() => { load() }, [])
-  const toggle = async (u) => { try { await api.patch(`/users/${u.id}`, { is_active: !u.is_active }); load() } catch (e) { toast(e.message, 'err') } }
+  useEffect(() => { api.get('/districts').then((r) => setDnames(Object.fromEntries(r.items.map((d) => [d.id, d.name])))).catch(() => {}) }, [list])
   const shown = (list || []).filter((u) => (flt === 'all' || (flt === 'on' ? u.is_active : !u.is_active)) &&
+    (!role || (role === 'sadmin' ? u.is_super : u.role === role && !u.is_super)) &&
     (!q.trim() || `${u.username} ${u.full_name} ${u.phone}`.toLowerCase().includes(q.trim().toLowerCase())))
   const nOn = (list || []).filter((u) => u.is_active).length
+  const open = (u) => nav(`/xodimlar/${u.id}`)
   return (
     <div className="usr">
       <div className="card head-card">
-        <div className="titles"><h2 className="ttl">Xodimlar va ruxsatlar</h2><p className="sub">Rollar: Admin (ruxsatlarni sadmin belgilaydi), Rahbar (hamma ma'lumotni ko'radi va yuklab oladi), Tuman rahbari (faqat biriktirilgan tumanlar).</p></div>
+        <div className="titles"><h2 className="ttl">Xodimlar va ruxsatlar</h2><p className="sub">Xodimni tanlang — uning kartochkasida umumiy ma'lumot, sozlamalar (rol, tuman, ruxsatlar) va harakatlar jurnali bor.</p></div>
         <div className="filters">
           <div className="usr-stats">
             <button className={`us ${flt === 'all' ? 'on' : ''}`} onClick={() => setFlt('all')}><UsersIcon size={16} /><b>{list?.length ?? '…'}</b>Hammasi</button>
             <button className={`us green ${flt === 'on' ? 'on' : ''}`} onClick={() => setFlt('on')}><UserCheck size={16} /><b>{nOn}</b>Faol</button>
             <button className={`us red ${flt === 'off' ? 'on' : ''}`} onClick={() => setFlt('off')}><UserX size={16} /><b>{list ? list.length - nOn : '…'}</b>Bloklangan</button>
           </div>
+          <select className="usr-role" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Rol"><option value="">Barcha rollar</option><option value="sadmin">Sadmin</option>{Object.entries(roles).map(([k, r]) => <option key={k} value={k}>{r.title}</option>)}</select>
           <div className="searchbar sm usr-search"><Search size={16} /><input placeholder="Login, ism yoki telefon…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          <div className="spacer" /><button className="btn primary" onClick={() => setEdit(null)}><UserPlus size={17} />Xodim qo'shish</button>
+          <div className="spacer" /><button className="btn primary" onClick={() => setAdd(true)}><UserPlus size={17} />Xodim qo'shish</button>
         </div>
       </div>
       {!list ? <Spinner /> : shown.length === 0 ? <div className="card pad mut">Xodim topilmadi.</div> : (
-        <div className="ucards">{shown.map((u) => <UserCard key={u.id} u={u} catalog={boot.perms} roles={boot.roles || {}} dnames={dnames} onEdit={setEdit} onToggle={toggle} onDelete={setDel} />)}</div>)}
-      {edit !== undefined && <UserModal u={edit} catalog={boot.perms} presets={boot.presets || []} roles={boot.roles || {}} onClose={() => setEdit(undefined)} onSaved={load} />}
-      {del && <DeleteModal u={del} onClose={() => setDel(null)} onDone={load} />}
+        <div className="card tcard"><div className="tbl-scroll"><table className="list usr-tbl">
+          <thead><tr><th>#</th><th>Xodim</th><th>Rol</th><th>Tumanlar</th><th>Ruxsatlar</th><th>Telefon</th><th>Oxirgi kirish</th><th>Holat</th><th /></tr></thead>
+          <tbody>{shown.map((u, i) => (
+            <tr key={u.id} className={`usr-row ${u.is_active ? '' : 'off'}`} onClick={() => open(u)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open(u)}>
+              <td className="mut">{i + 1}</td>
+              <td><div className="usr-who"><div className="uc-av sm" style={{ '--h': hue(u.username) }}>{initials(u)}</div>
+                <div><b>{u.full_name || u.username}</b><small>{u.is_super && <Crown size={12} className="crown" />}@{u.username}</small></div></div></td>
+              <td>{u.is_super ? <span className="tag amber"><Crown size={12} />Sadmin</span> : <span className={`tag ${ROLE_TAG[u.role] || ''}`}>{roles[u.role]?.title || u.role}</span>}</td>
+              <td>{u.is_super || u.role !== 'tuman' ? <span className="mut">Hamma</span> : u.district_mode === 'all' ? <b>Hamma</b>
+                : u.districts.length === 0 ? <em className="mut">yo'q</em>
+                : <span title={u.districts.map((id) => dnames[id]).join(', ')}>{u.districts.slice(0, 2).map((id) => dnames[id] || `#${id}`).join(', ')}{u.districts.length > 2 && <span className="tag blue">+{u.districts.length - 2}</span>}</span>}</td>
+              <td>{u.is_super ? 'Barchasi' : `${u.perms.length} ta`}</td>
+              <td className="nowrap">{u.phone || <em className="mut">—</em>}</td>
+              <td className="mut nowrap">{u.last_login ? dt(u.last_login) : 'hali kirmagan'}</td>
+              <td>{u.is_active ? <span className="tag green"><CheckCircle2 size={13} />Faol</span> : <span className="tag red"><Ban size={13} />Bloklangan</span>}</td>
+              <td className="usr-go"><ChevronRight size={18} /></td>
+            </tr>))}</tbody></table></div>
+          <div className="pager-wrap"><span className="mut">Ko'rsatilmoqda: {shown.length} / {list.length}</span></div></div>)}
+      {add && <Modal wide icon={UserPlus} title="Yangi xodim qo'shish" onClose={() => setAdd(false)}>
+        <UserForm u={null} catalog={boot.perms} presets={boot.presets || []} roles={roles} onCancel={() => setAdd(false)} onSaved={() => { setAdd(false); load() }} /></Modal>}
     </div>
   )
 }

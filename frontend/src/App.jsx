@@ -21,6 +21,7 @@ const Audit = lazy(() => import('./pages/Audit'))
 const Daily = lazy(() => import('./pages/Daily'))
 const Loss = lazy(() => import('./pages/Loss'))
 const Akt = lazy(() => import('./pages/Akt'))
+const UserDetail = lazy(() => import('./pages/UserDetail'))
 const Districts = lazy(() => import('./pages/Districts'))
 
 function Guard({ perm, any, sadmin, children }) {
@@ -60,6 +61,7 @@ export default function App() {
           <Route path="/brigadalar" element={<Guard perm="brigade.view"><Brigades /></Guard>} />
           <Route path="/yuklash" element={<Navigate to="/ag?t=yuklash" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
+          <Route path="/xodimlar/:id" element={<Guard perm="users.manage"><UserDetail /></Guard>} />
           <Route path="/qurilmalar" element={<Guard sadmin><Devices /></Guard>} />
           <Route path="/jurnal" element={<Guard perm="audit.view"><Audit /></Guard>} />
           <Route path="*" element={<Navigate to="/" replace />} />

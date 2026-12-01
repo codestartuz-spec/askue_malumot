@@ -147,3 +147,16 @@ def test_validations(client, admin):
     r = client.post("/api/users", json={"username": "rl_fix", "password": PW, "role": "rahbar", "perms": ["data.delete"]}, headers=admin)
     assert r.status_code == 200 and r.json()["own_perms"] == []          # rahbar ruxsatlari rol bilan belgilanadi
     assert "data.delete" not in r.json()["perms"]
+
+
+def test_user_detail_and_audit(client, admin):
+    _new(client, admin, "rl_det", "rahbar")
+    uid = next(x["id"] for x in client.get("/api/users", headers=admin).json() if x["username"] == "rl_det")
+    h, _ = _login(client, "rl_det")                                   # kirish jurnalga yoziladi
+    d = client.get(f"/api/users/{uid}", headers=admin).json()
+    assert d["username"] == "rl_det" and d["role"] == "rahbar"
+    a = client.get(f"/api/users/{uid}/audit", headers=admin).json()
+    assert a["total"] >= 1 and "kirish" in a["actions"] and all("detail" in r for r in a["items"])
+    assert client.get(f"/api/users/{uid}/audit?action=yo_q", headers=admin).json()["total"] == 0
+    assert client.get(f"/api/users/{uid}", headers=h).status_code == 403                   # rahbarda users.manage yo'q
+    assert client.get("/api/users/999999", headers=admin).status_code == 404

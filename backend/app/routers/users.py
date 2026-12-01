@@ -88,6 +88,51 @@ def list_users(me: User = Depends(need("users.manage")), db: Session = Depends(g
     return [user_out(u) for u in db.scalars(q)]
 
 
+def _target(db: Session, me: User, uid: int) -> User:
+    u = db.get(User, uid)
+    if not u or not _can_touch(me, u):
+        raise HTTPException(404, "Topilmadi")
+    return u
+
+
+@router.get("/{uid}")
+def get_user(uid: int, me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
+    return user_out(_target(db, me, uid))
+
+
+@router.get("/{uid}/audit")
+def user_audit(uid: int, page: int = 1, size: int = 30, q: str = "", action: str = "", date_from: str = "", date_to: str = "",
+               me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
+    """Xodimning o'z harakatlari jurnali (login bo'yicha) + uning amallar turlari ro'yxati."""
+    from datetime import date, datetime, timedelta
+    from sqlalchemy import text
+    u = _target(db, me, uid)
+    size = max(10, min(size, 100))
+    w, p = ["username=:u"], {"u": u.username}
+    if q.strip():
+        w.append("(detail LIKE :q OR action LIKE :q OR ip LIKE :q)")
+        p["q"] = f"%{q.strip()[:100]}%"
+    if action:
+        w.append("action=:a")
+        p["a"] = action
+    try:
+        if date_from:
+            w.append("created_at>=:df")
+            p["df"] = datetime.combine(date.fromisoformat(date_from), datetime.min.time())
+        if date_to:
+            w.append("created_at<:dt")
+            p["dt"] = datetime.combine(date.fromisoformat(date_to), datetime.min.time()) + timedelta(days=1)
+    except ValueError as e:
+        raise HTTPException(400, "Sana noto'g'ri (YYYY-MM-DD)") from e
+    where = " WHERE " + " AND ".join(w)
+    total = db.execute(text(f"SELECT COUNT(*) FROM audit{where}"), p).scalar()
+    rows = db.execute(text(f"SELECT id, action, detail, ip, created_at FROM audit{where} ORDER BY id DESC LIMIT :l OFFSET :o"),
+                      p | {"l": size, "o": (max(page, 1) - 1) * size}).mappings()
+    actions = [a for (a,) in db.execute(text("SELECT DISTINCT action FROM audit WHERE username=:u ORDER BY action"), {"u": u.username})]
+    return {"total": total, "actions": actions,
+            "items": [dict(r) | {"created_at": r["created_at"].isoformat()} for r in rows]}
+
+
 @router.post("")
 def create_user(body: UserIn, me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
     name = body.username.strip().lower()
@@ -112,9 +157,7 @@ def create_user(body: UserIn, me: User = Depends(need("users.manage")), db: Sess
 
 @router.patch("/{uid}")
 def patch_user(uid: int, body: UserPatch, me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
-    u = db.get(User, uid)
-    if not u or not _can_touch(me, u):
-        raise HTTPException(404, "Topilmadi")
+    u = _target(db, me, uid)
     if u.is_super and (body.perms is not None or body.is_active is False or body.role is not None):
         raise HTTPException(400, "Sadmin ruxsatlarini o'zgartirib bo'lmaydi")
     if u.id == me.id and (body.is_active is False or body.role is not None or body.perms is not None):

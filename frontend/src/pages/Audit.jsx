@@ -12,8 +12,8 @@ const NAMES = { upload: "Ma'lumot yuklash", brigada_tahrir: 'Brigada tahriri', t
   ag_yuklash: 'AG PDF yuklandi', ag_ochirish: "AG ma'lumoti o'chirildi", telegram_ag: 'AG Telegramga yuborildi',
   nation_yuklash: 'Respublika PDF yuklandi', nation_ochirish: "Respublika ma'lumoti o'chirildi", telegram_nation: 'Respublika Telegramga yuborildi',
   loss_saqlash: "Yo'qotishlar jadvali saqlandi", loss_ochirish: "Yo'qotishlar jadvali o'chirildi", loss_sozlama: "Yo'qotishlar sozlamasi",
-  loss_yuklab_olish: "Yo'qotishlar yuklab olindi", audit_eksport: 'Jurnal eksporti', sozlama: "Sozlama o'zgardi" }
-const label = (a) => NAMES[a] || a
+  loss_yuklab_olish: "Yo'qotishlar yuklab olindi", audit_eksport: 'Jurnal eksporti', sozlama: "Sozlama o'zgardi", "xodim_ochirildi": "Xodim o'chirildi", "tuman_qo'shildi": "Tuman qo'shildi", "tuman_o'zgardi": "Tuman o'zgardi", "tuman_o'chirildi": "Tuman o'chirildi", tuman_kalitlari: "Tuman bog'lanishlari" }
+export const label = (a) => NAMES[a] || a
 const EMPTY = { q: '', user: '', action: '', ip: '', date_from: '', date_to: '' }
 
 export default function Audit() {

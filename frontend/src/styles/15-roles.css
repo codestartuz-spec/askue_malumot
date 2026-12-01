@@ -15,3 +15,13 @@
 .uc-dist{display:flex;align-items:center;gap:8px;padding:6px 2px;font-size:13px;flex-wrap:wrap}
 .dk-tbl td{vertical-align:middle}.dk-tbl tr.off{opacity:.55}.dk-acts{white-space:nowrap;text-align:right}
 .hint.warn{color:#b42318}
+/* Xodimlar jadvali va xodim kartochkasi */
+.usr-tbl .usr-row{cursor:pointer;transition:.15s}.usr-tbl .usr-row:hover{background:#eef5ff}.usr-tbl .usr-row.off{opacity:.6}
+.usr-who{display:flex;align-items:center;gap:10px}.usr-who b{display:block}.usr-who small{display:flex;align-items:center;gap:4px;color:#6b7f9e}
+.uc-av.sm{width:34px;height:34px;font-size:13px;border-radius:10px;flex:none}.uc-av.lg{width:56px;height:56px;font-size:20px;border-radius:16px;flex:none}
+.usr-go{color:#9bb0cf;text-align:right}.usr-role{height:38px;border:1px solid #d6e0ee;border-radius:10px;padding:0 10px;background:#fff}
+.ud-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.ud-head .titles{min-width:0}
+.ud-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.ud-wide{grid-column:1/-1}
+.ud-box h4{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#143a78}
+.ud-dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:0}.ud-dl dt{display:flex;align-items:center;gap:6px;color:#5f78a6}.ud-dl dd{margin:0;font-weight:600}
+.uf-bar{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #e1ebf8}
