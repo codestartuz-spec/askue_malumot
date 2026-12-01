@@ -63,7 +63,7 @@ export default function Login() {
   }
   return (
     <div className="login-wrap">
-      <EnergyBackground hud />
+      <EnergyBackground />
       {forgot ? <Forgot onBack={() => setForgot(false)} bot={bot} /> : (
       <form className="login-card" onSubmit={submit}>
         <div className="login-logo"><Logo theme="light" height={96} /></div>

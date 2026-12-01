@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 // ASKUE mavzusidagi 3D animatsion fon (kunduzi): tepaliklar, sovutish minoralari, shamol generatorlari,
 // perspektivada cho'zilgan yuqori kuchlanish liniyalari, simlar bo'ylab tok impulslari va jonli qiymatlar.
 // Pastda elektromontyor: sichqoncha tomon yuradi, sichqoncha tepasida bo'lsa — asbobni ko'tarib o'lchaydi.
-// Props: hud — jonli ko'rsatkichlar paneli (kirish sahifasi); calm — ichki sahifalar uchun yumshatilgan.
+// Props: calm — ichki sahifalar uchun yumshatilgan (ustidan och qatlam, kam kadr).
 const SP = 250, N = 16, GY = 160, TY = -270, FAR = N * SP
 const ARMS = [[0.70, 98], [0.86, 66]], INS = 26
 const LINE = '25,70,170', GLOW = '255,150,40'
@@ -11,7 +11,7 @@ const HILL = ['#b7cdee', '#a3bde6', '#8fb0de'], OBJ = '#7e9fd2', HZ = '#fff3dc'
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const rnd = (a, b) => a + Math.random() * (b - a)
 
-export default function EnergyBackground({ hud = false, calm = false }) {
+export default function EnergyBackground({ calm = false }) {
   const ref = useRef(null)
   useEffect(() => {
     const cv = ref.current
@@ -23,7 +23,6 @@ export default function EnergyBackground({ hud = false, calm = false }) {
     const ch = { x: 0, vx: 0, ph: 0, walk: 0, face: 1, raise: 0, gy: 0, s: 1 }
     const LIVE = { U: 110, I: 410, f: 50, P: 76, Q: 19, c: 0.97 }
     const TAGS = [() => LIVE.U.toFixed(1) + ' kV', () => LIVE.I.toFixed(0) + ' A', () => LIVE.f.toFixed(2) + ' Hz', () => LIVE.P.toFixed(1) + ' MVt', () => LIVE.Q.toFixed(1) + ' MVAr']
-    const showHud = hud && window.innerWidth >= 900
 
     const near = (z) => clamp((z - 70) / 170, 0, 1)
     const fogA = (z) => clamp((1 - z / FAR) * 2.3, 0, 1)
@@ -257,30 +256,6 @@ export default function EnergyBackground({ hud = false, calm = false }) {
       else pill('Elektromontyor', fx, ty, '600 11px system-ui', 'rgba(255,255,255,.72)', '#2b4a85', 7)
     }
 
-    const drawHud = () => {
-      const pw = Math.min(W * 0.3, 256), x = W - pw - 16, y = 16
-      const rows = [['Kuchlanish U', LIVE.U.toFixed(1) + ' kV', (LIVE.U - 108) / 4], ['Tok I', LIVE.I.toFixed(0) + ' A', (LIVE.I - 360) / 100], ['Chastota f', LIVE.f.toFixed(2) + ' Hz', (LIVE.f - 49.9) / 0.2],
-        ['Faol quvvat P', LIVE.P.toFixed(1) + ' MVt', LIVE.P / 100], ['Reaktiv Q', LIVE.Q.toFixed(1) + ' MVAr', LIVE.Q / 40], ['cos φ', LIVE.c.toFixed(3), LIVE.c]]
-      const rh = 22, sh = 62, ph0 = 26 + rows.length * rh + sh + 10
-      cx.fillStyle = 'rgba(255,255,255,.93)'; cx.strokeStyle = 'rgba(40,90,180,.25)'; cx.lineWidth = 1; cx.beginPath(); cx.roundRect(x, y, pw, ph0, 12); cx.fill(); cx.stroke()
-      cx.font = '700 10.5px system-ui'; cx.fillStyle = '#3a6a52'; cx.fillText("JONLI KO'RSATKICHLAR · 110 kV liniya", x + 12, y + 17)
-      rows.forEach((r, i) => {
-        const yy = y + 38 + i * rh
-        cx.font = '12px system-ui'; cx.fillStyle = '#345'; cx.fillText(r[0], x + 12, yy)
-        cx.font = '700 12.5px ui-monospace,Consolas,monospace'; cx.fillStyle = '#c2410c'; cx.textAlign = 'right'; cx.fillText(r[1], x + pw - 12, yy); cx.textAlign = 'left'
-        cx.fillStyle = 'rgba(40,90,180,.14)'; cx.fillRect(x + 12, yy + 4, pw - 24, 2); cx.fillStyle = 'rgba(234,110,20,.85)'; cx.fillRect(x + 12, yy + 4, (pw - 24) * clamp(r[2], 0.05, 1), 2)
-      })
-      const sx = x + 12, sy = y + 26 + rows.length * rh + 4, sw = pw - 24
-      cx.fillStyle = 'rgba(20,50,110,.06)'; cx.beginPath(); cx.roundRect(sx, sy, sw, sh, 8); cx.fill()
-      cx.strokeStyle = 'rgba(40,90,180,.25)'; cx.beginPath(); cx.moveTo(sx, sy + sh / 2); cx.lineTo(sx + sw, sy + sh / 2); cx.stroke()
-      for (const [c, o] of [['#e0a800', 0], ['#1f9d55', 2.094], ['#d63a3a', 4.188]]) {
-        cx.strokeStyle = c; cx.lineWidth = 1.6; cx.beginPath()
-        for (let i = 0; i <= sw; i += 2) { const yy = sy + sh / 2 - Math.sin(i / sw * Math.PI * 5 - T * 5 - o) * (sh / 2 - 8); if (i) cx.lineTo(sx + i, yy); else cx.moveTo(sx + i, yy) }
-        cx.stroke()
-      }
-      cx.font = '600 9px system-ui'; cx.fillStyle = '#e0a800'; cx.fillText('A', sx + 5, sy + 11); cx.fillStyle = '#1f9d55'; cx.fillText('B', sx + 16, sy + 11); cx.fillStyle = '#d63a3a'; cx.fillText('C', sx + 27, sy + 11)
-    }
-
     function draw(dt) {
       const spd = 1
       camX = mx * 180 + Math.sin(T * 0.35) * 30; hor = H * (0.40 + my * 0.08 + Math.sin(T * 0.5) * 0.006); off = (off + 2.2 * spd * (dt ? dt * 60 : 0)) % SP
@@ -292,7 +267,6 @@ export default function EnergyBackground({ hud = false, calm = false }) {
       const g = cx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.4, W / 2, H * 0.55, Math.max(W, H) * 0.8)
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(20,50,110,.16)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H)
       if (calm) { cx.fillStyle = 'rgba(243,246,252,.5)'; cx.fillRect(0, 0, W, H) }
-      if (showHud) drawHud()
     }
 
     const loop = (t) => {
@@ -321,6 +295,6 @@ export default function EnergyBackground({ hud = false, calm = false }) {
       document.documentElement.removeEventListener('mouseleave', leave); document.removeEventListener('visibilitychange', vis)
       document.removeEventListener('focusin', pause); document.removeEventListener('focusout', resume)
     }
-  }, [hud, calm])
+  }, [calm])
   return <canvas ref={ref} className="energy-bg" aria-hidden="true" />
 }
