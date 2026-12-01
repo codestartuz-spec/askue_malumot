@@ -217,15 +217,30 @@ def compare(a: str, b: str, db: Session = Depends(get_db), _: User = Depends(nee
     return L.compare(db, L.get_cfg(db), _per(a), _per(b))
 
 
+@router.get("/district/{key}")
+def district(key: str, year: str = "", db: Session = Depends(get_db), _: User = Depends(need("loss.analysis"))):
+    """Tuman dinamikasi (modal oynasi uchun): tanlangan yil bo'yicha oyma-oy ko'rsatkichlar."""
+    ps = L.all_periods(db)
+    if not ps:
+        raise HTTPException(404, "Ma'lumot kiritilmagan")
+    y = year if (year.isdigit() and len(year) == 4) else ps[-1][:4]
+    r = L.district_series(db, L.get_cfg(db), key, y)
+    if not r:
+        raise HTTPException(404, "Bu tuman uchun tanlangan yilda ma'lumot yo'q")
+    return r
+
+
 @router.get("/history")
-def history(period: str = "", page: int = 1, size: int = 30, db: Session = Depends(get_db), _: User = Depends(need("loss.history"))):
+def history(period: str = "", page: int = 1, size: int = 30, sort: str = "at", dir: str = "desc", db: Session = Depends(get_db), _: User = Depends(need("loss.history"))):
     size = max(5, min(size, 100))
     q = select(LossHistory)
     cq = select(func.count()).select_from(LossHistory)
     if period:
         q, cq = q.where(LossHistory.period == _per(period)), cq.where(LossHistory.period == period)
     total = db.scalar(cq) or 0
-    rows = db.scalars(q.order_by(LossHistory.id.desc()).offset((max(page, 1) - 1) * size).limit(size)).all()
+    col = {"at": LossHistory.id, "period": LossHistory.period, "action": LossHistory.action, "by": LossHistory.username}.get(sort, LossHistory.id)
+    order = (col.asc() if dir == "asc" else col.desc(), LossHistory.id.desc())
+    rows = db.scalars(q.order_by(*order).offset((max(page, 1) - 1) * size).limit(size)).all()
     items = []
     for h in rows:
         ch = h.changes or {}
@@ -298,6 +313,7 @@ class CfgIn(BaseModel):
     diff_pct: float
     jump_pct: float
     loss_pct: float
+    target_pct: float | None = None
 
 
 @router.put("/settings")
@@ -307,6 +323,6 @@ def put_settings(body: CfgIn, db: Session = Depends(get_db), user: User = Depend
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     L.save_cfg(db, cfg)
-    log(db, user.username, "loss_sozlama", f"{len(cfg['districts'])} ta tuman; chegaralar {cfg['diff_pct']:g}/{cfg['jump_pct']:g}/{cfg['loss_pct']:g}")
+    log(db, user.username, "loss_sozlama", f"{len(cfg['districts'])} ta tuman; chegaralar {cfg['diff_pct']:g}/{cfg['jump_pct']:g}/{cfg['loss_pct']:g}; reja {cfg['target_pct'] if cfg['target_pct'] is not None else '—'}")
     db.commit()
     return get_settings(db, user)

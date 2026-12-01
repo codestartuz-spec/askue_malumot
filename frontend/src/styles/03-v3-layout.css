@@ -164,3 +164,7 @@ html,body{background:var(--bg)}
 .perm-acc{max-height:none;overflow:visible}
 .pa{flex:none}
 
+.pa-tools .pa-pre{display:inline-flex;align-items:center;gap:5px;background:#eef4ff;border:1px solid #cfe0f7;border-radius:999px;padding:3px 11px;color:#1d4fb8}
+.pa-tools .pa-pre:hover{background:#dfeaff;text-decoration:none}
+.pa-note{margin:2px 0 8px;padding:8px 12px;border-radius:10px;background:#f4f8ff;border:1px dashed #bcd2f4;color:#3b557f;font-size:12.5px;line-height:1.5}
+.pa-tools{flex-wrap:wrap;align-items:center}

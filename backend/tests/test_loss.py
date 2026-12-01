@@ -191,3 +191,50 @@ def test_year_table(client, admin, make_user):
     assert r9["periods"] == ["2026-09"] and abs(r9["total"]["b"] - a["b"]) < 0.01
     assert client.get("/api/loss/year/2025", headers=u).status_code == 404
     assert client.get("/api/loss/year/abcd", headers=u).status_code == 400
+
+
+def test_rank_target_district_history(client, admin, make_user):
+    _, u = make_user(["loss.view", "loss.analysis", "loss.add", "loss.edit", "loss.history", "loss.settings"])
+    for n, per in (("loss_2026-09.xlsx", "2026-09"), ("loss_2026-10.xlsx", "2026-10")):
+        assert client.put(f"/api/loss/months/{per}", json=_body(_parse(n)), headers=u).status_code == 200
+    st = client.get("/api/loss/settings", headers=u).json()
+    # reja: umumiy 15%, bitta tuman uchun 12%
+    st["districts"][0]["target"] = 12
+    body = {"districts": [{"key": d["key"], "name": d["name"], "target": d.get("target")} for d in st["districts"]],
+            "diff_pct": st["diff_pct"], "jump_pct": st["jump_pct"], "loss_pct": st["loss_pct"], "target_pct": 15}
+    assert client.put("/api/loss/settings", json=body, headers=u).status_code == 200
+    body["target_pct"] = 150
+    assert client.put("/api/loss/settings", json=body, headers=u).status_code == 400
+    d = client.get("/api/loss/dashboard?mode=month&period=2026-10", headers=u).json()
+    rk = sorted(r["rank"] for r in d["districts"] if r["rank"])
+    assert rk == list(range(1, len(rk) + 1))
+    first = d["districts"][0]
+    assert first["target"] == 12 and first["target_gap"] == round(first["loss_pct"] - 12, 1)
+    assert d["districts"][1]["target"] == 15 and d["target"] == 15
+    assert all(r["prev_rank"] for r in d["districts"]) and any(r["rank_delta"] is not None for r in d["districts"])
+    y = client.get("/api/loss/dashboard?mode=ytd&period=2026-10", headers=u).json()
+    assert all(r["rank"] for r in y["districts"]) and y["districts"][0]["prev_rank"]
+    k = first["key"]
+    r = client.get(f"/api/loss/district/{k}?year=2026", headers=u)
+    assert r.status_code == 200
+    j = r.json()
+    assert j["name"] == first["name"] and j["count"] == 2 and j["ytd_rank"] and j["target"] == 12
+    assert [m["have"] for m in j["months"]][-2:] == [True, True] and j["best"] and j["worst"]
+    assert client.get("/api/loss/district/zz99?year=2026", headers=u).status_code == 404
+    h = client.get("/api/loss/history?sort=by&dir=asc", headers=u).json()
+    assert h["total"] >= 2
+    h2 = client.get("/api/loss/history?sort=period&dir=asc", headers=u).json()
+    assert [x["period"] for x in h2["items"]] == sorted(x["period"] for x in h2["items"])
+
+
+def test_parse_report(client, admin, make_user):
+    from pathlib import Path
+    _, u = make_user(["loss.view", "loss.add"])
+    blob = (Path(__file__).parent / "fixtures" / "loss_2026-10.xlsx").read_bytes()
+    r = client.post("/api/loss/parse", files={"file": ("a.xlsx", blob)}, headers=u)
+    assert r.status_code == 200
+    j = r.json()
+    s = j["summary"]
+    assert s["found"] + s["missing"] == s["expected"] and s["found"] >= 16        # sozlamalar boshqa test tomonidan o'zgargan bo'lishi mumkin
+    assert s["ok"] + s["warn"] + s["err"] + s["missing"] == s["expected"] and len(j["report"]) == s["expected"]
+    assert j["total_check"] is not None

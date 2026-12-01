@@ -24,7 +24,7 @@ DEFAULT_DISTRICTS = ["Бахористон тумани", "Ғузор туман
                      "Касби тумани", "Китоб тумани", "Косон тумани", "Миришкор тумани", "Муборак тумани", "Нишон тумани",
                      "Чироқчи тумани", "Кўкдала тумани", "Шаҳрисабз тумани", "Шаҳрисабз шаҳри", "Яккабоғ тумани"]
 DEFAULT_CFG = {"districts": [{"key": f"d{n + 1:02d}", "name": nm} for n, nm in enumerate(DEFAULT_DISTRICTS)],
-               "diff_pct": 10.0, "jump_pct": 30.0, "loss_pct": 20.0}
+               "diff_pct": 10.0, "jump_pct": 30.0, "loss_pct": 20.0, "target_pct": None}
 TOTAL_NAME = "ҲЭТ АЖ бўйича жами"
 
 
@@ -91,11 +91,36 @@ def get_cfg(db: Session) -> dict:
             for k in ("diff_pct", "jump_pct", "loss_pct"):
                 if isinstance(saved.get(k), (int, float)):
                     cfg[k] = float(saved[k])
+            if isinstance(saved.get("target_pct"), (int, float)):
+                cfg["target_pct"] = float(saved["target_pct"])
             if isinstance(saved.get("districts"), list) and saved["districts"]:
-                cfg["districts"] = [{"key": str(d["key"]), "name": str(d["name"])} for d in saved["districts"]]
+                cfg["districts"] = [{"key": str(d["key"]), "name": str(d["name"]),
+                                     "target": float(d["target"]) if isinstance(d.get("target"), (int, float)) else None}
+                                    for d in saved["districts"]]
         except (ValueError, KeyError, TypeError):
             pass
     return cfg
+
+
+def _pct_or_none(v, what: str) -> float | None:
+    """Reja (foiz): bo'sh — belgilanmagan; aks holda 0…100 oralig'idagi son."""
+    if v is None or str(v).strip() == "":
+        return None
+    try:
+        x = float(str(v).replace(",", "."))
+    except ValueError:
+        raise ValueError(f"{what}: son kiriting") from None
+    if not (0 <= x <= 100):
+        raise ValueError(f"{what}: 0 dan 100 gacha bo'lishi kerak")
+    return x
+
+
+def target_of(cfg: dict, key: str) -> float | None:
+    """Tuman rejasi: o'ziniki, bo'lmasa umumiy (ikkalasi ham yo'q bo'lsa — None)."""
+    for d in cfg["districts"]:
+        if d["key"] == key and d.get("target") is not None:
+            return d["target"]
+    return cfg.get("target_pct")
 
 
 def clean_cfg(db: Session, body: dict) -> dict:
@@ -119,12 +144,12 @@ def clean_cfg(db: Session, body: dict) -> dict:
             nxt += 1
         names.add(nm.lower())
         seen.add(key)
-        res.append({"key": key, "name": nm})
+        res.append({"key": key, "name": nm, "target": _pct_or_none(d.get("target"), f"{nm}: reja")})
     gone = [k for k in old - seen if k in used]
     if gone:
         nm = {d["key"]: d["name"] for d in get_cfg(db)["districts"]}
         raise ValueError("Ma'lumoti kiritilgan tumanni o'chirib bo'lmaydi: " + ", ".join(nm[k] for k in gone))
-    cfg = {"districts": res}
+    cfg = {"districts": res, "target_pct": _pct_or_none(body.get("target_pct"), "Umumiy reja")}
     for k, lo, hi in (("diff_pct", 0, 1000), ("jump_pct", 0, 1000), ("loss_pct", 0, 1000)):
         try:
             v = float(body.get(k))
@@ -234,6 +259,29 @@ def _kpi(t: dict | None) -> dict | None:
     return out(t) if t else None
 
 
+def rank_map(items: list[dict]) -> dict[str, int]:
+    """Yo'qolish % bo'yicha o'rin: 1 — eng kam yo'qolish (eng yaxshi). Hisoblab bo'lmaydiganlar o'rinsiz."""
+    ok = sorted((i for i in items if i.get("loss_pct") is not None), key=lambda i: (i["loss_pct"], i["name"]))
+    return {i["key"]: n for n, i in enumerate(ok, start=1)}
+
+
+def _decorate(dist: list[dict], prev_items: list[dict] | None, cfg: dict) -> None:
+    """Tumanlarga o'rin, oldingi davrdagi o'rin va rejaga nisbatan farq qo'shadi."""
+    rk = rank_map(dist)
+    prk = rank_map(prev_items) if prev_items else {}
+    for r in dist:
+        r["rank"] = rk.get(r["key"])
+        r["prev_rank"] = prk.get(r["key"])
+        r["rank_delta"] = (r["prev_rank"] - r["rank"]) if r["rank"] and r["prev_rank"] else None   # + : yaxshilandi
+        t = target_of(cfg, r["key"])
+        r["target"] = t
+        r["target_gap"] = round(r["loss_pct"] - t, 1) if t is not None and r["loss_pct"] is not None else None
+
+
+def _items(cfg: dict, data: dict[str, dict]) -> list[dict]:
+    return [{"key": k, "name": n, **calc(**{c: v[c] for c in COLS})} for k, n, v in ordered(cfg, data) if v]
+
+
 def dashboard(db: Session, cfg: dict, mode: str, period: str) -> dict:
     ps = all_periods(db)
     if mode == "ytd":
@@ -260,7 +308,8 @@ def dashboard(db: Session, cfg: dict, mode: str, period: str) -> dict:
         pc = calc(**{k: d[pp][key][k] for k in COLS}) if key in d[pp] else None
         dist.append({"key": key, "name": name, **out(c), "flags": flags(c, pc, cfg),
                      "prev_loss_pct": pc["loss_pct"] if pc else None, "prev_diff": f3(pc["j"]) if pc else None})
-    return {"mode": "month", "period": period, "label": label(period), "cur": out(cur_t), "prev": _kpi(prev_t),
+    _decorate(dist, _items(cfg, d[pp]) if d[pp] else None, cfg)
+    return {"mode": "month", "target": cfg.get("target_pct"), "period": period, "label": label(period), "cur": out(cur_t), "prev": _kpi(prev_t),
             "prev_label": label(pp) if prev_t else None, "year_ago": _kpi(py_t), "year_ago_label": label(py) if py_t else None,
             "series": series, "districts": dist, "flagged": [x for x in dist if x["flags"]], "periods": ps}
 
@@ -289,6 +338,11 @@ def _dash_ytd(db: Session, cfg: dict, period: str) -> dict:
     for r in sums:
         c = calc(r["b"], r["c"], r["e"], r["h"], r["i"])
         dist.append({"key": r["key"], "name": r["name"], **out(c), "flags": []})
+    prev_items = None
+    if len(ps) > 1:
+        pr = sum_rows(cfg, [d[p] for p in ps[:-1]])
+        prev_items = [{"key": r["key"], "name": r["name"], **calc(**{c: r[c] for c in COLS})} for r in pr]
+    _decorate(dist, prev_items, cfg)
     heat = {"months": [MONTHS[int(p[5:])][:3] for p in ps], "rows": []}
     for key, name, _ in ordered(cfg, {r["key"]: r for r in sums}):
         vals = []
@@ -297,9 +351,55 @@ def _dash_ytd(db: Session, cfg: dict, period: str) -> dict:
             vals.append(calc(v["b"], v["c"], v["e"], v["h"], v["i"])["loss_pct"] if v else None)
         heat["rows"].append({"name": name, "vals": vals})
     missing = [f"{y}-{m:02d}" for m in range(1, int(period[5:]) + 1) if f"{y}-{m:02d}" not in ps]
-    return {"mode": "ytd", "period": period, "label": f"{y}-yil, yanvar–{MONTHS[int(period[5:])].lower()}", "cur": out(cur_t),
+    return {"mode": "ytd", "target": cfg.get("target_pct"), "period": period, "label": f"{y}-yil, yanvar–{MONTHS[int(period[5:])].lower()}", "cur": out(cur_t),
             "prev": _kpi(ly_t), "prev_label": f"{int(y) - 1}-yil shu davri" if ly_t else None, "months": months, "districts": dist,
             "heat": heat, "included": ps, "missing": [label(p) for p in missing], "periods": all_periods(db)}
+
+
+def district_series(db: Session, cfg: dict, key: str, year: str) -> dict | None:
+    """Bitta tuman: tanlangan yil bo'yicha oyma-oy dinamika, o'rin, jamlanma va rejaga nisbatan holat."""
+    names = {d["key"]: d["name"] for d in cfg["districts"]}
+    ps = [p for p in all_periods(db) if p.startswith(year)]
+    d = load(db, ps)
+    nm = names.get(key) or next((v[key]["name"] for v in d.values() if key in v), None)
+    if not nm or not ps:
+        return None
+    months, cum = [], {c: Decimal(0) for c in COLS}
+    tcum = {c: Decimal(0) for c in COLS}
+    last = int(ps[-1][5:])
+    for m in range(1, last + 1):
+        p = f"{year}-{m:02d}"
+        row = d.get(p, {}).get(key) if p in d else None
+        item = {"period": p, "label": MONTHS[m][:3], "have": row is not None}
+        if row is not None:
+            c = calc(**{k: row[k] for k in COLS})
+            for k in COLS:
+                cum[k] += row[k]
+            item.update(out(c))
+            item["rank"] = rank_map(_items(cfg, d[p])).get(key)
+            item["n"] = len([1 for v in d[p].values() if v])
+            t = total(list(d[p].values()))
+            for k in COLS:
+                tcum[k] += t[k]
+            item["t_loss_pct"] = t["loss_pct"]
+            item["cum_loss_pct"] = calc(**cum)["loss_pct"]
+            item["t_cum_loss_pct"] = calc(**tcum)["loss_pct"]
+        months.append(item)
+    have = [m for m in months if m["have"]]
+    if not have:
+        return None
+    ytd = calc(**cum)
+    sums = sum_rows(cfg, [d[p] for p in ps])
+    ytd_rank = rank_map([{"key": r["key"], "name": r["name"], **calc(**{c: r[c] for c in COLS})} for r in sums]).get(key)
+    valid = [m for m in have if m.get("loss_pct") is not None]
+    best = min(valid, key=lambda m: m["loss_pct"]) if valid else None
+    worst = max(valid, key=lambda m: m["loss_pct"]) if valid else None
+    t = target_of(cfg, key)
+    return {"key": key, "name": nm, "year": year, "months": months, "ytd": out(ytd), "ytd_rank": ytd_rank,
+            "n": len(sums), "target": t, "target_gap": round(ytd["loss_pct"] - t, 1) if t is not None and ytd["loss_pct"] is not None else None,
+            "best": {"label": label(best["period"]), "loss_pct": best["loss_pct"]} if best else None,
+            "worst": {"label": label(worst["period"]), "loss_pct": worst["loss_pct"]} if worst else None,
+            "years": sorted({p[:4] for p in all_periods(db)}, reverse=True), "count": len(have)}
 
 
 def compare(db: Session, cfg: dict, a: str, b: str) -> dict:
@@ -336,12 +436,18 @@ def parse_xlsx(blob: bytes, cfg: dict) -> dict:
             break
     col = {"b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "g": 7, "h": 8, "i": 9, "j": 10}
     found, unknown, warn, errors = {}, [], [], []
+    report: dict[str, dict] = {}
+    file_total = None
     for r in range(1, min(ws.max_row, 300) + 1):
         a = ws.cell(r, 1).value
         if not isinstance(a, str) or not a.strip():
             continue
         n = _norm(a)
         if "жами" in n or "jami" in n:
+            try:
+                file_total = {k: dec(ws.cell(r, c).value) for k, c in col.items() if k in ("b", "c", "e", "h", "i")}
+            except ValueError:
+                file_total = None
             continue
         dm = names.get(n)
         raw = {k: ws.cell(r, c).value for k, c in col.items()}
@@ -353,18 +459,44 @@ def parse_xlsx(blob: bytes, cfg: dict) -> dict:
             vals = {k: dec(raw[k], f"{dm['name']}, {LABEL[k]}") for k in COLS}
         except ValueError as ex:
             errors.append(str(ex))
+            report[dm["key"]] = {"key": dm["key"], "name": dm["name"], "status": "err", "notes": [str(ex)]}
             continue
         found[dm["key"]] = vals
         c = calc(**vals)
+        notes, st = [], "ok"
         for k in ("d", "f", "g", "j"):
             try:
                 if raw[k] is not None and abs(dec(raw[k]) - c[k]) > Decimal("0.01"):
-                    warn.append(f"{dm['name']}: faylda {LABEL[k]} = {raw[k]}, hisoblangani {f3(c[k])}")
+                    msg = f"{dm['name']}: faylda {LABEL[k]} = {raw[k]}, hisoblangani {f3(c[k])}"
+                    warn.append(msg)
+                    notes.append(f"{LABEL[k]}: faylda {raw[k]}, hisoblangani {f3(c[k])}")
+                    st = "warn"
             except ValueError:
                 pass
-    missing = [d["name"] for d in cfg["districts"] if d["key"] not in found]
+        fl = flags(out(c), None, cfg)
+        for f in fl:
+            if f["code"] != "jump":
+                notes.append(f["text"])
+                st = "warn" if st == "ok" else st
+        report[dm["key"]] = {"key": dm["key"], "name": dm["name"], "status": st, "notes": notes}
+    missing = [d["name"] for d in cfg["districts"] if d["key"] not in found and d["key"] not in report]
+    for d in cfg["districts"]:
+        if d["key"] not in report:
+            report[d["key"]] = {"key": d["key"], "name": d["name"], "status": "miss", "notes": ["Faylda topilmadi"]}
+    # faylning «жами» qatori bilan o'zimiz yig'gan jamini solishtiramiz
+    total_check = None
+    if file_total and found:
+        ours = {k: sum((v[k] for v in found.values()), Decimal(0)) for k in COLS}
+        diffs = [{"col": LABEL[k], "file": f3(file_total[k]), "ours": f3(ours[k])} for k in COLS
+                 if abs(file_total[k] - ours[k]) > Decimal("0.01")]
+        total_check = {"ok": not diffs, "diffs": diffs}
+    rep = [report[d["key"]] for d in cfg["districts"]]
+    summary = {"expected": len(cfg["districts"]), "found": len(found), "ok": sum(1 for x in rep if x["status"] == "ok"),
+               "warn": sum(1 for x in rep if x["status"] == "warn"), "err": sum(1 for x in rep if x["status"] == "err"),
+               "missing": len(missing), "unknown": len(unknown)}
     return {"period": period, "rows": [{"key": k, **{c: str(v[c]) for c in COLS}} for k, v in found.items()],
-            "missing": missing, "unknown": unknown, "warnings": warn[:20], "errors": errors[:20]}
+            "missing": missing, "unknown": unknown, "warnings": warn[:20], "errors": errors[:20],
+            "report": rep, "summary": summary, "total_check": total_check}
 
 
 # ----------------------------------------------------------------------------- eksport

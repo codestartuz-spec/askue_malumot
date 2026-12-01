@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { TrendingDown, Table2, LayoutDashboard, CalendarRange, GitCompareArrows, PencilLine, History, Settings2, FileSpreadsheet, FileText, AlertTriangle,
-  ArrowUp, ArrowDown, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
+import { TrendingDown, Table2, LayoutDashboard, CalendarRange, GitCompareArrows, PencilLine, History, Settings2, AlertTriangle,
+  ArrowUp, ArrowDown, ArrowUpDown, Download, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useToast } from '../ui'
@@ -26,6 +26,48 @@ const calcRow = (r) => {
   const [b, c, e, h, i] = v
   return { b, c, e, h, i, d: b + c, f: b + c - e, g: h + i, j: b + c - e - h - i }
 }
+// ---------------------------------------------------------------- tartiblash (barcha jadvallar uchun)
+// Sarlavhani bosish: o'sish → kamayish → dastlabki tartib.
+function useSort() {
+  const [s, setS] = useState(null)
+  const toggle = (k) => setS((c) => (!c || c.k !== k ? { k, dir: 1 } : c.dir === 1 ? { k, dir: -1 } : null))
+  const apply = (rows, get = (r, k) => r[k]) => {
+    if (!s) return rows
+    const val = (r) => get(r, s.k)
+    const isNil = (v) => v === null || v === undefined || v === ''
+    return [...rows].sort((a, b) => {
+      const x = val(a), y = val(b)
+      if (isNil(x) || isNil(y)) return isNil(x) && isNil(y) ? 0 : isNil(x) ? 1 : -1 // bo'sh qiymatlar doim oxirida
+      const c = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y), 'ru', { numeric: true }) : x - y
+      return c * s.dir
+    })
+  }
+  return { s, toggle, apply }
+}
+
+function SortTh({ sort, k, children, className = '', ...rest }) {
+  const on = sort.s?.k === k
+  const Ic = !on ? ArrowUpDown : sort.s.dir === 1 ? ArrowUp : ArrowDown
+  return (
+    <th {...rest} className={`srt ${on ? 'on' : ''} ${className}`} onClick={() => sort.toggle(k)} aria-sort={!on ? 'none' : sort.s.dir === 1 ? 'ascending' : 'descending'} title="Tartiblash">
+      <span className="srt-i">{children}<Ic size={12} className="srt-ic" /></span>
+    </th>
+  )
+}
+
+// Yuklab olish: bitta tanlanadigan ro'yxat
+function DownloadSelect({ options, onPick }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <label className="dl-sel"><Download size={15} />
+      <select value="" disabled={busy} onChange={async (e) => { const o = options[+e.target.value]; if (!o) return; setBusy(true); try { await o.run() } finally { setBusy(false) } if (onPick) onPick() }}>
+        <option value="">{busy ? 'Tayyorlanmoqda…' : 'Yuklab olish'}</option>
+        {options.map((o, i) => <option key={o.label} value={i}>{o.label}</option>)}
+      </select>
+    </label>
+  )
+}
+
 const ACT = { create: 'Kiritildi', update: 'Yangilandi', delete: "O'chirildi" }
 
 const SECTIONS = {
@@ -106,17 +148,21 @@ function Flags({ list }) {
 // ---------------------------------------------------------------- jadval (hozirgi Excel ko'rinishida)
 function BalanceTable({ rows, total }) {
   const C = ['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+  const sort = useSort()
+  const real = sort.apply(rows.filter((r) => !r.empty))
+  const list = [...real, ...rows.filter((r) => r.empty)]
+  const T = (k, props, txt) => <SortTh sort={sort} k={k} {...props}>{txt}</SortTh>
   return (
     <div className="tbl-scroll"><table className="loss-tbl">
       <thead>
-        <tr><th rowSpan={3} className="l">Электр таъминоти корхоналарининг номи</th><th rowSpan={2}>Жами истеъмол</th><th rowSpan={2}>Қуёш панелидан олинган электр энергияси миқдори</th><th rowSpan={2}>Жами ресурс</th>
-          <th rowSpan={2}>норматив йўқолиш</th><th rowSpan={2}>Жами фойдали узатиш</th><th rowSpan={2}>Амалга оширилган ҳисоб-китоб</th><th colSpan={2}>шундан</th><th>Фарқи</th><th rowSpan={3}>Йўқолиш %</th></tr>
-        <tr className="sub"><th>аҳоли</th><th>улгуржи</th><th>минг.кВт.соат</th></tr>
+        <tr>{T('name', { rowSpan: 3, className: 'l' }, 'Электр таъминоти корхоналарининг номи')}{T('b', { rowSpan: 2 }, 'Жами истеъмол')}{T('c', { rowSpan: 2 }, 'Қуёш панелидан олинган электр энергияси миқдори')}{T('d', { rowSpan: 2 }, 'Жами ресурс')}
+          {T('e', { rowSpan: 2 }, 'норматив йўқолиш')}{T('f', { rowSpan: 2 }, 'Жами фойдали узатиш')}{T('g', { rowSpan: 2 }, 'Амалга оширилган ҳисоб-китоб')}<th colSpan={2}>шундан</th><th>Фарқи</th>{T('loss_pct', { rowSpan: 3 }, 'Йўқолиш %')}</tr>
+        <tr className="sub">{T('h', {}, 'аҳоли')}{T('i', {}, 'улгуржи')}{T('j', {}, 'минг.кВт.соат')}</tr>
         <tr className="num"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th></tr>
       </thead>
       <tbody>
         {total && <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td>{C.map((k) => <td key={k}><Neg v={total[k]} /></td>)}<td>{p1(total.loss_pct)}</td></tr>}
-        {rows.map((r) => r.empty
+        {list.map((r) => r.empty
           ? <tr key={r.key} className="mut"><td className="l">{r.name}</td><td colSpan={10}>kiritilmagan</td></tr>
           : <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}{r.name}</td>
             {C.map((k) => <td key={k}><Neg v={r[k]} /></td>)}<td>{p1(r.loss_pct)}</td></tr>)}
@@ -165,11 +211,11 @@ function MonthTab({ period, goEdit, set, reloadMeta, can }) {
   return (
     <>
       <div className="home-bar"><Scale size={16} /><b>{d.label}</b><span className="mut">kiritgan: {d.updated_by} • {dt(d.updated_at)}{d.note ? ` • ${d.note}` : ''}</span><span className="grow" />
-        {can('loss.download') && <>
-          <button className="btn ghost sm" onClick={() => dl('xlsx', 'month')}><FileSpreadsheet size={15} />Excel</button>
-          <button className="btn ghost sm" onClick={() => dl('pdf', 'month')}><FileText size={15} />PDF</button>
-          <button className="btn ghost sm" onClick={() => dl('xlsx', 'ytd')} title="Yanvardan shu oygacha jamlanma"><FileSpreadsheet size={15} />Excel · yil boshidan</button>
-          <button className="btn ghost sm" onClick={() => dl('pdf', 'ytd')} title="Yanvardan shu oygacha jamlanma"><FileText size={15} />PDF · yil boshidan</button></>}
+        {can('loss.download') && <DownloadSelect options={[
+          { label: `Excel · ${d.label}`, run: () => dl('xlsx', 'month') },
+          { label: `PDF · ${d.label}`, run: () => dl('pdf', 'month') },
+          { label: 'Excel · yil boshidan jamlanma', run: () => dl('xlsx', 'ytd') },
+          { label: 'PDF · yil boshidan jamlanma', run: () => dl('pdf', 'ytd') }]} />}
         {can('loss.edit') && <button className="btn amber sm" onClick={goEdit}><PencilLine size={15} />Tahrirlash</button>}
         {can('loss.delete') && <button className="btn danger sm" onClick={() => setAsk(true)}><Trash2 size={15} />O'chirish</button>}
       </div>
@@ -209,9 +255,9 @@ function YearTab({ meta, can }) {
         <span>Oygacha:</span>
         <select value={to || (ms[ms.length - 1]?.period ?? '')} onChange={(e) => setTo(e.target.value)}>{ms.map((m) => <option key={m.period} value={m.period}>{MON[+m.period.slice(5)]}</option>)}</select>
         <span className="grow" />
-        {d && can('loss.download') && <>
-          <button className="btn ghost sm" onClick={() => dl('xlsx')}><FileSpreadsheet size={15} />Excel</button>
-          <button className="btn ghost sm" onClick={() => dl('pdf')}><FileText size={15} />PDF</button></>}
+        {d && can('loss.download') && <DownloadSelect options={[
+          { label: `Excel · ${d.label}`, run: () => dl('xlsx') },
+          { label: `PDF · ${d.label}`, run: () => dl('pdf') }]} />}
       </div>
       {err ? <div className="card pad"><Empty icon={Database}>{err}</Empty></div> : !d ? <Spinner /> : (
         <>
@@ -229,6 +275,30 @@ const heat = (v, hi) => {
   const t = Math.max(0, Math.min(1, v / hi))
   const h = 140 - 140 * t
   return { background: `hsl(${h} 70% ${88 - 16 * t}%)`, color: '#0b1f44' }
+}
+
+function DistTable({ rows, total }) {
+  const sort = useSort()
+  const list = sort.apply(rows)
+  const T = (k, txt, c = '') => <SortTh sort={sort} k={k} className={c}>{txt}</SortTh>
+  return (
+    <div className="tbl-scroll"><table className="loss-tbl">
+      <thead><tr>{T('name', 'Tuman', 'l')}{T('d', 'Jami resurs')}{T('e', "Normativ yo'qolish")}{T('loss_pct', "Yo'qolish %")}{T('g', 'Hisob-kitob')}{T('j', 'Farq')}{T('diff_pct', 'Farq %')}</tr></thead>
+      <tbody>
+        <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td><td><Neg v={total.d} d={0} /></td><td><Neg v={total.e} d={0} /></td><td>{p1(total.loss_pct)}</td><td><Neg v={total.g} d={0} /></td><td><Neg v={total.j} d={0} /></td><td>{p1(total.diff_pct)}</td></tr>
+        {list.map((r) => <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}{r.name}</td>
+          <td><Neg v={r.d} d={0} /></td><td><Neg v={r.e} d={0} /></td><td>{p1(r.loss_pct)}</td><td><Neg v={r.g} d={0} /></td><td><Neg v={r.j} d={0} /></td><td>{p1(r.diff_pct)}</td></tr>)}
+      </tbody></table></div>
+  )
+}
+
+function HeatTable({ hm }) {
+  const sort = useSort()
+  const list = sort.apply(hm.rows, (r, k) => (k === 'name' ? r.name : r.vals[+k]))
+  return (
+    <div className="tbl-scroll"><table className="loss-heat"><thead><tr><SortTh sort={sort} k="name" className="l">Tuman</SortTh>{hm.months.map((m, i) => <SortTh key={m} sort={sort} k={String(i)}>{m}</SortTh>)}</tr></thead>
+      <tbody>{list.map((r) => <tr key={r.name}><td className="l">{r.name}</td>{r.vals.map((v, i) => <td key={i} style={heat(v, 25)}>{v === null ? '—' : v.toFixed(1).replace('.', ',')}</td>)}</tr>)}</tbody></table></div>
+  )
 }
 
 function Dash({ mode, period }) {
@@ -320,17 +390,13 @@ function Dash({ mode, period }) {
             </Card>
           </div>
           <Card icon={CalendarRange} title="Tumanlar × oylar: normativ yo'qolish %" sub="yashil — past, qizil — yuqori">
-            <div className="tbl-scroll"><table className="loss-heat"><thead><tr><th className="l">Tuman</th>{d.heat.months.map((m) => <th key={m}>{m}</th>)}</tr></thead>
-              <tbody>{d.heat.rows.map((r) => <tr key={r.name}><td className="l">{r.name}</td>{r.vals.map((v, i) => <td key={i} style={heat(v, 25)}>{v === null ? '—' : v.toFixed(1).replace('.', ',')}</td>)}</tr>)}</tbody></table></div>
+            <HeatTable hm={d.heat} />
           </Card>
         </>
       )}
 
       <section className="card tcard" style={{ marginTop: 14 }}>
-        <div className="tbl-scroll"><table className="loss-tbl">
-          <thead><tr><th className="l">Tuman</th><th>Jami resurs</th><th>Normativ yo'qolish</th><th>Yo'qolish %</th><th>Hisob-kitob</th><th>Farq</th><th>Farq %</th></tr></thead>
-          <tbody>{x.dist.map((r) => <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}{r.name}</td>
-            <td><Neg v={r.d} d={0} /></td><td><Neg v={r.e} d={0} /></td><td>{p1(r.loss_pct)}</td><td><Neg v={r.g} d={0} /></td><td><Neg v={r.j} d={0} /></td><td>{p1(r.diff_pct)}</td></tr>)}</tbody></table></div>
+        <DistTable rows={x.dist} total={cur} />
       </section>
       {!ytd && d.flagged?.length > 0 && (
         <div className="card pad loss-flags" style={{ marginTop: 14 }}>
@@ -342,6 +408,36 @@ function Dash({ mode, period }) {
 }
 
 // ---------------------------------------------------------------- solishtirish
+const M = [['d', 'Jami resurs', f0], ['e', "Normativ yo'qolish", f0], ['loss_pct', "Yo'qolish %", p1], ['g', 'Hisob-kitob', f0], ['j', 'Farq', f0]]
+const delta = (fn, k, ra, rb) => {
+  if (!ra || !rb || ra[k] === null || rb[k] === null) return <td key={`${k}d`} className="dl">—</td>
+  const v = rb[k] - ra[k]
+  const s = k === 'loss_pct' ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')}` : `${v >= 0 ? '+' : '−'}${f0(Math.abs(v))}`
+  return <td key={`${k}d`} className={`dl ${v > 0 ? 'up' : v < 0 ? 'dn' : ''}`}>{s}</td>
+}
+
+function CmpTable({ d }) {
+  const sort = useSort()
+  // kalit: "name" | "<ustun>:a" | "<ustun>:b" | "<ustun>:d" (d = ikkinchi − birinchi)
+  const get = (r, key) => {
+    if (key === 'name') return r.name
+    const [k, w] = key.split(':')
+    if (w === 'a') return r.a?.[k]
+    if (w === 'b') return r.b?.[k]
+    return r.a && r.b && r.a[k] !== null && r.b[k] !== null ? r.b[k] - r.a[k] : null
+  }
+  const list = sort.apply(d.rows, get)
+  return (
+    <div className="tbl-scroll"><table className="loss-tbl cmp">
+      <thead><tr><SortTh sort={sort} k="name" rowSpan={2} className="l">Tuman</SortTh>{M.map(([k, l]) => <th key={k} colSpan={3}>{l}</th>)}</tr>
+        <tr>{M.map(([k]) => [<SortTh sort={sort} key={`${k}a`} k={`${k}:a`}>{lab(d.a).slice(0, 3)}</SortTh>, <SortTh sort={sort} key={`${k}b`} k={`${k}:b`}>{lab(d.b).slice(0, 3)}</SortTh>, <SortTh sort={sort} key={`${k}d`} k={`${k}:d`}>±</SortTh>])}</tr></thead>
+      <tbody>
+        <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td>{M.map(([k, , fn]) => [<td key={`${k}a`}>{d.ta ? fn(d.ta[k]) : '—'}</td>, <td key={`${k}b`}>{d.tb ? fn(d.tb[k]) : '—'}</td>, delta(fn, k, d.ta, d.tb)])}</tr>
+        {list.map((r) => <tr key={r.key}><td className="l">{r.name}</td>{M.map(([k, , fn]) => [<td key={`${k}a`}>{r.a ? fn(r.a[k]) : '—'}</td>, <td key={`${k}b`}>{r.b ? fn(r.b[k]) : '—'}</td>, delta(fn, k, r.a, r.b)])}</tr>)}
+      </tbody></table></div>
+  )
+}
+
 function CompareTab({ months }) {
   const [a, setA] = useState(months[1]?.period || months[0]?.period || '')
   const [b, setB] = useState(months[0]?.period || '')
@@ -352,13 +448,6 @@ function CompareTab({ months }) {
     setD(null); setErr('')
     api.get(`/loss/compare${qs({ a, b })}`).then(setD).catch((e) => setErr(e.message))
   }, [a, b])
-  const M = [['d', 'Jami resurs', f0], ['e', "Normativ yo'qolish", f0], ['loss_pct', "Yo'qolish %", p1], ['g', 'Hisob-kitob', f0], ['j', 'Farq', f0]]
-  const delta = (fn, k, ra, rb) => {
-    if (!ra || !rb || ra[k] === null || rb[k] === null) return <td className="dl">—</td>
-    const v = rb[k] - ra[k]
-    const s = k === 'loss_pct' ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')}` : `${v >= 0 ? '+' : '−'}${f0(Math.abs(v))}`
-    return <td className={`dl ${v > 0 ? 'up' : v < 0 ? 'dn' : ''}`}>{s}</td>
-  }
   return (
     <>
       <div className="home-bar"><GitCompareArrows size={16} />Solishtirish:
@@ -369,13 +458,7 @@ function CompareTab({ months }) {
         <button className="btn ghost sm" onClick={() => { const y = `${+b.slice(0, 4) - 1}${b.slice(4)}`; if (months.some((m) => m.period === y)) setA(y) }}>O'tgan yil shu oyi bilan</button>
         <span className="grow" /><span className="mut">O'zgarish = ikkinchi oy − birinchi oy</span></div>
       {err ? <div className="card pad"><Empty icon={Database}>{err}</Empty></div> : !d ? <Spinner /> : (
-        <div className="card tcard"><div className="tbl-scroll"><table className="loss-tbl cmp">
-          <thead><tr><th rowSpan={2} className="l">Tuman</th>{M.map(([k, l]) => <th key={k} colSpan={3}>{l}</th>)}</tr>
-            <tr>{M.map(([k]) => [<th key={`${k}a`}>{lab(d.a).slice(0, 3)}</th>, <th key={`${k}b`}>{lab(d.b).slice(0, 3)}</th>, <th key={`${k}d`}>±</th>])}</tr></thead>
-          <tbody>
-            <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td>{M.map(([k, , fn]) => [<td key={`${k}a`}>{d.ta ? fn(d.ta[k]) : '—'}</td>, <td key={`${k}b`}>{d.tb ? fn(d.tb[k]) : '—'}</td>, delta(fn, k, d.ta, d.tb)])}</tr>
-            {d.rows.map((r) => <tr key={r.key}><td className="l">{r.name}</td>{M.map(([k, , fn]) => [<td key={`${k}a`}>{r.a ? fn(r.a[k]) : '—'}</td>, <td key={`${k}b`}>{r.b ? fn(r.b[k]) : '—'}</td>, delta(fn, k, r.a, r.b)])}</tr>)}
-          </tbody></table></div></div>)}
+        <div className="card tcard"><CmpTable d={d} /></div>)}
     </>
   )
 }
@@ -527,18 +610,20 @@ function HistoryTab({ months }) {
   const [page, setPage] = useState(1)
   const [d, setD] = useState(null)
   const [open, setOpen] = useState(null)
+  const sort = useSort()
   useEffect(() => { api.get(`/loss/history${qs({ period: p, page })}`).then(setD).catch(() => setD({ items: [], total: 0, size: 30 })) }, [p, page])
   if (!d) return <Spinner />
+  const items = sort.apply(d.items, (h, k) => (k === 'at' ? h.at : k === 'label' ? h.period : k === 'action' ? ACT[h.action] : h.by))
   return (
     <>
       <div className="home-bar"><History size={16} />Oy:
         <select value={p} onChange={(e) => { setP(e.target.value); setPage(1) }}><option value="">Hammasi</option>{months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>
         <span className="grow" /><span className="mut">{d.total} ta yozuv</span></div>
       <div className="card tcard"><div className="tbl-scroll"><table className="list">
-        <thead><tr><th>Sana</th><th>Oy</th><th>Amal</th><th>Kim</th><th>Tafsilot</th></tr></thead>
+        <thead><tr><SortTh sort={sort} k="at">Sana</SortTh><SortTh sort={sort} k="label">Oy</SortTh><SortTh sort={sort} k="action">Amal</SortTh><SortTh sort={sort} k="by">Kim</SortTh><th>Tafsilot</th></tr></thead>
         <tbody>
-          {d.items.length === 0 && <tr><td colSpan={5} className="mut">Tarix bo'sh</td></tr>}
-          {d.items.map((h) => (
+          {items.length === 0 && <tr><td colSpan={5} className="mut">Tarix bo'sh</td></tr>}
+          {items.map((h) => (
             <tr key={h.id}><td>{dt(h.at)}</td><td>{h.label}</td><td><span className={`lbadge ${h.action}`}>{ACT[h.action]}</span></td><td>{h.by}</td>
               <td>{h.action === 'update' ? <>
                 <button className="link" onClick={() => setOpen(open === h.id ? null : h.id)}>{h.n} ta qiymat o'zgargan</button>

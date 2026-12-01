@@ -35,12 +35,20 @@ function PermEditor({ catalog, presets, value, onChange }) {
     catalog.forEach((p) => { if (v.has(p.code) && p.needs) v.add(p.needs) })
     onChange([...v])
   }
+  // Bo'lim ichidagi to'plam: faqat shu bo'lim ruxsatlarini almashtiradi, boshqalarga tegmaydi
+  const groupPreset = (g, codes) => {
+    const v = new Set(value.filter((c) => catalog.find((x) => x.code === c)?.group !== g))
+    codes.forEach((c) => v.add(c))
+    catalog.forEach((p) => { if (v.has(p.code) && p.needs) v.add(p.needs) })
+    onChange([...v])
+  }
+  const globalPresets = presets.filter((p) => !p.group)
   return (
     <>
       <div className="perm-title"><ShieldCheck size={17} />Ruxsatlar <span className="perm-count">{value.length} / {catalog.length}</span></div>
       <div className="presets">
         <span><Wand2 size={14} />Tez belgilash:</span>
-        {presets.map((p) => <button key={p.name} className="chip" title={p.hint} onClick={() => preset(p.codes)}>{p.name}</button>)}
+        {globalPresets.map((p) => <button key={p.name} className="chip" title={p.hint} onClick={() => preset(p.codes)}>{p.name}</button>)}
         <button className="chip" onClick={() => preset(catalog.map((p) => p.code))}>Hammasi</button>
         <button className="chip danger" onClick={() => preset([])}><X size={12} />Tozalash</button>
       </div>
@@ -55,7 +63,10 @@ function PermEditor({ catalog, presets, value, onChange }) {
                 <b>{g}</b><span className={`pa-n ${n === items.length ? 'all' : n ? 'some' : ''}`}>{n} / {items.length}</span><ChevronDown size={16} className="pa-ch" /></button>
               {isOpen && (
                 <div className="pa-b">
-                  <div className="pa-tools"><button onClick={() => group(g, true)}>Hammasini belgilash</button><button onClick={() => group(g, false)}>Olib tashlash</button></div>
+                  <div className="pa-tools">
+                    {presets.filter((p) => p.group === g).map((p) => <button key={p.name} className="pa-pre" title={p.hint} onClick={() => groupPreset(g, p.codes)}><Wand2 size={12} />{p.name}</button>)}
+                    <button onClick={() => group(g, true)}>Hammasini belgilash</button><button onClick={() => group(g, false)}>Olib tashlash</button></div>
+                  {g === "Yo'qotishlar" && <div className="pa-note">Menyuda: <b>Yo'qotishlar jadvali</b> ← «jadval» ruxsati • <b>Yo'qotishlar dashboardi</b> ← «dashboard» ruxsati • <b>Kiritish va sozlamalar</b> ← kiritish, tarix yoki sozlamalar ruxsatlaridan biri. Sahifa ichidagi tablar ham shu ruxsatlarga qarab ko'rinadi.</div>}
                   {items.map((p) => (
                     <label key={p.code} className="check perm"><input type="checkbox" checked={set.has(p.code)} onChange={() => toggle(p)} />
                       <span><b>{p.name}</b><small>{p.desc}{p.needs ? ` • «${name(p.needs)}» ruxsati ham kerak` : ''}</small></span></label>))}
@@ -72,7 +83,7 @@ function UserModal({ u, catalog, presets, onClose, onSaved }) {
   const isNew = !u
   const [starters, setStarters] = useState([])
   useEffect(() => { api.get('/telegram/starters').then(setStarters).catch(() => {}) }, [])
-  const [f, setF] = useState({ username: '', full_name: u?.full_name || '', password: '', phone: u?.phone || '', chat_id: u?.chat_id || '', perms: u?.perms || ['view.konsentrator', 'view.aloqa', 'view.obxod'] })
+  const [f, setF] = useState({ username: '', full_name: u?.full_name || '', password: '', phone: u?.phone || '', chat_id: u?.chat_id || '', perms: u?.perms || ['view.konsentrator', 'view.aloqa', 'view.obxod', 'loss.view', 'loss.analysis'] })
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
