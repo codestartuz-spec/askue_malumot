@@ -302,7 +302,7 @@ def download(period: str, fmt: str = Query("xlsx", pattern="^(xlsx|pdf)$"), mode
 
 
 @router.get("/settings")
-def get_settings(db: Session = Depends(get_db), _: User = Depends(need("loss.view"))):
+def get_settings(db: Session = Depends(get_db), _: User = Depends(need("loss.settings"))):
     cfg = L.get_cfg(db)
     used = {k for (k,) in db.execute(select(LossRow.dkey).distinct())}
     return {**cfg, "districts": [{**d, "used": d["key"] in used} for d in cfg["districts"]]}

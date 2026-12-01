@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import log, sadmin_only
 from ..models import User
-from ..perms import NEEDS, PERM_CODES
+from ..perms import PERM_CODES, needs_closure
 from ..security import hash_password
 from .auth import clean_contact, user_out
 
@@ -32,9 +32,7 @@ class UserPatch(BaseModel):
 
 
 def _clean(perms: list[str]) -> list[str]:
-    ok = {p for p in perms if p in PERM_CODES}
-    ok |= {NEEDS[p] for p in ok if p in NEEDS}      # bog'liq ruxsatni avtomatik qo'shadi
-    return sorted(ok)
+    return sorted(needs_closure(p for p in perms if p in PERM_CODES))      # bog'liq ruxsatlar zanjirini qo'shadi
 
 
 @router.get("")

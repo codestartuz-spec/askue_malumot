@@ -238,3 +238,65 @@ def test_parse_report(client, admin, make_user):
     assert s["found"] + s["missing"] == s["expected"] and s["found"] >= 16        # sozlamalar boshqa test tomonidan o'zgargan bo'lishi mumkin
     assert s["ok"] + s["warn"] + s["err"] + s["missing"] == s["expected"] and len(j["report"]) == s["expected"]
     assert j["total_check"] is not None
+
+
+def test_permission_matrix(client, admin, make_user):
+    """Har bir endpoint faqat o'z ruxsati bilan ochiladi; ruxsatsiz — 403."""
+    _, full = make_user(["loss.view", "loss.analysis", "loss.add", "loss.edit", "loss.download", "loss.history", "loss.delete", "loss.settings"])
+    for n, per in (("loss_2026-09.xlsx", "2026-09"), ("loss_2026-10.xlsx", "2026-10")):
+        assert client.put(f"/api/loss/months/{per}", json=_body(_parse(n)), headers=full).status_code == 200
+    key = client.get("/api/loss/meta", headers=full).json()["districts"][0]["key"]
+    body = _body(_parse("loss_2026-10.xlsx"))
+    st = client.get("/api/loss/settings", headers=full).json()
+    blob = (FIX / "loss_2026-10.xlsx").read_bytes()
+    calls = {   # ruxsat -> [(usul, yo'l, kwargs)]
+        "loss.view": [("get", "/api/loss/meta", {}), ("get", "/api/loss/months/2026-10", {}), ("get", "/api/loss/year/2026", {})],
+        "loss.analysis": [("get", "/api/loss/dashboard?mode=month&period=2026-10", {}), ("get", "/api/loss/compare?a=2026-09&b=2026-10", {}),
+                          ("get", f"/api/loss/district/{key}?year=2026", {})],
+        "loss.add": [("get", "/api/loss/months/2026-12/form", {}), ("post", "/api/loss/months/2026-12/preview", {"json": body}),
+                     ("post", "/api/loss/parse", {"files": {"file": ("a.xlsx", blob)}})],
+        "loss.history": [("get", "/api/loss/history", {})],
+        "loss.download": [("get", "/api/loss/months/2026-10/download?fmt=xlsx", {})],
+        "loss.settings": [("get", "/api/loss/settings", {}), ("put", "/api/loss/settings", {"json": {k: st[k] for k in ("districts", "diff_pct", "jump_pct", "loss_pct", "target_pct")}})],
+    }
+    every = ["loss.view", "loss.analysis", "loss.add", "loss.edit", "loss.download", "loss.history", "loss.delete", "loss.settings"]
+    _, nobody = make_user([])
+    for perm, lst in calls.items():
+        _, only = make_user([perm])                                  # faqat shu ruxsat (+ zanjir bo'yicha bog'liqlari)
+        for m, url, kw in lst:
+            assert getattr(client, m)(url, headers=nobody, **kw).status_code == 403, (perm, url)
+            assert getattr(client, m)(url, headers=only, **kw).status_code == 200, (perm, url)
+            for other in every:                                      # boshqa ruxsat bu yo'lni ochmaydi
+                if other == perm or other in ("loss.view",) or other in _chain(perm):
+                    continue
+                _, o = make_user([other])
+                if perm in _chain(other):
+                    continue
+                assert getattr(client, m)(url, headers=o, **kw).status_code == 403, (other, url)
+    # yangi oy — add, mavjud oy — edit; o'chirish — delete
+    _, adder = make_user(["loss.add"])
+    assert client.put("/api/loss/months/2026-10", json=body, headers=adder).status_code == 403
+    assert client.get("/api/loss/months/2026-10/form", headers=adder).status_code == 403
+    assert client.put("/api/loss/months/2026-11", json=body, headers=adder).status_code == 200
+    _, editor = make_user(["loss.edit"])
+    assert client.put("/api/loss/months/2026-10", json=body, headers=editor).status_code == 200
+    assert client.delete("/api/loss/months/2026-11", headers=editor).status_code == 403
+    _, deleter = make_user(["loss.delete"])
+    assert client.delete("/api/loss/months/2026-11", headers=deleter).status_code == 200
+    assert client.delete("/api/loss/months/2026-11", headers=nobody).status_code in (403, 404)
+
+
+def _chain(perm):
+    from app.perms import needs_closure
+    return needs_closure([perm])
+
+
+def test_perm_closure_and_user_api(client, admin, make_user):
+    from app.perms import needs_closure
+    assert {"loss.view", "loss.add", "loss.edit"} <= needs_closure(["loss.edit"])
+    assert {"loss.view", "loss.add", "loss.edit", "loss.delete"} <= needs_closure(["loss.delete"])
+    name, _h = make_user(["loss.delete"])
+    me = [u for u in client.get("/api/users", headers=admin).json() if u["username"] == name][0]
+    assert {"loss.view", "loss.add", "loss.edit", "loss.delete"} <= set(me["perms"])
+    r = client.patch(f"/api/users/{me['id']}", json={"perms": ["loss.edit"]}, headers=admin)
+    assert r.status_code == 200 and {"loss.view", "loss.add"} <= set(r.json()["perms"])

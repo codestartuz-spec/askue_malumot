@@ -33,13 +33,14 @@ def init_db() -> None:
 def _migrate_perms() -> None:
     """Yangi ruxsatlar qo'shilganda, eski ruxsati bor xodimlarga ularni bir marta beradi."""
     from sqlalchemy import text
-    from .perms import INHERIT, INHERIT_GROUPS
+    from .perms import INHERIT, INHERIT_GROUPS, needs_closure
     with engine.begin() as c:
         done = c.execute(text("SELECT v FROM kv WHERE k='perm_migrated'")).scalar() or ""
         seen = set(done.split(",")) if done else set()
     todo = [k for k in INHERIT if k not in seen]
     todo_g = [g for g in INHERIT_GROUPS if g not in seen]
-    if not todo and not todo_g:
+    todo_n = [] if "norm:needs" in seen else ["norm:needs"]      # bog'liq ruxsatlar zanjirini bir marta to'ldirish
+    if not todo and not todo_g and not todo_n:
         return
     with SessionLocal() as db:
         for u in db.scalars(select(User).where(User.is_super.is_(False))):
@@ -51,11 +52,13 @@ def _migrate_perms() -> None:
                 for old, new in INHERIT_GROUPS[g].items():
                     if old == "*" or old in cur:
                         cur |= set(new)
+            if todo_n:
+                cur = needs_closure(cur)
             if cur != set(u.perms or []):
                 u.perms = sorted(cur)
         db.commit()
     with engine.begin() as c:
-        upsert_kv(c, "perm_migrated", ",".join(sorted(seen | set(todo) | set(todo_g))))
+        upsert_kv(c, "perm_migrated", ",".join(sorted(seen | set(todo) | set(todo_g) | set(todo_n))))
 
 
 def _encrypt_token() -> None:

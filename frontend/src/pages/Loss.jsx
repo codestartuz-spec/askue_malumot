@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TrendingDown, Table2, LayoutDashboard, CalendarRange, GitCompareArrows, PencilLine, History, Settings2, AlertTriangle,
-  ArrowUp, ArrowDown, ArrowUpDown, Download, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
+  ArrowUp, ArrowDown, ArrowUpDown, Download, Trophy, Medal, Target, TrendingUp, XCircle, MinusCircle, ListChecks, Filter, Award, Flag, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useToast } from '../ui'
@@ -72,7 +72,7 @@ const ACT = { create: 'Kiritildi', update: 'Yangilandi', delete: "O'chirildi" }
 
 const SECTIONS = {
   jadval: {
-    title: "Yo'qotishlar jadvali", sub: "Oylik balans jadvallari, yil boshidan jamlanma va oylarni solishtirish (ming kVt·soat).",
+    icon: Table2, title: "Yo'qotishlar jadvali", sub: "Oylik balans jadvallari, yil boshidan jamlanma va oylarni solishtirish (ming kVt·soat).",
     tabs: [
       { k: 'oylik', label: 'Oylik jadval', icon: Table2, perm: 'loss.view' },
       { k: 'yillik', label: 'Yillik jadval', icon: CalendarRange, perm: 'loss.view' },
@@ -80,14 +80,14 @@ const SECTIONS = {
     ],
   },
   dashboard: {
-    title: "Yo'qotishlar dashboardi", sub: "Yo'qotishlar bo'yicha ko'rsatkichlar: oyma-oy va yil boshidan jamlanma.",
+    icon: LayoutDashboard, title: "Yo'qotishlar dashboardi", sub: "Yo'qotishlar bo'yicha ko'rsatkichlar: oyma-oy va yil boshidan jamlanma.",
     tabs: [
       { k: 'oyma', label: 'Oyma-oy', icon: LayoutDashboard, perm: 'loss.analysis' },
       { k: 'yil', label: 'Yil boshidan', icon: CalendarRange, perm: 'loss.analysis' },
     ],
   },
   sozlamalar: {
-    title: "Kiritish va sozlamalar", sub: "Oylik ma'lumotni kiritish, o'zgarishlar tarixi, tumanlar ro'yxati va ogohlantirish chegaralari.",
+    icon: Settings2, title: "Kiritish va sozlamalar", sub: "Oylik ma'lumotni kiritish, o'zgarishlar tarixi, tumanlar ro'yxati va ogohlantirish chegaralari.",
     tabs: [
       { k: 'kiritish', label: 'Kiritish', icon: PencilLine, perm: 'loss.add' },
       { k: 'tarix', label: 'Tarix', icon: History, perm: 'loss.history' },
@@ -98,6 +98,147 @@ const SECTIONS = {
 const BASE = '/yoqotishlar'
 
 const Neg = ({ v, d = 3 }) => <span className={v < 0 ? 'neg' : ''}>{d === 3 ? f3(v) : f0(v)}</span>
+
+// Tuman nomini bosganda dinamika oynasi ochiladi (loss.analysis ruxsati bilan)
+const DistCtx = createContext(null)
+function DistName({ k, name, children }) {
+  const open = useContext(DistCtx)
+  if (!open || !k) return <>{children ?? name}</>
+  return <button type="button" className="dn-link" title="Tuman dinamikasini ko'rish" onClick={() => open(k, name)}>{children ?? name}</button>
+}
+
+const pc1 = (v) => (v === null || v === undefined ? '—' : v.toFixed(1).replace('.', ','))
+
+function Medal3({ n }) {
+  if (n === 1) return <i className="rk r1"><Trophy size={15} /></i>
+  if (n === 2) return <i className="rk r2"><Medal size={15} /></i>
+  if (n === 3) return <i className="rk r3"><Medal size={15} /></i>
+  return <i className="rk">{n ?? '–'}</i>
+}
+
+function RankDelta({ d }) {
+  if (d === null || d === undefined) return <span className="rd none">yangi</span>
+  if (d === 0) return <span className="rd none"><MinusCircle size={13} />o'zgarmadi</span>
+  return d > 0
+    ? <span className="rd up"><ArrowUp size={13} strokeWidth={3} />{d} o'rin yaxshilandi</span>
+    : <span className="rd dn"><ArrowDown size={13} strokeWidth={3} />{-d} o'rin pasaydi</span>
+}
+
+function TargetChip({ gap, target }) {
+  if (target === null || target === undefined) return <span className="tg none">reja yo'q</span>
+  if (gap === null || gap === undefined) return <span className="tg none">—</span>
+  const ok = gap <= 0
+  return <span className={`tg ${ok ? 'ok' : 'bad'}`} title={`Reja: ${pc1(target)}%`}><Target size={12} />{ok ? '' : '+'}{pc1(gap).replace('-', '−')} p.p.</span>
+}
+
+/** Tumanlar reytingi: 1-o'rin — eng kam normativ yo'qolish */
+function RankBoard({ rows, target, ytd, prevLabel }) {
+  const list = [...rows].filter((r) => r.rank).sort((a, b) => a.rank - b.rank)
+  const max = Math.max(1, ...list.map((r) => r.loss_pct ?? 0), target ?? 0)
+  const below = list.filter((r) => r.target_gap !== null && r.target_gap <= 0).length
+  const withT = list.filter((r) => r.target !== null && r.target_gap !== null).length
+  return (
+    <section className="card chart-card rank-card">
+      <h3><Award size={18} />Tumanlar reytingi<small>{ytd ? 'yil boshidan' : 'oy'} bo'yicha: 1-o'rin — eng kam yo'qolish{prevLabel ? ` • o'zgarish ${prevLabel}ga nisbatan` : ''}</small></h3>
+      {withT > 0 && <div className="rank-sum"><span className="ok"><Target size={14} />Rejadan past (yaxshi): <b>{below}</b></span><span className="bad"><Flag size={14} />Rejadan yuqori: <b>{withT - below}</b></span>
+        {target !== null && target !== undefined && <span className="mut">Umumiy reja: {pc1(target)}%</span>}</div>}
+      <div className="rank-list">{list.map((r) => (
+        <div key={r.key} className={`rank-row ${r.rank <= 3 ? `top${r.rank}` : ''}`}>
+          <Medal3 n={r.rank} />
+          <div className="rn"><DistName k={r.key} name={r.name} />{r.flags?.length > 0 && <Flags list={r.flags} />}</div>
+          <div className="rbar"><i style={{ width: `${Math.max(2, ((r.loss_pct ?? 0) / max) * 100)}%` }} className={r.target_gap > 0 ? 'over' : ''} />
+            {r.target !== null && r.target !== undefined && <u style={{ left: `${(r.target / max) * 100}%` }} title={`Reja ${pc1(r.target)}%`} />}</div>
+          <b className="rv">{p1(r.loss_pct)}</b>
+          <TargetChip gap={r.target_gap} target={r.target} />
+          <RankDelta d={r.rank_delta} />
+        </div>))}</div>
+    </section>
+  )
+}
+
+/** Bitta tuman dinamikasi (modal) */
+function DistrictModal({ dkey, name, year0, onClose }) {
+  const [year, setYear] = useState(year0)
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setD(null); setErr('')
+    api.get(`/loss/district/${dkey}${qs({ year })}`).then(setD).catch((e) => setErr(e.message))
+  }, [dkey, year])
+  const m = d?.months ?? []
+  const labels = m.map((x) => x.label)
+  const col = (k) => m.map((x) => (x.have ? x[k] : null))
+  return (
+    <Modal wide icon={TrendingUp} title={`${name} — dinamika`} onClose={onClose}>
+      <div className="dm">
+        <div className="home-bar"><CalendarRange size={16} />Yil:
+          <select value={year} onChange={(e) => setYear(e.target.value)}>{(d?.years ?? [year]).map((y) => <option key={y} value={y}>{y}</option>)}</select>
+          {d && <span className="mut">{d.count} oy kiritilgan</span>}</div>
+        {err ? <Empty icon={Database}>{err}</Empty> : !d ? <Spinner /> : (
+          <>
+            <div className="dm-kpis">
+              <div className="dmk tone-red"><i><TrendingDown size={18} /></i><div><small>Yil boshidan yo'qolish</small><b>{p1(d.ytd.loss_pct)}</b></div></div>
+              <div className="dmk tone-blue"><i><Award size={18} /></i><div><small>Reyting</small><b>{d.ytd_rank ?? '—'}<em> / {d.n}</em></b></div></div>
+              <div className="dmk tone-amber"><i><Target size={18} /></i><div><small>Reja</small><b>{d.target === null ? '—' : `${pc1(d.target)}%`}</b>{d.target_gap !== null && <TargetChip gap={d.target_gap} target={d.target} />}</div></div>
+              <div className="dmk tone-green"><i><Zap size={18} /></i><div><small>Jami resurs</small><b>{f0(d.ytd.d)}</b></div></div>
+              <div className="dmk tone-purple"><i><Scale size={18} /></i><div><small>Farq (9)</small><b className={d.ytd.j < 0 ? 'neg' : ''}>{f0(d.ytd.j)}</b></div></div>
+            </div>
+            <div className="dm-best">
+              {d.best && <span className="ok"><ArrowDown size={14} />Eng past: <b>{d.best.label}</b> — {p1(d.best.loss_pct)}</span>}
+              {d.worst && <span className="bad"><ArrowUp size={14} />Eng yuqori: <b>{d.worst.label}</b> — {p1(d.worst.loss_pct)}</span>}
+            </div>
+            <div className="grid2">
+              <Card icon={TrendingDown} title="Yo'qolish %" sub="tuman, HET AJ va o'sib boruvchi">
+                <LineChart labels={labels} unit="%" fmt={pc1} series={[
+                  { name: 'Tuman', color: '#e31e24', values: col('loss_pct') },
+                  { name: "Tuman (o'sib boruvchi)", color: '#8b5cf6', values: col('cum_loss_pct') },
+                  { name: 'HET AJ', color: '#94a3b8', values: col('t_loss_pct') },
+                  ...(d.target !== null ? [{ name: 'Reja', color: '#16a34a', values: m.map(() => d.target) }] : [])]} />
+              </Card>
+              <Card icon={Zap} title="Resurs va hisob-kitob" sub="ming kVt·soat">
+                <LineChart labels={labels} fmt={f0} series={[
+                  { name: 'Jami resurs', color: '#1d6fff', values: col('d') },
+                  { name: 'Hisob-kitob', color: '#16a34a', values: col('g') }]} />
+              </Card>
+            </div>
+            <div className="tbl-scroll"><table className="loss-tbl dm-tbl">
+              <thead><tr><th className="l">Oy</th><th>Jami resurs</th><th>Normativ yo'qolish</th><th>Yo'qolish %</th><th>Hisob-kitob</th><th>Farq</th><th>Farq %</th><th>O'rin</th></tr></thead>
+              <tbody>{m.map((x) => x.have
+                ? <tr key={x.period}><td className="l">{MON[+x.period.slice(5)]}</td><td><Neg v={x.d} d={0} /></td><td><Neg v={x.e} d={0} /></td><td>{p1(x.loss_pct)}</td><td><Neg v={x.g} d={0} /></td><td><Neg v={x.j} d={0} /></td><td>{p1(x.diff_pct)}</td><td><Medal3 n={x.rank} /></td></tr>
+                : <tr key={x.period} className="mut"><td className="l">{MON[+x.period.slice(5)]}</td><td colSpan={7}>kiritilmagan</td></tr>)}</tbody></table></div>
+          </>)}
+      </div>
+    </Modal>
+  )
+}
+
+/** Excel fayl tekshiruv hisoboti */
+function ParseReport({ info, period }) {
+  const [open, setOpen] = useState(false)
+  const s = info.summary
+  const tc = info.total_check
+  const ST = { ok: [CheckCircle2, "to'g'ri"], warn: [AlertTriangle, "e'tibor"], err: [XCircle, 'xato'], miss: [MinusCircle, 'topilmadi'] }
+  const bad = s.err + s.missing + s.unknown > 0
+  return (
+    <section className={`card pad parse-rep ${bad ? 'bad' : s.warn ? 'warn' : 'ok'}`}>
+      <div className="pr-h"><ListChecks size={19} />Fayl tekshiruvi
+        {info.period && period && info.period !== period ? <span className="pr-per"><Info size={14} />Fayldagi oy: {lab(info.period)}</span> : info.period && <span className="pr-per">{lab(info.period)}</span>}</div>
+      <div className="pr-tiles">
+        <div className="pt blue"><b>{s.found}<em>/{s.expected}</em></b><small>tuman o'qildi</small></div>
+        <div className="pt green"><b>{s.ok}</b><small>muammosiz</small></div>
+        <div className="pt amber"><b>{s.warn}</b><small>e'tibor talab</small></div>
+        <div className="pt red"><b>{s.err + s.missing}</b><small>xato / topilmadi</small></div>
+        {s.unknown > 0 && <div className="pt gray"><b>{s.unknown}</b><small>noma'lum nom</small></div>}
+      </div>
+      {tc && <div className={`pr-tot ${tc.ok ? 'ok' : 'warn'}`}>{tc.ok ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+        {tc.ok ? "Faylning «жами» qatori tumanlar yig'indisiga mos keladi." : <>Faylning «жами» qatori yig'indiga mos emas: {tc.diffs.map((x) => `${x.col} (faylda ${x.file}, yig'indi ${x.ours})`).join('; ')}</>}</div>}
+      {info.unknown.length > 0 && <div className="pr-tot warn"><AlertTriangle size={16} />Ro'yxatda yo'q nomlar (o'tkazib yuborildi): {info.unknown.join(', ')}. Nomni «Sozlamalar»da tuzating.</div>}
+      <button className="link" onClick={() => setOpen(!open)}>{open ? 'Tumanlar bo\'yicha batafsilni yopish' : 'Tumanlar bo\'yicha batafsil'}</button>
+      {open && <ul className="pr-list">{info.report.map((r) => { const [Ic, t] = ST[r.status]; return (
+        <li key={r.key} className={r.status}><Ic size={15} /><b>{r.name}</b><em>{t}</em>{r.notes.length > 0 && <span>{r.notes.join(' • ')}</span>}</li>) })}</ul>}
+    </section>
+  )
+}
 
 function Trend({ d, bad = true, unit = '' }) {
   if (d === null || d === undefined) return <span className="kpi-d none">—</span>
@@ -164,7 +305,7 @@ function BalanceTable({ rows, total }) {
         {total && <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td>{C.map((k) => <td key={k}><Neg v={total[k]} /></td>)}<td>{p1(total.loss_pct)}</td></tr>}
         {list.map((r) => r.empty
           ? <tr key={r.key} className="mut"><td className="l">{r.name}</td><td colSpan={10}>kiritilmagan</td></tr>
-          : <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}{r.name}</td>
+          : <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}<DistName k={r.key} name={r.name} /></td>
             {C.map((k) => <td key={k}><Neg v={r[k]} /></td>)}<td>{p1(r.loss_pct)}</td></tr>)}
       </tbody>
       <tfoot><tr><td /><td>1=2+3</td><td /><td /><td /><td>5=1-4</td><td>6=7+8</td><td /><td /><td>9=5-6</td><td /></tr></tfoot>
@@ -194,6 +335,7 @@ function MonthTab({ period, goEdit, set, reloadMeta, can }) {
   const [err, setErr] = useState('')
   const [ask, setAsk] = useState(false)
   const [open, setOpen] = useState(false)
+  const [filt, setFilt] = useState('all')
   useEffect(() => {
     setD(null); setErr('')
     api.get(`/loss/months/${period}`).then(setD).catch((e) => setErr(e.message))
@@ -208,6 +350,17 @@ function MonthTab({ period, goEdit, set, reloadMeta, can }) {
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!d) return <Spinner />
   const fl = d.rows.filter((r) => r.flags?.length)
+  const has = (r, code) => r.flags?.some((f) => f.code === code)
+  const FILTERS = [
+    { k: 'all', label: 'Hammasi', icon: Table2, fn: () => true },
+    { k: 'flag', label: "E'tibor talab", icon: AlertTriangle, fn: (r) => r.flags?.length > 0 },
+    { k: 'loss', label: "Yo'qolish chegaradan yuqori", icon: TrendingDown, fn: (r) => has(r, 'loss') || has(r, 'e_gt_d') },
+    { k: 'diff', label: 'Farq katta', icon: Scale, fn: (r) => has(r, 'diff') },
+    { k: 'neg', label: 'Manfiy qiymat', icon: ArrowDown, fn: (r) => has(r, 'neg') },
+    { k: 'jump', label: 'Keskin o\'zgarish', icon: TrendingUp, fn: (r) => has(r, 'jump') },
+  ].map((f) => ({ ...f, n: d.rows.filter((r) => !r.empty && f.fn(r)).length }))
+  const cur = FILTERS.find((f) => f.k === filt) ?? FILTERS[0]
+  const shown = d.rows.filter((r) => r.empty || cur.fn(r))
   return (
     <>
       <div className="home-bar"><Scale size={16} /><b>{d.label}</b><span className="mut">kiritgan: {d.updated_by} • {dt(d.updated_at)}{d.note ? ` • ${d.note}` : ''}</span><span className="grow" />
@@ -219,7 +372,10 @@ function MonthTab({ period, goEdit, set, reloadMeta, can }) {
         {can('loss.edit') && <button className="btn amber sm" onClick={goEdit}><PencilLine size={15} />Tahrirlash</button>}
         {can('loss.delete') && <button className="btn danger sm" onClick={() => setAsk(true)}><Trash2 size={15} />O'chirish</button>}
       </div>
-      <div className="card tcard"><BalanceTable rows={d.rows} total={d.total} /></div>
+      <div className="ffilter"><Filter size={15} />{FILTERS.filter((f) => f.k === 'all' || f.n > 0).map((f) => (
+        <button key={f.k} className={`ff ${filt === f.k ? 'on' : ''}`} onClick={() => setFilt(f.k)}><f.icon size={13} />{f.label}<em>{f.n}</em></button>))}</div>
+      <div className="card tcard"><BalanceTable rows={shown} total={d.total} />{shown.length === 0 && <div className="pad mut">Bu filtr bo'yicha tuman yo'q.</div>}</div>
+      {filt !== 'all' && <small className="hint">«Jami» qatori filtrdan qat'i nazar barcha tumanlar bo'yicha hisoblangan.</small>}
       {fl.length > 0 && (
         <div className="card pad loss-flags">
           <button className="lf-h" onClick={() => setOpen(!open)}><AlertTriangle size={17} />E'tibor talab etadigan joylar: <b>{fl.length} ta tuman</b>{open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>
@@ -277,17 +433,19 @@ const heat = (v, hi) => {
   return { background: `hsl(${h} 70% ${88 - 16 * t}%)`, color: '#0b1f44' }
 }
 
-function DistTable({ rows, total }) {
+function DistTable({ rows, total, target }) {
   const sort = useSort()
   const list = sort.apply(rows)
   const T = (k, txt, c = '') => <SortTh sort={sort} k={k} className={c}>{txt}</SortTh>
   return (
     <div className="tbl-scroll"><table className="loss-tbl">
-      <thead><tr>{T('name', 'Tuman', 'l')}{T('d', 'Jami resurs')}{T('e', "Normativ yo'qolish")}{T('loss_pct', "Yo'qolish %")}{T('g', 'Hisob-kitob')}{T('j', 'Farq')}{T('diff_pct', 'Farq %')}</tr></thead>
+      <thead><tr>{T('rank', "O'rin")}{T('name', 'Tuman', 'l')}{T('d', 'Jami resurs')}{T('e', "Normativ yo'qolish")}{T('loss_pct', "Yo'qolish %")}{T('target_gap', 'Rejaga nisbatan')}{T('g', 'Hisob-kitob')}{T('j', 'Farq')}{T('diff_pct', 'Farq %')}</tr></thead>
       <tbody>
-        <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td><td><Neg v={total.d} d={0} /></td><td><Neg v={total.e} d={0} /></td><td>{p1(total.loss_pct)}</td><td><Neg v={total.g} d={0} /></td><td><Neg v={total.j} d={0} /></td><td>{p1(total.diff_pct)}</td></tr>
-        {list.map((r) => <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}{r.name}</td>
-          <td><Neg v={r.d} d={0} /></td><td><Neg v={r.e} d={0} /></td><td>{p1(r.loss_pct)}</td><td><Neg v={r.g} d={0} /></td><td><Neg v={r.j} d={0} /></td><td>{p1(r.diff_pct)}</td></tr>)}
+        <tr className="tot"><td /><td className="l">ҲЭТ АЖ бўйича жами</td><td><Neg v={total.d} d={0} /></td><td><Neg v={total.e} d={0} /></td><td>{p1(total.loss_pct)}</td>
+          <td><TargetChip target={target} gap={target !== null && target !== undefined && total.loss_pct !== null ? Math.round((total.loss_pct - target) * 10) / 10 : null} /></td>
+          <td><Neg v={total.g} d={0} /></td><td><Neg v={total.j} d={0} /></td><td>{p1(total.diff_pct)}</td></tr>
+        {list.map((r) => <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td><Medal3 n={r.rank} /></td><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}<DistName k={r.key} name={r.name} /></td>
+          <td><Neg v={r.d} d={0} /></td><td><Neg v={r.e} d={0} /></td><td>{p1(r.loss_pct)}</td><td><TargetChip target={r.target} gap={r.target_gap} /></td><td><Neg v={r.g} d={0} /></td><td><Neg v={r.j} d={0} /></td><td>{p1(r.diff_pct)}</td></tr>)}
       </tbody></table></div>
   )
 }
@@ -311,9 +469,8 @@ function Dash({ mode, period }) {
   const x = useMemo(() => {
     if (!d || d.empty) return null
     const dist = d.districts
-    const byLoss = [...dist].filter((r) => r.loss_pct !== null).sort((a, b) => b.loss_pct - a.loss_pct)
     const byDiff = [...dist].sort((a, b) => Math.abs(b.j) - Math.abs(a.j))
-    return { dist, byLoss, byDiff }
+    return { dist, byDiff }
   }, [d])
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!d) return <Spinner />
@@ -340,6 +497,7 @@ function Dash({ mode, period }) {
         <Kpi icon={Users} label="Aholi ulushi (hisob-kitobda)" unit="%" value={cur.pop_pct} d={dp('pop_pct')} bad={false} tone="purple" />
       </div>
 
+      <RankBoard rows={d.districts} target={d.target} ytd={ytd} prevLabel={ytd ? (d.included?.length > 1 ? 'oldingi oygacha jamlanmaga' : '') : d.prev_label} />
       {!ytd ? (
         <>
           <div className="grid2">
@@ -354,14 +512,9 @@ function Dash({ mode, period }) {
                 { name: 'Farq %', color: '#f59e0b', values: d.series.map((s) => s.diff_pct ?? null) }]} />
             </Card>
           </div>
-          <div className="grid2">
-            <Card icon={TrendingDown} title="Tumanlar: normativ yo'qolish %" sub="eng yuqoridan">
-              <PctBars items={x.byLoss.map((r) => ({ name: r.name, value: r.loss_pct, warn: 20, sub: r.prev_loss_pct !== null && Math.abs(r.loss_pct - r.prev_loss_pct) >= 0.05 ? ` ${(r.loss_pct - r.prev_loss_pct >= 0 ? '+' : '−')}${Math.abs(r.loss_pct - r.prev_loss_pct).toFixed(1).replace('.', ',')}` : '' }))} />
-            </Card>
-            <Card icon={Scale} title="Tumanlar: farq (9)" sub="ming kVt·soat; sariq — resurs ko'p, ko'k — hisob-kitob ko'p">
+          <Card icon={Scale} title="Tumanlar: farq (9)" sub="ming kVt·soat; sariq — resurs ko'p, ko'k — hisob-kitob ko'p">
               <PctBars kind="signed" items={x.byDiff.map((r) => ({ name: r.name, value: r.j }))} />
             </Card>
-          </div>
           <div className="grid2">
             <Card icon={Users} title="Hisob-kitob tarkibi"><Donut items={[{ name: 'Aholi', value: Math.max(cur.h, 0), color: '#1d6fff' }, { name: 'Ulgurji', value: Math.max(cur.i, 0), color: '#f59e0b' }]} center={f0(cur.g)} sub="hisob-kitob" /></Card>
             <Card icon={Zap} title="Resurs tarkibi"><Donut items={[{ name: 'Tarmoq iste\'moli', value: Math.max(cur.b, 0), color: '#16a34a' }, { name: 'Quyosh paneli', value: Math.max(cur.c, 0), color: '#f59e0b' }]} center={f0(cur.d)} sub="jami resurs" /></Card>
@@ -381,14 +534,9 @@ function Dash({ mode, period }) {
                 { name: "O'sib boruvchi", color: '#8b5cf6', values: d.months.map((m) => m.c_loss_pct) }]} />
             </Card>
           </div>
-          <div className="grid2">
-            <Card icon={TrendingDown} title="Tumanlar: yil boshidan yo'qolish %" sub="eng yuqoridan">
-              <PctBars items={x.byLoss.map((r) => ({ name: r.name, value: r.loss_pct, warn: 20 }))} />
-            </Card>
-            <Card icon={Scale} title="Tumanlar: yil boshidan farq (9)" sub="ming kVt·soat">
+          <Card icon={Scale} title="Tumanlar: yil boshidan farq (9)" sub="ming kVt·soat">
               <PctBars kind="signed" items={x.byDiff.map((r) => ({ name: r.name, value: r.j }))} />
             </Card>
-          </div>
           <Card icon={CalendarRange} title="Tumanlar × oylar: normativ yo'qolish %" sub="yashil — past, qizil — yuqori">
             <HeatTable hm={d.heat} />
           </Card>
@@ -396,7 +544,7 @@ function Dash({ mode, period }) {
       )}
 
       <section className="card tcard" style={{ marginTop: 14 }}>
-        <DistTable rows={x.dist} total={cur} />
+        <DistTable rows={x.dist} total={cur} target={d.target} />
       </section>
       {!ytd && d.flagged?.length > 0 && (
         <div className="card pad loss-flags" style={{ marginTop: 14 }}>
@@ -495,7 +643,7 @@ function Entry({ meta, initial, onSaved, can }) {
   useEffect(() => {
     if (!valid) return
     let on = true
-    setLoading(true); setDenied(''); setInfo(null)
+    setLoading(true); setDenied('')
     api.get(`/loss/months/${period}/form`).then((f) => {
       if (!on) return
       let base = f.rows.map((r) => ({ key: r.key, name: r.name, ...Object.fromEntries(COLS.map((c) => [c, r[c] !== undefined ? String(r[c]).replace(/\.?0+$/, '').replace('.', ',') || '0' : ''])) }))
@@ -545,23 +693,14 @@ function Entry({ meta, initial, onSaved, can }) {
   return (
     <>
       <div className="home-bar"><PencilLine size={16} />Oy:
-        <input type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} />
+        <input type="month" value={period} onChange={(e) => { if (e.target.value) { setInfo(null); setPeriod(e.target.value) } }} />
         {valid && !denied && !loading && <span className={`lbadge ${exists ? 'upd' : 'new'}`}>{exists ? 'Mavjud oy — yangilanadi' : 'Yangi oy'}</span>}
         <span className="grow" />
         <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => pick(e.target.files[0])} />
         <button className="btn ghost sm" disabled={up !== null || !!denied} onClick={() => fileRef.current.click()}><Upload size={15} />{up !== null ? `${Math.round(up * 100)}%` : 'Excel fayldan to\'ldirish'}</button>
       </div>
       {denied && <div className="alert warn"><Info size={17} />{denied}</div>}
-      {info && (info.missing.length > 0 || info.unknown.length > 0 || info.warnings.length > 0 || info.errors.length > 0) && (
-        <div className="card pad loss-flags">
-          <div className="lf-h"><Info size={17} />Fayl bo'yicha eslatmalar</div>
-          <ul>
-            {info.missing.length > 0 && <li><b>Faylda topilmagan tumanlar</b><span>{info.missing.join(', ')} — qo'lda kiriting</span></li>}
-            {info.unknown.length > 0 && <li><b>Ro'yxatda yo'q nomlar (o'tkazib yuborildi)</b><span>{info.unknown.join(', ')}</span></li>}
-            {info.errors.map((e, i) => <li key={`e${i}`}><b>Xato</b><span>{e}</span></li>)}
-            {info.warnings.map((e, i) => <li key={`w${i}`}><b>Hisoblash farqi</b><span>{e}</span></li>)}
-          </ul>
-        </div>)}
+      {info && <ParseReport info={info} period={period} />}
       {loading ? <Spinner /> : !denied && valid && (
         <>
           <div className="card tcard"><div className="tbl-scroll"><table className="loss-tbl entry">
@@ -611,16 +750,17 @@ function HistoryTab({ months }) {
   const [d, setD] = useState(null)
   const [open, setOpen] = useState(null)
   const sort = useSort()
-  useEffect(() => { api.get(`/loss/history${qs({ period: p, page })}`).then(setD).catch(() => setD({ items: [], total: 0, size: 30 })) }, [p, page])
+  const sk = sort.s ? `&sort=${sort.s.k}&dir=${sort.s.dir === 1 ? 'asc' : 'desc'}` : ''
+  useEffect(() => { api.get(`/loss/history${qs({ period: p, page })}${sk}`).then(setD).catch(() => setD({ items: [], total: 0, size: 30 })) }, [p, page, sk])
   if (!d) return <Spinner />
-  const items = sort.apply(d.items, (h, k) => (k === 'at' ? h.at : k === 'label' ? h.period : k === 'action' ? ACT[h.action] : h.by))
+  const items = d.items
   return (
     <>
       <div className="home-bar"><History size={16} />Oy:
         <select value={p} onChange={(e) => { setP(e.target.value); setPage(1) }}><option value="">Hammasi</option>{months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>
         <span className="grow" /><span className="mut">{d.total} ta yozuv</span></div>
       <div className="card tcard"><div className="tbl-scroll"><table className="list">
-        <thead><tr><SortTh sort={sort} k="at">Sana</SortTh><SortTh sort={sort} k="label">Oy</SortTh><SortTh sort={sort} k="action">Amal</SortTh><SortTh sort={sort} k="by">Kim</SortTh><th>Tafsilot</th></tr></thead>
+        <thead><tr><SortTh sort={sort} k="at">Sana</SortTh><SortTh sort={sort} k="period">Oy</SortTh><SortTh sort={sort} k="action">Amal</SortTh><SortTh sort={sort} k="by">Kim</SortTh><th>Tafsilot</th></tr></thead>
         <tbody>
           {items.length === 0 && <tr><td colSpan={5} className="mut">Tarix bo'sh</td></tr>}
           {items.map((h) => (
@@ -646,19 +786,21 @@ function SettingsTab({ reloadMeta }) {
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api.put('/loss/settings', { districts: s.districts.map(({ key, name }) => ({ key, name })), diff_pct: +s.diff_pct, jump_pct: +s.jump_pct, loss_pct: +s.loss_pct })
+      const r = await api.put('/loss/settings', { districts: s.districts.map(({ key, name, target }) => ({ key, name, target: target === '' || target === undefined ? null : target })), diff_pct: +s.diff_pct, jump_pct: +s.jump_pct, loss_pct: +s.loss_pct, target_pct: s.target_pct === '' || s.target_pct === null || s.target_pct === undefined ? null : s.target_pct })
       setS(r); await reloadMeta(); toast('Sozlamalar saqlandi')
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
   return (
     <div className="grid2">
       <section className="card chart-card">
-        <h3><Table2 size={18} />Tumanlar ro'yxati<small>jadval tartibi shu bo'yicha</small></h3>
+        <h3><Table2 size={18} />Tumanlar ro'yxati<small>jadval tartibi shu bo'yicha; o'ngda — tuman rejasi</small></h3>
         <div className="loss-dl">
           {s.districts.map((d, i) => (
             <div key={d.key || `n${i}`} className="row">
               <span className="n">{i + 1}</span>
               <input value={d.name} maxLength={120} onChange={(e) => setS((o) => ({ ...o, districts: o.districts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))} />
+              <input className="tgt" type="number" min="0" max="100" step="0.1" placeholder={s.target_pct ?? 'reja'} title="Shu tuman uchun reja, % (bo'sh — umumiy reja)" value={d.target ?? ''}
+                onChange={(e) => setS((o) => ({ ...o, districts: o.districts.map((x, j) => (j === i ? { ...x, target: e.target.value } : x)) }))} />
               <button className="icon-btn" disabled={i === 0} onClick={() => mv(i, -1)} title="Yuqoriga"><ChevronUp size={16} /></button>
               <button className="icon-btn" disabled={i === s.districts.length - 1} onClick={() => mv(i, 1)} title="Pastga"><ChevronDown size={16} /></button>
               <button className="icon-btn" disabled={d.used} title={d.used ? "Ma'lumoti kiritilgan tumanni o'chirib bo'lmaydi" : "O'chirish"}
@@ -673,6 +815,9 @@ function SettingsTab({ reloadMeta }) {
         <label className="field"><span>Farq chegarasi, % (foydali uzatishga nisbatan, ±)</span><input type="number" min="0" value={s.diff_pct} onChange={(e) => setS({ ...s, diff_pct: e.target.value })} /></label>
         <label className="field"><span>Oldingi oyga nisbatan o'zgarish chegarasi, % (iste'mol va hisob-kitob)</span><input type="number" min="0" value={s.jump_pct} onChange={(e) => setS({ ...s, jump_pct: e.target.value })} /></label>
         <label className="field"><span>Normativ yo'qolish chegarasi, % (resursga nisbatan)</span><input type="number" min="0" value={s.loss_pct} onChange={(e) => setS({ ...s, loss_pct: e.target.value })} /></label>
+        <h3 className="sub-h"><Target size={18} />Yo'qolish rejasi<small>normativ yo'qolish, resursga nisbatan %</small></h3>
+        <label className="field"><span>Umumiy reja, % (tumanga alohida reja berilmasa shu ishlatiladi; bo'sh — reja yo'q)</span><input type="number" min="0" max="100" step="0.1" value={s.target_pct ?? ''} onChange={(e) => setS({ ...s, target_pct: e.target.value })} /></label>
+        <small className="hint">Reja belgilansa, dashboard reytingida har bir tuman rejadan qancha past/yuqori ekani ko'rsatiladi.</small>
         <small className="hint">Chegaradan oshgan tumanlar jadvalda ⚠ belgisi bilan ajratiladi. Manfiy qiymat va «normativ yo'qolish resursdan katta» holatlari doim belgilanadi. Bular xato emas — faqat e'tibor uchun.</small>
         <div className="spacer" />
         <button className="btn primary" disabled={busy} onClick={save}><Save size={16} />Saqlash</button>
@@ -688,6 +833,7 @@ export default function Loss({ section = 'jadval' }) {
   const [sp, setSp] = useSearchParams()
   const [meta, setMeta] = useState(null)
   const [err, setErr] = useState('')
+  const [dist, setDist] = useState(null)
   const S = SECTIONS[section]
   const tabs = S.tabs.filter((t) => can(t.perm))
   const tab = tabs.find((t) => t.k === sp.get('t'))?.k || tabs[0]?.k
@@ -701,9 +847,11 @@ export default function Loss({ section = 'jadval' }) {
   const needsMonth = ['oylik', 'oyma', 'yil'].includes(tab)
   const noMonths = meta.months.length === 0
   const emptyBox = (txt) => <div className="card pad"><Empty icon={Database}>{txt}{can('loss.add') && <> <button className="btn primary sm" onClick={() => nav(`${BASE}/sozlamalar?t=kiritish`)}>Birinchi oyni kiritish</button></>}</Empty></div>
+  const openDist = can('loss.analysis') && meta.months.length ? (key, name) => setDist({ key, name }) : null
   return (
+    <DistCtx.Provider value={openDist}>
     <div className="loss">
-      <div className="card head-card"><div className="titles"><h2 className="ttl">{S.title}</h2><p className="sub">{S.sub} Bu bo'lim ASKUE ma'lumotlaridan alohida.</p></div></div>
+      <div className="card head-card"><i className="loss-ic"><S.icon size={26} /></i><div className="titles"><h2 className="ttl">{S.title}</h2><p className="sub">{S.sub} Bu bo'lim ASKUE ma'lumotlaridan alohida.</p></div></div>
       {tabs.length > 1 && <div className="tabs scroll" role="tablist">{tabs.map((t) => (
         <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => set({ t: t.k === tabs[0].k ? '' : t.k })}><t.icon size={18} /><span>{t.label}</span></button>))}</div>}
       {needsMonth && noMonths && emptyBox('Hali birorta oy kiritilmagan.')}
@@ -722,6 +870,8 @@ export default function Loss({ section = 'jadval' }) {
       {tab === 'tarix' && <HistoryTab months={meta.months} />}
       {tab === 'sozlamalar' && <SettingsTab reloadMeta={reloadMeta} />}
       {!tab && <div className="card pad denied">Bu bo'limga kirish uchun ruxsat berilmagan.</div>}
+      {dist && <DistrictModal dkey={dist.key} name={dist.name} year0={(sel || latest).slice(0, 4)} onClose={() => setDist(null)} />}
     </div>
+    </DistCtx.Provider>
   )
 }

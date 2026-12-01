@@ -88,7 +88,7 @@ PERMS = [
     ("loss.history", "Yo'qotishlar", "Tarix: o'zgarishlar tarixini ko'rish",
      "«Kiritish va sozlamalar» → Tarix: kim qachon qaysi oy qiymatini nimadan nimaga o'zgartirganini ko'radi", "loss.view"),
     ("loss.delete", "Yo'qotishlar", "Oy jadvalini o'chirish",
-     "Kiritilgan oy jadvalini o'chiradi (o'chirilgan qiymatlar nusxasi Tarixda saqlanadi)", "loss.view"),
+     "«Kiritish» oynasida mavjud oyni o'chiradi (o'chirilgan qiymatlar nusxasi Tarixda saqlanadi)", "loss.edit"),
     ("loss.settings", "Yo'qotishlar", "Sozlamalar: tumanlar, chegaralar va reja",
      "«Kiritish va sozlamalar» → Sozlamalar: tumanlar ro'yxati (nomi, tartibi, qo'shish), ogohlantirish chegaralari va yo'qolish rejasi", "loss.view"),
 
@@ -101,6 +101,16 @@ PERMS = [
 ]
 PERM_CODES = {p[0] for p in PERMS}
 NEEDS = {p[0]: p[4] for p in PERMS if p[4]}
+
+
+def needs_closure(codes) -> set[str]:
+    """Berilgan ruxsatlarga ularning bog'liq ruxsatlarini zanjir oxirigacha qo'shadi (yangilash → kiritish → ko'rish)."""
+    ok = set(codes)
+    while True:
+        add = {NEEDS[c] for c in ok if c in NEEDS} - ok
+        if not add:
+            return ok
+        ok |= add
 
 _TBL = ["view.konsentrator", "view.aloqa", "view.obxod"]
 # Tayyor ruxsat to'plamlari — YAGONA manba (frontend /meta/bootstrap orqali oladi)

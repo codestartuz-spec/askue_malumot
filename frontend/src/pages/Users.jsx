@@ -13,34 +13,25 @@ function PermEditor({ catalog, presets, value, onChange }) {
   const [open, setOpen] = useState(() => new Set(groups))
   const set = new Set(value)
   const name = (c) => catalog.find((x) => x.code === c)?.name
+  // Bog'liqlik zanjiri (masalan: yangilash → kiritish → ko'rish) oxirigacha yopiladi
+  const up = (v) => { let ch = true; while (ch) { ch = false; catalog.forEach((p) => { if (v.has(p.code) && p.needs && !v.has(p.needs)) { v.add(p.needs); ch = true } }) } return v }
+  const down = (v) => { let ch = true; while (ch) { ch = false; catalog.forEach((p) => { if (v.has(p.code) && p.needs && !v.has(p.needs)) { v.delete(p.code); ch = true } }) } return v }
   const toggle = (p) => {
     const v = new Set(value)
-    if (v.has(p.code)) {
-      v.delete(p.code)
-      catalog.filter((x) => x.needs === p.code).forEach((x) => v.delete(x.code))
-    } else {
-      v.add(p.code)
-      if (p.needs) v.add(p.needs)
-    }
+    if (v.has(p.code)) { v.delete(p.code); down(v) } else { v.add(p.code); up(v) }
     onChange([...v])
   }
   const group = (g, on) => {
     const v = new Set(value)
-    catalog.filter((p) => p.group === g).forEach((p) => { if (on) { v.add(p.code); if (p.needs) v.add(p.needs) } else v.delete(p.code) })
-    if (!on) catalog.filter((p) => v.has(p.code) && p.needs && !v.has(p.needs)).forEach((p) => v.delete(p.code))
-    onChange([...v])
+    catalog.filter((p) => p.group === g).forEach((p) => (on ? v.add(p.code) : v.delete(p.code)))
+    onChange([...(on ? up(v) : down(v))])
   }
-  const preset = (codes) => {
-    const v = new Set(codes)
-    catalog.forEach((p) => { if (v.has(p.code) && p.needs) v.add(p.needs) })
-    onChange([...v])
-  }
+  const preset = (codes) => onChange([...up(new Set(codes))])
   // Bo'lim ichidagi to'plam: faqat shu bo'lim ruxsatlarini almashtiradi, boshqalarga tegmaydi
   const groupPreset = (g, codes) => {
     const v = new Set(value.filter((c) => catalog.find((x) => x.code === c)?.group !== g))
     codes.forEach((c) => v.add(c))
-    catalog.forEach((p) => { if (v.has(p.code) && p.needs) v.add(p.needs) })
-    onChange([...v])
+    onChange([...up(down(v))])
   }
   const globalPresets = presets.filter((p) => !p.group)
   return (
