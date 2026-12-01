@@ -49,7 +49,7 @@ def _migrate_perms() -> None:
                     cur |= set(INHERIT[old])
             for g in todo_g:
                 for old, new in INHERIT_GROUPS[g].items():
-                    if old in cur:
+                    if old == "*" or old in cur:
                         cur |= set(new)
             if cur != set(u.perms or []):
                 u.perms = sorted(cur)

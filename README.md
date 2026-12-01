@@ -205,3 +205,19 @@ Generator katta Details faylini `…part001-of-008.csv.gz` ko'rinishida qismlarg
 barcha qismlarni **bir vaqtda** tanlash (Ctrl+A) yoki sudrab tashlash mumkin. Sahifa qismlar to'liqligini tekshiradi
 (yetishmasa — qaysi raqam yo'qligini ko'rsatadi), server qismlarni bitta oqim sifatida ketma-ket o'qiydi
 (2-qismdan takrorlangan sarlavha tashlanadi). Area uchun ham xuddi shunday.
+
+
+## v16 — «Yo'qotishlar» bo'limi (ASKUE'dan alohida)
+Oylik elektr energiyasi balansi (ming kVt·soat): har oy uchun **bitta jadval** (17 tuman). Bo'lim ASKUE jadvallariga (hisoblagich, TP,
+konsentrator, yuklash navbati) tegmaydi: alohida jadvallar (`loss_months`, `loss_rows`, `loss_history`, `loss_settings`, migratsiya `0006`),
+alohida ruxsatlar guruhi va sahifa (`/yoqotishlar`).
+
+- **Kiritish:** faqat 5 ta qiymat (1, 2, 4, 7, 8-ustun) kiritiladi, qolganlari (`3=1+2`, `5=3−4`, `6=7+8`, `9=5−6`) hisoblanadi.
+  Qo'lda yoki hozirgi Excel shaklidan to'ldirish; manfiy qiymatga ruxsat. Oy mavjud bo'lsa — yangilanadi (eski/yangi qiymat tasdiqda ko'rinadi, tarixda saqlanadi).
+- **Tablar:** Oylik jadval · Dashboard: oyma-oy · Dashboard: yil boshidan · Solishtirish · Kiritish · Tarix · Sozlamalar.
+- **Ogohlantirishlar** (xato emas): manfiy qiymat, normativ yo'qolish resursdan katta, farq/yo'qolish chegarasidan oshish, oldingi oyga nisbatan keskin o'zgarish.
+- **Excel / PDF:** hozirgi jadval shaklida (Excelda haqiqiy formulalar); oylik va yil boshidan jamlanma. Telegramga yuborish yo'q.
+- **Sozlamalar:** tumanlar ro'yxati (nomi, tartibi, qo'shish; ma'lumoti bor tumanni o'chirib bo'lmaydi) va ogohlantirish chegaralari.
+- **Ruxsatlar:** `loss.view`, `loss.analysis`, `loss.add`, `loss.edit`, `loss.download`, `loss.history`, `loss.delete`, `loss.settings`.
+  Migratsiya paytida barcha mavjud (sadmin bo'lmagan) xodimlarga bir marta `loss.view` va `loss.analysis` beriladi.
+  Yangi qo'shiladigan xodimlarga sadmin «Xodimlar»da belgilaydi (tayyor to'plamlar: «Yo'qotishlar: ko'ruvchi / kiritish / to'liq»).

@@ -1,0 +1,40 @@
+/* Yo'qotishlar bo'limi */
+.loss .home-bar select,.loss .home-bar input[type=month]{padding:5px 9px;border-radius:9px;border:1px solid #3a5b94;background:#0d2a57;color:#fff;font-weight:700}
+.loss .alert.warn{background:#fff3cd;color:#6b4800;border:1px solid #f5c34a;margin-bottom:14px}
+.loss-tbl{border-collapse:collapse;width:100%;font-size:13px;background:#fff}
+.loss-tbl th,.loss-tbl td{border:1px solid #c9d6ea;padding:6px 9px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.loss-tbl thead th{background:#ddebf7;color:#0b2a6b;text-align:center;font-weight:700;white-space:normal;line-height:1.2;vertical-align:middle}
+.loss-tbl thead th small{display:block;font-weight:600;color:#475569;font-size:11px;margin-top:2px}
+.loss-tbl thead .sub td{border:0;padding:0}.loss-tbl thead tr.num th{font-style:italic;font-weight:600;padding:3px}
+.loss-tbl td.l,.loss-tbl th.l{text-align:left;white-space:normal;min-width:190px}
+.loss-tbl tr.tot td{background:#fff2cc;font-weight:800}
+.loss-tbl tr.mut td{color:#94a3b8;font-style:italic}
+.loss-tbl tbody tr:hover td{background:#f3f8ff}.loss-tbl tr.tot:hover td{background:#fff2cc}
+.loss-tbl tr.flag td.l{background:#fff8e6}
+.loss-tbl tfoot td{border:0;font-style:italic;color:#64748b;font-size:11.5px;text-align:center}
+.loss-tbl .neg,.neg{color:#c81e1e}
+.lflag{display:inline-flex;margin-right:6px;color:#d97706;vertical-align:-2px;cursor:help}
+.loss-tbl.cmp td.dl{font-weight:800;color:#64748b;background:#f8fafc}.loss-tbl.cmp td.dl.up{color:#c2410c}.loss-tbl.cmp td.dl.dn{color:#1d6fff}
+.loss-tbl.entry th,.loss-tbl.entry td{padding:5px 6px}
+.loss-tbl.entry td input{width:104px;padding:5px 7px;border:1px solid #c3d1e8;border-radius:7px;text-align:right;font:inherit;font-variant-numeric:tabular-nums}
+.loss-tbl.entry td input:focus{outline:2px solid #4d94ff;border-color:#4d94ff}.loss-tbl.entry td input.bad{border-color:#e31e24;background:#fff1f1}
+.loss-tbl.entry td.calc{background:#f4f8ff;color:#0b2a6b;font-weight:600}
+.loss-flags{margin-top:14px}.loss-flags .lf-h{display:flex;align-items:center;gap:8px;color:#8a4b00;font-weight:600;background:none;border:0;padding:0;cursor:pointer;width:100%;text-align:left}
+.loss-flags .lf-h svg{color:#d97706}.loss-flags ul{margin:10px 0 4px;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.loss-flags li{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px}.loss-flags li b{min-width:170px}.loss-flags li span{color:#475569}
+.loss-heat{border-collapse:collapse;width:100%;font-size:12.5px}.loss-heat th,.loss-heat td{border:1px solid #fff;padding:6px 8px;text-align:center;font-variant-numeric:tabular-nums}
+.loss-heat th{background:#ddebf7;color:#0b2a6b}.loss-heat td.l,.loss-heat th.l{text-align:left;white-space:nowrap;background:#f1f5fb;font-weight:600}
+.entry-foot{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:14px}.entry-foot .field{margin:0;min-width:280px;flex:1}.entry-foot .hint{flex-basis:100%;margin:0}.entry-foot .spacer{flex:1}
+.lbadge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.lbadge.new,.lbadge.create{background:#e2f6ea;color:#0f8a3a}.lbadge.upd,.lbadge.update{background:#fff0d6;color:#a35a00}.lbadge.delete{background:#fde8e9;color:#c8141a}
+.loss-prev h4{margin:14px 0 6px;display:flex;align-items:center;gap:6px;color:#0b2a6b}.loss-prev .pf{margin:0 0 6px;padding-left:18px;font-size:13px}
+.hist-ch{margin:8px 0 0;padding-left:18px;font-size:12.5px;max-height:240px;overflow:auto}
+.loss .link{background:none;border:0;color:#1d6fff;font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+.loss-dl{display:flex;flex-direction:column;gap:7px;margin-bottom:12px;max-height:520px;overflow:auto;padding-right:4px}
+.loss-dl .row{display:grid;grid-template-columns:26px 1fr auto auto auto;gap:6px;align-items:center}.loss-dl .n{color:#64748b;font-weight:700;text-align:center}
+.loss-dl input,.loss .field input[type=number]{padding:7px 10px;border:1px solid #c3d1e8;border-radius:9px;font:inherit}
+@media (max-width:860px){.loss-tbl{font-size:12px}.loss-tbl td.l,.loss-tbl th.l{min-width:150px}.loss-tbl.entry td input{width:92px}}
+
+.loss .hb{grid-template-columns:170px 1fr auto}
+@media (max-width:860px){.loss .hb{grid-template-columns:110px 1fr auto}}
+.loss .icon-btn:disabled{opacity:.3;cursor:not-allowed}

@@ -75,6 +75,23 @@ PERMS = [
     ("settings.manage", "Telegram va sozlamalar", "Bot va guruhlarni boshqarish",
      "Kanal/guruh qo'shadi va olib tashlaydi (bot tokenini faqat sadmin o'zgartiradi)", None),
 
+    ("loss.view", "Yo'qotishlar", "Yo'qotishlar bo'limi: oylik jadvalni ko'rish",
+     "Yo'qotishlar sahifasi va tanlangan oyning balans jadvali", None),
+    ("loss.analysis", "Yo'qotishlar", "Dashboard, solishtirish va reyting",
+     "Oyma-oy va yil boshidan dashboard, oylarni solishtirish, tumanlar reytingi", "loss.view"),
+    ("loss.add", "Yo'qotishlar", "Yangi oy jadvalini kiritish",
+     "Yangi oy uchun jadvalni qo'lda yoki Excel fayldan kiritadi (mavjud oyni o'zgartira olmaydi)", "loss.view"),
+    ("loss.edit", "Yo'qotishlar", "Mavjud oy jadvalini yangilash",
+     "Kiritilgan oyning qiymatlarini o'zgartiradi yoki yangi fayl bilan almashtiradi (eski qiymatlar tarixda qoladi)", "loss.add"),
+    ("loss.download", "Yo'qotishlar", "Excel va PDF yuklab olish",
+     "Oylik jadval va yil boshidan jamlanmani Excel yoki PDF qilib yuklaydi", "loss.view"),
+    ("loss.history", "Yo'qotishlar", "O'zgarishlar tarixini ko'rish",
+     "Kim qachon qaysi oy qiymatini nimadan nimaga o'zgartirganini ko'radi", "loss.view"),
+    ("loss.delete", "Yo'qotishlar", "Oy jadvalini o'chirish",
+     "Kiritilgan oy jadvalini o'chiradi (tarixda saqlanadi)", "loss.view"),
+    ("loss.settings", "Yo'qotishlar", "Yo'qotishlar sozlamalari",
+     "Tumanlar ro'yxati (nomi, tartibi, qo'shish) va ogohlantirish chegaralari", "loss.view"),
+
     ("audit.view", "Tizim", "Harakatlar jurnalini ko'rish",
      "Kim qachon nima qilganini ko'rsatuvchi jurnal", None),
     ("system.view", "Tizim", "Tizim va server holatini ko'rish",
@@ -102,6 +119,13 @@ PRESETS = [
                "telegram.send"]},
     {"name": "Kunlik topshiriq (ko'ruvchi)", "hint": "Tayyor jadval va fayllarni ko'radi, yuklab oladi",
      "codes": ["daily.view", "daily.download"]},
+    {"name": "Yo'qotishlar: ko'ruvchi", "hint": "Jadval, dashboard, solishtirish va Excel/PDF",
+     "codes": ["loss.view", "loss.analysis", "loss.download"]},
+    {"name": "Yo'qotishlar: kiritish", "hint": "Oy jadvalini kiritadi va yangilaydi",
+     "codes": ["loss.view", "loss.analysis", "loss.add", "loss.edit", "loss.download", "loss.history"]},
+    {"name": "Yo'qotishlar: to'liq", "hint": "Kiritish, o'chirish, tarix va sozlamalar",
+     "codes": ["loss.view", "loss.analysis", "loss.add", "loss.edit", "loss.download", "loss.history", "loss.delete",
+               "loss.settings"]},
     {"name": "Telegram operatori", "hint": "Hisobot va xabar yuboradi",
      "codes": _TBL + ["republic.view", "nation.view", "ag.view", "report.download", "telegram.send", "telegram.message",
                       "telegram.journal"]},
@@ -117,7 +141,7 @@ def validate_catalog() -> list[str]:
     for pr in PRESETS:
         errs += [f"preset {pr['name']}: noma'lum kod {c}" for c in pr["codes"] if c not in PERM_CODES]
     for old, new in list(INHERIT.items()) + [i for g in INHERIT_GROUPS.values() for i in g.items()]:
-        errs += [f"INHERIT: noma'lum kod {c}" for c in [old, *new] if c not in PERM_CODES]
+        errs += [f"INHERIT: noma'lum kod {c}" for c in [old, *new] if c != "*" and c not in PERM_CODES]
     return errs
 
 # Eski ruxsatlar bo'yicha yangi ruxsatlarni avtomatik berish (bir marta): (eski, [yangilari])
@@ -130,4 +154,6 @@ INHERIT = {"data.upload": ["republic.upload", "data.delete"],
 INHERIT_GROUPS = {"grp:ag": {"republic.view": ["ag.view"], "republic.upload": ["ag.upload"],
                              "republic.original": ["ag.original"]},
                   "grp:nation": {"republic.view": ["nation.view"], "republic.upload": ["nation.upload"],
-                                 "republic.original": ["nation.original"]}}
+                                 "republic.original": ["nation.original"]},
+                  # "*" — barcha (sadmin bo'lmagan) xodimlar: yo'qotishlar bo'limini ko'rish bir marta beriladi
+                  "grp:loss": {"*": ["loss.view", "loss.analysis"]}}

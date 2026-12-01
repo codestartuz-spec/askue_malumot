@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import (JSON, BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
-                        Index, Integer, MetaData, SmallInteger, String, Table, Text,
+                        Index, Integer, Numeric, MetaData, SmallInteger, String, Table, Text,
                         UniqueConstraint)
 from sqlalchemy import func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -375,3 +375,49 @@ class Backup(Base):
     status: Mapped[str] = mapped_column(String(10), default="ok")        # ok | error
     sent: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str] = mapped_column(String(400), default="")
+
+
+class LossMonth(Base):
+    """Yo'qotishlar bo'limi (ASKUE ma'lumotlaridan alohida): bir oy — bitta jadval."""
+    __tablename__ = "loss_months"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    period: Mapped[str] = mapped_column(String(7), unique=True)          # 2026-10
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_by: Mapped[str] = mapped_column(String(64), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class LossRow(Base):
+    """Oyning bitta tuman qatori. Faqat kiritiladigan 5 ta qiymat saqlanadi (1, 2, 4, 7, 8-ustunlar); qolganlari hisoblanadi."""
+    __tablename__ = "loss_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    month_id: Mapped[int] = mapped_column(ForeignKey("loss_months.id", ondelete="CASCADE"), index=True)
+    dkey: Mapped[str] = mapped_column(String(20))                        # tuman kaliti (sozlamalardagi)
+    name: Mapped[str] = mapped_column(String(120), default="")           # saqlangan paytdagi nomi
+    pos: Mapped[int] = mapped_column(Integer, default=0)
+    b: Mapped[object] = mapped_column(Numeric(20, 3), default=0)         # 1 — jami iste'mol
+    c: Mapped[object] = mapped_column(Numeric(20, 3), default=0)         # 2 — quyosh paneli
+    e: Mapped[object] = mapped_column(Numeric(20, 3), default=0)         # 4 — normativ yo'qolish
+    h: Mapped[object] = mapped_column(Numeric(20, 3), default=0)         # 7 — aholi
+    i: Mapped[object] = mapped_column(Numeric(20, 3), default=0)         # 8 — ulgurji
+    __table_args__ = (UniqueConstraint("month_id", "dkey", name="uq_loss_month_dkey"),)
+
+
+class LossHistory(Base):
+    """O'zgarishlar tarixi: oy yaratildi / yangilandi / o'chirildi (eski qiymatlar bilan)."""
+    __tablename__ = "loss_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    period: Mapped[str] = mapped_column(String(7), index=True)
+    action: Mapped[str] = mapped_column(String(12))                      # create | update | delete
+    username: Mapped[str] = mapped_column(String(64), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    changes: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class LossSetting(Base):
+    """Yo'qotishlar bo'limi sozlamalari (JSON)."""
+    __tablename__ = "loss_settings"
+    k: Mapped[str] = mapped_column(String(60), primary_key=True)
+    v: Mapped[str] = mapped_column(Text, default="")
