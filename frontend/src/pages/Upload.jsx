@@ -98,7 +98,7 @@ const PDF_KINDS = {
     info: "PDF ichidagi «Farq: 20.02.2023 - 17.11.2026» sanasi va barcha hududlar qatori avtomatik o'qiladi. Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
 }
 
-function PdfUpload({ kind }) {
+export function PdfUpload({ kind }) {
   const K = PDF_KINDS[kind]
   const toast = useToast()
   const { can } = useAuth()
@@ -197,7 +197,6 @@ export default function Upload() {
   const { can } = useAuth()
   const tabs = [
     can('republic.upload') && { k: 'resp', icon: Globe2, label: 'Dinamika' },
-    can('nation.upload') && { k: 'nation', icon: Globe2, label: 'R-Dinamika' },
     can('ag.upload') && { k: 'ag', icon: FileBarChart2, label: 'R-AG' },
   ].filter(Boolean)
   const tab = (tabs.find((t) => t.k === sp.get('t')) || tabs[0] || {}).k

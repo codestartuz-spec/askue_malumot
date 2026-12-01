@@ -241,3 +241,4 @@ Migratsiya `0007_akt` (5 ta jadval) `deploy.sh` da avtomatik bajariladi.
 ## v18 — menyu nomlari va «Ma'lumot yuklash» tabi
 - Menyu: «Kunlik dinamika» → **CAS Dinamika**, «Respublika dinamikasi» → **R-Dinamika**, «Qashqadaryo dinamikasi» → **Dinamika**, «AG dinamikasi» → **R-AG** (sahifa sarlavhalari, bosh sahifa tablari va yuklash tablarida ham).
 - Area / Details fayllarini yuklash (yuklashlar tarixi bilan) **CAS Dinamika → «Ma'lumot yuklash»** tabiga ko'chirildi (ruxsat: `data.upload`). «Ma'lumot yuklash» bo'limida endi faqat PDF yuklashlar qoldi: Dinamika, R-Dinamika, R-AG.
+- **R-Dinamika:** sahifa tablari CAS Dinamikadagidek (ikonkali, bir xil dizayn) bo'ldi; Dinamika sahifasi ham shu dizaynda. R-Dinamika PDF yuklash (yuklangan sanalar bilan) **R-Dinamika → «Ma'lumot yuklash»** tabiga ko'chirildi (ruxsat: `nation.upload`); «Ma'lumot yuklash» bo'limida endi Dinamika va R-AG qoldi.

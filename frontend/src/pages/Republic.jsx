@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Globe2, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, ArrowUpDown, ArrowDown, ArrowUp, Trophy } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Globe2, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, ArrowUpDown, ArrowDown, ArrowUp, Trophy } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Modal, Spinner, useToast } from '../ui'
 import { dmy } from '../fmt'
 import { Cell } from './DynPage'
+import { PdfUpload } from './Upload'
 import { PdfEmpty, PdfFilters, isBlocked, usePdfDyn } from './pdfDyn'
 
 export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qashqadaryo dinamikasini Telegram'ga yuborish", origHint = "Respublika yuborgan fayl, o'zgartirishsiz", images = 0 }) {
@@ -87,8 +88,12 @@ const sortOptions = (page) => {
   return out
 }
 
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note }) {
-  const { boot } = useAuth()
+const PAGE_ICONS = [['konsentrator', Radio], ['aloqaga', WifiOff], ['tarmoqdan', Unplug], ['balans va yuk', Scale], ['obxod', Gauge], ['tafovut', ArrowLeftRight], ['billing', Receipt]]
+const pageIcon = (name = '') => (PAGE_ICONS.find(([k]) => name.toLowerCase().includes(k)) || [0, FileText])[1]
+
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind }) {
+  const { boot, can } = useAuth()
+  const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
   const st = usePdfDyn(base, fileLabel)
   const { data, mode } = st
@@ -104,13 +109,28 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
     const sorted = [...r].sort((a, b) => dir * (so.val(a) - so.val(b)) || a._i - b._i)
     return sorted.map((x, i) => ({ ...x, rk: i + 1 }))
   }, [cur, so, dir])
+  const canView = !uploadKind || can(`${perm}.view`)
+  const canUp = !!uploadKind && can(`${perm}.upload`)
+  const onUp = canUp && (sp.get('t') === 'yuklash' || !canView)
+  const items = [...(canView && data && cur ? data.pages.map((p) => ({ k: `p${p.n}`, label: p.short, icon: pageIcon(p.short), on: !onUp && p.n === cur.n, go: () => { setSp({}, { replace: true }); setPn(p.n); setSk(''); if (onUp) st.load() } })) : []),
+    ...(canUp ? [{ k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, on: onUp, go: () => setSp({ t: 'yuklash' }, { replace: true }) }] : [])]
+  const tabBar = items.length > 0 && (
+    <div className="tabs" role="tablist">
+      {items.map((t) => <button key={t.k} role="tab" aria-selected={t.on} className={`tab ${t.on ? 'on' : ''}`} onClick={t.go}><t.icon size={18} /><span>{t.label}</span></button>)}
+      <i className="tab-glow" style={{ '--i': Math.max(0, items.findIndex((t) => t.on)), '--n': items.length }} />
+    </div>)
+  if (onUp) {
+    return (
+      <div className="dyn rep upl">
+        {tabBar}
+        <div className="card head-card"><div className="titles"><h2 className="ttl">{title} — ma'lumot yuklash</h2>
+          <p className="sub">Respublika markazi tayyorlagan R-Dynamic PDF'ini (barcha viloyatlar, oy boshidan oxirgi sanagacha) yuklang.</p></div></div>
+        <PdfUpload kind={uploadKind} />
+      </div>)
+  }
   return (
     <div className="dyn rep">
-      {data && cur && (
-        <div className="tabs scroll" role="tablist">
-          {data.pages.map((p) => (
-            <button key={p.n} role="tab" aria-selected={p.n === cur.n} className={`tab ${p.n === cur.n ? 'on' : ''}`} onClick={() => { setPn(p.n); setSk('') }}><span>{p.short}</span></button>))}
-        </div>)}
+      {tabBar}
       <div className="card head-card">
         <div className="titles">
           <h2 className="ttl">{cur ? `${region} ${cur.title}` : title}</h2>
@@ -118,7 +138,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         </div>
         <PdfFilters st={st} region={region} perm={perm} firstLabel="Oy boshidan" origHint={origHint} images={images} />
       </div>
-      {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} /> : (<>
+      {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} uploadTo={uploadKind ? `?t=yuklash` : undefined} /> : (<>
         {rank && opts.length > 0 && (
           <div className="card rank-bar">
             <Trophy size={17} />

@@ -54,12 +54,12 @@ export default function App() {
           <Route path="/aktlar/sozlamalar" element={<Guard any={['akt.upload', 'akt.settings']}><Akt section="sozlamalar" /></Guard>} />
           <Route path="/tuman-huquqlari" element={<Guard sadmin><AktAccess /></Guard>} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
-          <Route path="/respublika-dinamikasi" element={<Guard perm="nation.view"><Nation /></Guard>} />
+          <Route path="/respublika-dinamikasi" element={<Guard any={['nation.view', 'nation.upload']}><Nation /></Guard>} />
           <Route path="/respublika" element={<Guard perm="republic.view"><Republic /></Guard>} />
           <Route path="/ag" element={<Guard perm="ag.view"><Ag /></Guard>} />
           <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage']}><Settings /></Guard>} />
           <Route path="/brigadalar" element={<Guard perm="brigade.view"><Brigades /></Guard>} />
-          <Route path="/yuklash" element={<Guard any={['republic.upload', 'nation.upload', 'ag.upload']}><Upload /></Guard>} />
+          <Route path="/yuklash" element={<Guard any={['republic.upload', 'ag.upload']}><Upload /></Guard>} />
           <Route path="/xodimlar" element={<Guard sadmin><Users /></Guard>} />
           <Route path="/qurilmalar" element={<Guard sadmin><Devices /></Guard>} />
           <Route path="/jurnal" element={<Guard perm="audit.view"><Audit /></Guard>} />

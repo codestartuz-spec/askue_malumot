@@ -75,10 +75,10 @@ export function PdfFilters({ st, region, perm, firstLabel, origHint, images = fa
 export const isBlocked = (st) => !!st.err || (st.mode === 'kunlik' && !!st.data && !st.data.a)
 
 /** Xato / bitta PDF bo'lgandagi bo'sh holat xabari. */
-export function PdfEmpty({ st, perm, tab, icon }) {
+export function PdfEmpty({ st, perm, tab, icon, uploadTo }) {
   const { can } = useAuth()
   const { data, err, mode } = st
-  const upload = (label) => can(`${perm}.upload`) && <div style={{ marginTop: 10 }}><Link className="btn primary" to={`/yuklash?t=${tab}`}><UploadCloud size={16} />{label}</Link></div>
+  const upload = (label) => can(`${perm}.upload`) && <div style={{ marginTop: 10 }}><Link className="btn primary" to={uploadTo || `/yuklash?t=${tab}`}><UploadCloud size={16} />{label}</Link></div>
   if (err) return <div className="card pad"><Empty icon={icon}>{err}{upload('PDF yuklash')}</Empty></div>
   if (data && mode === 'kunlik' && !data.a) {
     return <div className="card pad"><Empty icon={GitCompareArrows}>Kunlik solishtirish uchun kamida ikkita sananing PDF'i kerak — hozir faqat bitta ({dmy(data.b)}) yuklangan.{upload('Yangi PDF yuklash')}</Empty></div>
