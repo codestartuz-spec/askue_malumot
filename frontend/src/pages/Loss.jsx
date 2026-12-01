@@ -29,7 +29,7 @@ const ACT = { create: 'Kiritildi', update: 'Yangilandi', delete: "O'chirildi" }
 
 const SECTIONS = {
   jadval: {
-    icon: Table2, title: "Yo'qotishlar jadvali", sub: "Oylik balans jadvallari, yil boshidan jamlanma va oylarni solishtirish (ming kVt·soat).",
+    icon: Table2, title: "Yo'qotishlar", sub: "Oylik balans jadvallari, yil boshidan jamlanma va oylarni solishtirish (ming kVt·soat).",
     tabs: [
       { k: 'oylik', label: 'Oylik jadval', icon: Table2, perm: 'loss.view' },
       { k: 'yillik', label: 'Yillik jadval', icon: CalendarRange, perm: 'loss.view' },
@@ -37,7 +37,7 @@ const SECTIONS = {
     ],
   },
   dashboard: {
-    icon: LayoutDashboard, title: "Yo'qotishlar dashboardi", sub: "Yo'qotishlar bo'yicha ko'rsatkichlar: oyma-oy va yil boshidan jamlanma.",
+    icon: LayoutDashboard, title: "Yo'qotishlar: dashboard", sub: "Yo'qotishlar bo'yicha ko'rsatkichlar: oyma-oy va yil boshidan jamlanma.",
     tabs: [
       { k: 'oyma', label: 'Oyma-oy', icon: LayoutDashboard, perm: 'loss.analysis' },
       { k: 'yil', label: 'Yil boshidan', icon: CalendarRange, perm: 'loss.analysis' },

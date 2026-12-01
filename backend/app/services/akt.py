@@ -463,7 +463,7 @@ def meta_filters(db: Session, allowed) -> dict:
 
 # ----------------------------------------------------------------------------- svodni yuklab olish (Excel / PDF)
 _METRICS = {"n": ("Aktlar soni", 1, 0), "summa": ("Summa, mln so'm", 1e6, 1), "kwt": ("kVt·soat, ming", 1e3, 1)}
-_TITLES = {"all": "Jami (barchasi)", "Jismoniy": "Axoli", "Yuridik": "Yuridik"}
+_TITLES = {"all": "Jami (barchasi)", "Jismoniy": "Aholi", "Yuridik": "Yuridik"}
 TOTAL_ROW = "ҲЭТ АЖ бўйича жами"
 
 
@@ -510,7 +510,7 @@ def svod_xlsx(tables: list[dict], caption: str) -> bytes:
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=n)
         c = ws.cell(r, 1, t["title"])
         c.font, c.alignment = Font(name="Arial", bold=True, size=11), Alignment(horizontal="center")
-        c.fill = PatternFill("solid", fgColor={"Axoli": "E2F4E6", "Yuridik": "FFF2CC"}.get(t["title"], "DDEBF7"))
+        c.fill = PatternFill("solid", fgColor={"Aholi": "E2F4E6", "Yuridik": "FFF2CC"}.get(t["title"], "DDEBF7"))
         r += 1
         for j, h in enumerate(t["head"], 1):
             c = ws.cell(r, j, h)

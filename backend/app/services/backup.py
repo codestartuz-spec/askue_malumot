@@ -135,7 +135,7 @@ def send_to_sadmin(name: str, blob: bytes, kind: str = "auto") -> tuple[bool, st
     if len(blob) > TG_LIMIT:
         return False, f"Fayl {len(blob) // 1048576} MB — Telegram chegarasidan (50 MB) katta, faqat serverda saqlandi"
     ok, errs = 0, []
-    cap = f"🗄 ASKUE zaxira nusxasi\n📅 {datetime.now():%d.%m.%Y %H:%M} • {len(blob) / 1048576:.1f} MB • {'avtomatik' if kind == 'auto' else 'qo`lda'}"
+    cap = f"🗄 ASKUE zaxira nusxasi\n📅 {datetime.now():%d.%m.%Y %H:%M} • {len(blob) / 1048576:.1f} MB • {'avtomatik' if kind == 'auto' else "qo'lda"}"
     for cid, who in chats:
         try:
             tg.send_file(cid, name, blob, caption=cap)

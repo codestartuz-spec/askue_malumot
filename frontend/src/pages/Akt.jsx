@@ -18,13 +18,13 @@ const MET = { n: { i: 0, label: 'Aktlar soni', unit: '', fmt: (v) => f0(v) },
   summa: { i: 1, label: "Summa, mln so'm", unit: "mln so'm", fmt: (v) => f1(v / 1e6) },
   kwt: { i: 2, label: "kVt·soat, ming", unit: 'ming kVt·soat', fmt: (v) => f1(v / 1e3) } }
 const TONE = { all: 'jami', Jismoniy: 'axoli', Yuridik: 'yuridik' }
-const TITLE = { all: 'Jami (barchasi)', Jismoniy: 'Axoli', Yuridik: 'Yuridik' }
+const TITLE = { all: 'Jami (barchasi)', Jismoniy: 'Aholi', Yuridik: 'Yuridik' }
 const ST_COLOR = { 'Yuborildi': '#1d6fff', 'Rad etildi': '#e31e24', 'Yaratildi': '#f59e0b', 'Amalga Oshirildi': '#16a34a', 'Tanlangan': '#8b5cf6',
   'Tasdiqlangan': '#0891b2', 'Qaytarilgan': '#db2777', "Ko'rib chiqish uchun qabul qilindi": '#64748b' }
 
 const SECTIONS = {
-  jadval: { icon: ClipboardList, title: 'Akt jadvali', sub: "Tuman va holatlar bo'yicha elektron aktlar svodi: Jami, Axoli, Yuridik. Raqamni bossangiz, nomma-nom ro'yxat ochiladi." },
-  dashboard: { icon: LayoutDashboard, title: 'Akt dashboardi', sub: "Aktlar soni va summasi, holatlar, oylar dinamikasi, tumanlar va moddalar bo'yicha ko'rsatkichlar." },
+  jadval: { icon: ClipboardList, title: 'Elektron akt', sub: "Tuman va holatlar bo'yicha elektron aktlar svodi: Jami, Aholi, Yuridik. Raqamni bossangiz, nomma-nom ro'yxat ochiladi." },
+  dashboard: { icon: LayoutDashboard, title: 'Elektron akt: dashboard', sub: "Aktlar soni va summasi, holatlar, oylar dinamikasi, tumanlar va moddalar bo'yicha ko'rsatkichlar." },
   sozlamalar: { icon: SlidersHorizontal, title: 'Yuklash va sozlamalar', sub: "Oxirgi holatdagi Excel faylni yuklash, yuklash tarixi va tuman kodlari nomlari." },
 }
 
@@ -185,7 +185,7 @@ function Svod({ meta, can }) {
     try { await download(`/akt/svod/download${qs({ ...params, metric, view, fmt })}`, `Akt_jadvali.${fmt}`) } catch (e) { toast(e.message, 'err') }
   }
   const kinds = view === 'all' ? ['all', 'Jismoniy', 'Yuridik'] : [view]
-  const lt = lst && [lst.coato ? meta.districts.find((x) => x.code === lst.coato)?.name : 'Barcha tumanlar', lst.turi === 'Jismoniy' ? 'Axoli' : lst.turi, lst.status].filter(Boolean).join(' • ')
+  const lt = lst && [lst.coato ? meta.districts.find((x) => x.code === lst.coato)?.name : 'Barcha tumanlar', lst.turi === 'Jismoniy' ? 'Aholi' : lst.turi, lst.status].filter(Boolean).join(' • ')
   return (
     <>
       <div className="home-bar akt-bar">
@@ -205,7 +205,7 @@ function Svod({ meta, can }) {
         <span className="grow" />
         <label>Ko'rsatkich: <select value={metric} onChange={(e) => setMetric(e.target.value)}>{Object.entries(MET).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
         <label>Blok: <select value={view} onChange={(e) => setView(e.target.value)}><option value="all">Hammasi</option><option value="all1">Faqat Jami</option>
-          <option value="Jismoniy">Axoli</option><option value="Yuridik">Yuridik</option></select></label>
+          <option value="Jismoniy">Aholi</option><option value="Yuridik">Yuridik</option></select></label>
         {can('akt.download') && <DownloadSelect options={[{ label: 'Excel (.xlsx)', run: exp('xlsx') }, { label: 'PDF (.pdf)', run: exp('pdf') }]} />}
       </div>
       {err && <div className="card pad"><Empty icon={Database}>{err}</Empty></div>}
@@ -280,7 +280,7 @@ function Dash({ meta, can }) {
           <HBars items={d.statuses.filter((s) => d.by_status[s]).map((s) => ({ name: s, value: d.by_status[s][0], color: ST_COLOR[s] || '#64748b', sub: ` ${pc((d.by_status[s][0] / tot.n) * 100)}` }))} />
         </Card>
         <Card icon={FileText} title="Turi va moddalar" sub="axoli / yuridik; eng ko'p 10 modda">
-          <Donut items={[{ name: 'Axoli', value: d.by_turi.Jismoniy?.[0] || 0, color: '#1d6fff' }, { name: 'Yuridik', value: d.by_turi.Yuridik?.[0] || 0, color: '#16a34a' }]} center={f0(tot.n)} sub="akt" />
+          <Donut items={[{ name: 'Aholi', value: d.by_turi.Jismoniy?.[0] || 0, color: '#1d6fff' }, { name: 'Yuridik', value: d.by_turi.Yuridik?.[0] || 0, color: '#16a34a' }]} center={f0(tot.n)} sub="akt" />
           <HBars items={d.articles.map((a) => ({ name: a.article, value: a.n, sub: ` ${f1(a.summa / 1e6)} mln` }))} color="#8b5cf6" />
         </Card>
       </div>

@@ -170,7 +170,8 @@ def set_backup(body: BSet, user: User = Depends(need("backup.manage")), db: Sess
     B._set("backup_enabled", "1" if body.enabled else "0")
     B._set("backup_time", body.time)
     B._set("backup_keep", str(body.keep))
-    log(db, user.username, "zaxira_sozlama", f"{'yoqilgan' if body.enabled else 'oʻchirilgan'} {body.time}, {body.keep} ta")
+    state = "yoqilgan" if body.enabled else "o'chirilgan"
+    log(db, user.username, "zaxira_sozlama", f"{state} {body.time}, {body.keep} ta")
     db.commit()
     return B.settings_get()
 

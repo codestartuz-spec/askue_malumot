@@ -143,10 +143,10 @@ def test_full_flow_tables_and_files(client, ops):
     assert d["status"] == "done", d
     t1, t2 = d["tables"]
     tot1, tot2 = t1["total"], t2["total"]
-    # 1-jadval: 3 TP; 4 ta kontsentrator (ESP1: 2 ta, ESP2: 3 ta → jami 5); offline 2 ta (biri 20.11 — 3 kun, biri bugun)
+    # 1-jadval: 3 TP; 4 ta konsentrator (ESP1: 2 ta, ESP2: 3 ta → jami 5); offline 2 ta (biri 20.11 — 3 kun, biri bugun)
     assert tot1["tp"] == 3 and tot1["cas"] == 5
     assert tot1["off"] == 2 and tot1["offgt"] == 1 and tot1["online"] == 3
-    assert tot1["un"] == 1                                 # 0 ta hisoblagichli kontsentrator
+    assert tot1["un"] == 1                                 # 0 ta hisoblagichli konsentrator
     assert (tot1["p0"], tot1["p1"], tot1["p2"], tot1["p3"]) == (1, 1, 1, 1)   # 0%, 40%, 75%, 100%  (obxod 0 → 0%)
     # 2-jadval
     assert tot2["tot"] == 4 and (tot2["aho"], tot2["ulg"], tot2["bal"]) == (2, 1, 1)
@@ -170,7 +170,7 @@ def test_full_flow_tables_and_files(client, ops):
     assert img.status_code == 200 and img.content[:8] == b"\x89PNG\r\n\x1a\n" and img.headers["content-type"] == "image/png"
     # Topshiriq fayli: 3 varaq, ustunlar tartibi, xodim bo'yicha tartiblash, bo'sh xodim oxirida, nusxasiz
     wb = openpyxl.load_workbook(io.BytesIO(client.get(f"/api/daily/{d['id']}/file/task", headers=ops).content))
-    assert wb.sheetnames == ["Offline kontsentratorlar", "Aloqasiz hisoblagichlar", "Primichka"]
+    assert wb.sheetnames == ["Offline konsentratorlar", "Aloqasiz hisoblagichlar", "Primichka"]
     ws = wb["Aloqasiz hisoblagichlar"]
     head = [c.value for c in ws[2]]
     assert head[:5] == ["#", "Tuman", "Podstansiya", "Fider", "TP raqami"] and head[-2:] == ["Joylashuv", "Xodim(lar)"]

@@ -58,7 +58,7 @@ export function PermEditor({ catalog, presets, value, onChange }) {
                   <div className="pa-tools">
                     {presets.filter((p) => p.group === g).map((p) => <button key={p.name} className="pa-pre" title={p.hint} onClick={() => groupPreset(g, p.codes)}><Wand2 size={12} />{p.name}</button>)}
                     <button onClick={() => group(g, true)}>Hammasini belgilash</button><button onClick={() => group(g, false)}>Olib tashlash</button></div>
-                  {g === "Yo'qotishlar" && <div className="pa-note">Menyuda: <b>Yo'qotishlar jadvali</b> ← «jadval» ruxsati • <b>Yo'qotishlar dashboardi</b> ← «dashboard» ruxsati • <b>Kiritish va sozlamalar</b> ← kiritish, tarix yoki sozlamalar ruxsatlaridan biri. Sahifa ichidagi tablar ham shu ruxsatlarga qarab ko'rinadi.</div>}
+                  {g === "Yo'qotishlar" && <div className="pa-note">Menyuda: <b>Yo'qotishlar</b> ← «jadval» ruxsati • <b>Yo'qotishlar → Dashboard</b> ← «dashboard» ruxsati • <b>Kiritish va sozlamalar</b> ← kiritish, tarix yoki sozlamalar ruxsatlaridan biri. Sahifa ichidagi tablar ham shu ruxsatlarga qarab ko'rinadi.</div>}
                   {items.map((p) => (
                     <label key={p.code} className="check perm"><input type="checkbox" checked={set.has(p.code)} onChange={() => toggle(p)} />
                       <span><b>{p.name}</b><small>{p.desc}{p.needs ? ` • «${name(p.needs)}» ruxsati ham kerak` : ''}</small></span></label>))}

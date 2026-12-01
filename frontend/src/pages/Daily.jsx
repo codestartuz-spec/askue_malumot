@@ -364,7 +364,7 @@ function SettingsTab({ onSaved }) {
           <label className="field"><span>Aloqasiz hisoblagich: kun oraliqlari</span><input value={f.time_edges_txt} onChange={(e) => set('time_edges_txt', e.target.value)} placeholder="2, 7, 30, 90" />
             <small className="hint">Ustunlar: {edges.length >= 2 && edges.every((x, i) => Number.isInteger(x) && (i === 0 || x > edges[i - 1])) ? labelsOf(edges).join(' · ') : 'o\'sib boruvchi butun sonlar kiriting'}</small></label>
         </div>
-        <small className="hint">Obxod oraliqlari: 0% → «0%»; 0 dan 50 gacha (50 kiradi); 50–80; 80–100. Iste'molchi biriktirilmagan — hisoblagichi yo'q kontsentrator.</small>
+        <small className="hint">Obxod oraliqlari: 0% → «0%»; 0 dan 50 gacha (50 kiradi); 50–80; 80–100. Iste'molchi biriktirilmagan — hisoblagichi yo'q konsentrator.</small>
       </section>
       <section className="card pad set-card">
         <h3><Settings2 size={20} />Rayonlar tartibi</h3>

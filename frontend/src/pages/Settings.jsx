@@ -77,7 +77,7 @@ export default function Settings() {
                   <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="123456789:AA..." autoComplete="off" /></label>
                 <div className="row-btns">
                   <button className="btn primary" disabled={!token.trim() || busy === 'token'} onClick={saveToken}><PlugZap size={16} />{d.configured ? 'Tokenni almashtirish' : 'Ulash'}</button>
-                  {d.configured && <button className="btn ghost" onClick={() => setAsk({ title: 'Botni uzish', text: 'Bot uzilsinmi? Hisobot yuborish va parolni tiklash to‘xtaydi.', ok: 'Uzish', run: () => run('un', () => api.del('/telegram/token'), 'Bot uzildi') })}><Unplug size={16} />Uzish</button>}
+                  {d.configured && <button className="btn ghost" onClick={() => setAsk({ title: 'Botni uzish', text: 'Bot uzilsinmi? Hisobot yuborish va parolni tiklash to\'xtaydi.', ok: 'Uzish', run: () => run('un', () => api.del('/telegram/token'), 'Bot uzildi') })}><Unplug size={16} />Uzish</button>}
                 </div>
               </>) : <p className="hint">Tokenni faqat sadmin o'zgartira oladi.</p>}
             <div className="howto grow-fill"><BookOpen size={16} /><div>

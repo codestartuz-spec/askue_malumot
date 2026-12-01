@@ -58,7 +58,7 @@ function tipHtml(p) {
     <div class="tip-b">${row('TP', p.tp)}${row('DCU raqami', p.dcu)}${row('Podstansiya', p.sub)}${row('Fider', p.feeder)}${row('Tuman', p.esp)}${row('Brigada', p.brig || 'Biriktirilmagan')}
     ${row('Obxod olish', p.obx !== null && p.obx !== undefined ? `${p.obx}%${p.lv ? ` (${LV[p.lv]})` : ''}` : '')}${row('Hisoblagichlar', p.mc)}${row('Shundan aloqadan chiqqan', p.mout)}
     ${row('Biriktirilgan', p.att ? 'Ha (CAS ga yuklangan)' : "Yo'q")}${row('Koordinata', `${p.la.toFixed(6)}, ${p.lo.toFixed(6)}`)}
-    <div class="tip-n">Koordinata TP ga biriktirilgan hisoblagichlar markazi bo‘yicha aniqlangan</div></div></div>`
+    <div class="tip-n">Koordinata TP ga biriktirilgan hisoblagichlar markazi bo'yicha aniqlangan</div></div></div>`
 }
 
 function StSelect({ title, list, value, counts, onChange }) {
@@ -302,7 +302,7 @@ export default function MapPage() {
               <button className="lnk" onClick={clearAll}><FilterX size={13} />Tozalash</button>
             </div>)}
           <div className="mp-info">
-            {info && <div><Info size={14} />Ko‘rinishda: <b>{num(info.meters)}</b> hisoblagich, <b>{num(info.trs)}</b> konsentrator{info.mode === 'clusters' ? ' (guruhlangan — yaqinlashtiring)' : ''}</div>}
+            {info && <div><Info size={14} />Ko'rinishda: <b>{num(info.meters)}</b> hisoblagich, <b>{num(info.trs)}</b> konsentrator{info.mode === 'clusters' ? ' (guruhlangan — yaqinlashtiring)' : ''}</div>}
             {cov && <div className="mut">Koordinatasi kiritilgan: hisoblagich {num(cov.meters_geo)} / {num(cov.meters)}, konsentrator {num(cov.trs_geo)} / {num(cov.trs)}</div>}
           </div>
         </aside>)}

@@ -491,7 +491,7 @@ def table_xlsx(tb: dict, region: str, end: date) -> bytes:
 
 # ----------------------------------------------------------------------------------------- Excel: nomma-nom ro'yxatlar
 SHEETS = [
-    ("Offline kontsentratorlar", "offline", ["Qurilma raqami", "Offline vaqti", "Offline (kun)"]),
+    ("Offline konsentratorlar", "offline", ["Qurilma raqami", "Offline vaqti", "Offline (kun)"]),
     ("Aloqasiz hisoblagichlar", "nometer", ["Hisob raqami", "Iste'molchi", "Iste'molchi turi", "Hisoblagich raqami",
                                             "Aloqa turi", "Aloqasiz (kun)", "Manzil"]),
     ("Primichka", "direct", ["Hisob raqami", "Iste'molchi", "Iste'molchi turi", "Hisoblagich raqami", "Hisoblagich turi", "Manzil"]),
