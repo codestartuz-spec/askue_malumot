@@ -13,6 +13,7 @@ def init_db() -> None:
     ensure_database()
     dbmigrate.upgrade()      # Alembic: jadvallar va ustunlar (eski qo'lbola migrate.py o'rniga)
     _migrate_perms()
+    _seed_districts()
     _encrypt_token()
     with SessionLocal() as db:
         exists = db.scalar(select(User).where(User.is_super.is_(True)))
@@ -28,6 +29,20 @@ def init_db() -> None:
                         password_hash=hash_password(pw),
                         is_super=True, is_active=True, perms=[]))
             db.commit()
+
+
+def _seed_districts() -> None:
+    """Yagona tumanlar ro'yxatini (17 tuman) to'ldiradi va eski akt tuman huquqlarini xodimlarga ko'chiradi (bir marta)."""
+    from .services import districts as D
+    with SessionLocal() as db:
+        D.seed(db)
+        done = db.execute(text("SELECT v FROM kv WHERE k='akt_scope_migrated'")).scalar()
+        if not done:
+            D.migrate_akt_scope(db)
+            db.commit()
+            with engine.begin() as c:
+                upsert_kv(c, "akt_scope_migrated", "1")
+        db.commit()
 
 
 def _migrate_perms() -> None:

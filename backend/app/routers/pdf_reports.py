@@ -51,6 +51,7 @@ class Kind:
     view: Callable[[object, date | None, date, date], dict]
     render: Callable[[object, str, date | None, date, date], tuple[str, bytes]]       # → (fayl nomi, mazmun)
     orig: Callable[[date, date, str | None], str]                                    # (bd, start, saqlangan_nom) → fayl nomi
+    scoped: bool = False                  # satrlari tuman nomi bo'lgan hisobot (tuman bo'yicha cheklanadi)
     images: Callable | None = None        # (res, ad, bd, start) → [(fayl nomi, PNG)] — jadval rasmlari (ixtiyoriy)
     router: APIRouter = field(default=None)
 
@@ -83,28 +84,45 @@ class Kind:
             aa = older[0] if older else None
         return aa, bb
 
-    def build(self, db, a, b, mode):
+    def build(self, db, a, b, mode, allowed: set[str] | None = None):
         aa, bb = self.pick(db, a, b, mode)
         start = bb.start_date or self.default_start(bb.end_date)
-        res = self.compare(aa.data if aa else None, bb.data, (aa.end_date if aa else start).isoformat(),
+        ad_, bd_ = (aa.data if aa else None), bb.data
+        if self.scoped and allowed is not None:          # tuman bilan cheklangan xodim: faqat o'z tumanlari + qayta hisoblangan jami
+            ad_, bd_ = _only(ad_, allowed), _only(bd_, allowed)
+        res = self.compare(ad_, bd_, (aa.end_date if aa else start).isoformat(),
                            bb.end_date.isoformat())
         return res, (aa.end_date if aa else None), bb.end_date, start
 
-    def make_images(self, db, a, b, mode="oy") -> list[tuple[str, bytes]]:
+    def make_images(self, db, a, b, mode="oy", allowed=None) -> list[tuple[str, bytes]]:
         if not self.images:
             raise HTTPException(400, "Bu bo'lim uchun rasm yo'q")
-        res, ad, bd, start = self.build(db, a, b, mode)
+        res, ad, bd, start = self.build(db, a, b, mode, allowed)
         return self.images(res, ad, bd, start)
 
-    def make_file(self, db, fmt, a, b, mode="oy") -> tuple[str, bytes]:
-        res, ad, bd, start = self.build(db, a, b, mode)
+    def make_file(self, db, fmt, a, b, mode="oy", allowed=None) -> tuple[str, bytes]:
+        res, ad, bd, start = self.build(db, a, b, mode, allowed)
         if fmt == "orig":
+            if allowed is not None:
+                raise HTTPException(403, "Asl PDF tuman bilan cheklangan foydalanuvchiga ruxsat etilmaydi")
             f = self.file(bd)
             if not f.exists():
                 raise HTTPException(404, "Asl PDF fayl serverda topilmadi — shu sanani qayta yuklang")
             rep = db.scalar(select(self.model).where(self.model.end_date == bd))
             return self.orig(bd, start, rep.filename if rep else None), f.read_bytes()
         return self.render(res, fmt, ad, bd, start)
+
+
+def _only(data: dict | None, allowed: set[str]) -> dict | None:
+    """Hisobot ma'lumotini ruxsat etilgan tuman satrlari bilan cheklaydi; «jami» katagini shu satrlardan qayta hisoblaydi."""
+    if not data:
+        return data
+    from ..services.districts import nk
+    rows = [r for r in data.get("rows", []) if nk(r.get("name", "")) in allowed]
+    n = len(data["total"])
+    total = [{"v": sum((r["cells"][i].get("v") or 0) for r in rows if i < len(r["cells"])),
+              "d": sum((r["cells"][i].get("d") or 0) for r in rows if i < len(r["cells"]))} for i in range(n)]
+    return {**data, "rows": rows, "total": total}
 
 
 class SendIn(BaseModel):
@@ -114,6 +132,15 @@ class SendIn(BaseModel):
     b: str | None = None
     mode: str = "oy"
     ack: bool = True
+
+
+def _allowed(kind: Kind, db: Session, user: User) -> set[str] | None:
+    """Tuman bilan cheklangan xodim uchun ruxsat etilgan satr nomlari (faqat tuman kesimidagi hisobotlarda)."""
+    from ..services import scope as S
+    if not kind.scoped:
+        S.deny_if_restricted(db, user, "Bu hisobot")           # tuman kesimi yo'q — cheklangan xodimga yopiq
+        return None
+    return S.keys(db, user, "nom")
 
 
 def _guard_orig(kind: Kind, user: User, fmts) -> None:
@@ -229,9 +256,9 @@ def make_router(kind: Kind) -> APIRouter:
                         headers={"Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}"})
 
     @r.get("/compare")
-    def compare(a: str | None = None, b: str | None = None, mode: str = "oy", _: User = Depends(need(f"{k}.view")),
+    def compare(a: str | None = None, b: str | None = None, mode: str = "oy", user: User = Depends(need(f"{k}.view")),
                 db: Session = Depends(get_db)):
-        res, ad, bd, start = kind.build(db, a, b, mode)
+        res, ad, bd, start = kind.build(db, a, b, mode, _allowed(kind, db, user))
         return {"mode": mode, "a": ad.isoformat() if ad else None, "b": bd.isoformat(), "start": start.isoformat(),
                 **kind.view(res, ad, bd, start), "dates": [x.end_date.isoformat() for x in kind.dates(db)]}
 
@@ -242,23 +269,27 @@ def make_router(kind: Kind) -> APIRouter:
         if fmt not in MIME or (fmt == "png" and not kind.images):
             raise HTTPException(400, "Noto'g'ri format")
         _guard_orig(kind, user, [fmt])
+        al = _allowed(kind, db, user)
         if fmt == "png":                                  # barcha jadval rasmlari bitta ZIP'da
             import io
             import zipfile
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
-                for n_, b_ in kind.make_images(db, a, b, mode):
+                for n_, b_ in kind.make_images(db, a, b, mode, al):
                     z.writestr(n_, b_)
-            bd_ = kind.build(db, a, b, mode)[2]
+            bd_ = kind.build(db, a, b, mode, al)[2]
             return Response(buf.getvalue(), media_type="application/zip", headers={
                 "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{kind.key}_{bd_.isoformat()}_rasmlar.zip')}"})
-        name, blob = kind.make_file(db, fmt, a, b, mode)
+        name, blob = kind.make_file(db, fmt, a, b, mode, al)
         return Response(blob, media_type=MIME[fmt],
                         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
     @r.post("/send")
     def send(body: SendIn, user: User = Depends(need("telegram.send")), _p: User = Depends(need(f"{k}.view")),
              db: Session = Depends(get_db)):
+        _allowed(kind, db, user)
+        from ..services import scope as _S
+        _S.deny_if_restricted(db, user, "Telegramga yuborish")
         if not body.fmts or any(f not in MIME or (f == "png" and not kind.images) for f in body.fmts):
             raise HTTPException(400, "Formatni tanlang (PDF / Excel)")
         _guard_orig(kind, user, body.fmts)

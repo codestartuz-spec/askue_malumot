@@ -30,6 +30,35 @@ class User(Base):
     chat_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     last_login: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Rol: admin (ruxsatlarni sadmin belgilaydi) | rahbar (hamma ko'rish va yuklab olish) | tuman (biriktirilgan tumanlar)
+    role: Mapped[str] = mapped_column(String(10), default="admin", server_default="admin")
+    district_mode: Mapped[str] = mapped_column(String(10), default="all", server_default="all")   # all | selected
+
+
+class District(Base):
+    """Yagona tumanlar ro'yxati: barcha bo'limlar (CAS, aktlar, yo'qotishlar, PDF) shu tumanga bog'lanadi."""
+    __tablename__ = "districts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    pos: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class DistrictKey(Base):
+    """Tumanning bo'limlardagi kaliti: source = nom (CAS/PDF birlik nomi) | coato (akt kodi) | loss (yo'qotishlar kaliti)."""
+    __tablename__ = "district_keys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    district_id: Mapped[int] = mapped_column(ForeignKey("districts.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(10))
+    key: Mapped[str] = mapped_column(String(160))
+    __table_args__ = (UniqueConstraint("source", "key", name="uq_district_key"),)
+
+
+class UserDistrict(Base):
+    """Xodimga biriktirilgan tumanlar (district_mode='selected' bo'lganda amal qiladi)."""
+    __tablename__ = "user_districts"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    district_id: Mapped[int] = mapped_column(ForeignKey("districts.id", ondelete="CASCADE"), primary_key=True)
 
 
 class Esp(Base):

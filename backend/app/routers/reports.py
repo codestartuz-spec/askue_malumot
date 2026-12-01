@@ -16,6 +16,7 @@ from ..models import User
 from ..services import filenames as FN
 from ..services import reports as R
 from ..services import telegram as tg
+from ..services import scope as S
 from ..services.dyn import compute
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -32,7 +33,7 @@ def allowed_tables(user: User) -> list[str]:
 
 
 def make_report(db: Session, kind: str, esp_id: int | None, fmt: str, df: str | None, dt: str | None,
-                tables: list[str], can_cmp: bool) -> tuple[str, bytes]:
+                tables: list[str], can_cmp: bool, esps: list[int] | None = None) -> tuple[str, bytes]:
     if kind == "district":
         row = db.execute(text("SELECT label FROM esps WHERE id=:i"), {"i": esp_id}).first()
         if not row:
@@ -40,7 +41,7 @@ def make_report(db: Session, kind: str, esp_id: int | None, fmt: str, df: str | 
         scope, first = row[0], "Brigada"
     else:
         esp_id, scope, first = None, app_cfg("region_name"), "Hudud nomi"
-    items = [(t, compute(db, esp_id, df, dt, can_cmp)) for t in tables]
+    items = [(t, compute(db, esp_id, df, dt, can_cmp, esps)) for t in tables]
     if not items[0][1]["rows"]:
         raise HTTPException(400, "Hali ma'lumot yuklanmagan")
     data = items[0][1]
@@ -59,8 +60,9 @@ def download(kind: str = "region", fmt: str = "pdf", esp_id: int | None = None,
              user: User = Depends(need("report.download")), db: Session = Depends(get_db)):
     if fmt not in MIME or kind not in ("region", "district"):
         raise HTTPException(400, "Noto'g'ri so'rov")
+    esp_id, esps = S.eff_esp(db, user, esp_id)
     name, blob = make_report(db, kind, esp_id, fmt, date_from, date_to, allowed_tables(user),
-                                has_perm(user, "dynamics.compare"))
+                                has_perm(user, "dynamics.compare"), esps)
     return Response(blob, media_type=MIME[fmt], headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
@@ -145,6 +147,7 @@ def send(body: SendIn, user: User = Depends(need("telegram.send")), db: Session 
     for it in body.items:
         if it.fmt not in MIME or it.kind not in ("region", "district") or (it.kind == "district" and not it.esp_id):
             raise HTTPException(400, "Noto'g'ri tanlov")
+    S.deny_if_restricted(db, user, "Telegramga yuborish")
     tables = allowed_tables(user)
     chats = sendjobs.chats_for(db, body.chat_ids)
     sendjobs.require_bot(db)

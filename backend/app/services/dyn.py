@@ -14,7 +14,7 @@ def _d(s):
         return None
 
 
-def compute(db: Session, esp_id, date_from, date_to, can_cmp: bool = True) -> dict:
+def compute(db: Session, esp_id, date_from, date_to, can_cmp: bool = True, esps: list[int] | None = None) -> dict:
     dates = [r[0] for r in db.execute(select(snapshots.c.snap_date).distinct()
                                       .order_by(snapshots.c.snap_date.desc()))]
     if not dates:
@@ -38,6 +38,8 @@ def compute(db: Session, esp_id, date_from, date_to, can_cmp: bool = True) -> di
          .group_by(snapshots.c.snap_date, key))
     if esp_id:
         q = q.where(snapshots.c.esp_id == esp_id)
+    elif esps is not None:                      # tuman bilan cheklangan xodim
+        q = q.where(snapshots.c.esp_id.in_(esps))
     cur_map, base_map = {}, {}
     for r in db.execute(q).mappings():
         vals = {m: int(r[m] or 0) for m in ALL_METRICS}

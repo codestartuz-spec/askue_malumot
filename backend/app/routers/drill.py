@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import has_perm, need
+from ..services import scope as S
 from ..metrics import METER_SPEC, TR_SPEC
 from ..models import User
 
@@ -20,11 +21,11 @@ EXPORT_LIMIT = 300_000
 MAX_OFFSET = 500_000
 
 
-def _scope(prefix: str, esp_id, brigade_id, params: dict) -> list[str]:
+def _scope(prefix: str, esp_id, brigade_id, params: dict, esps=None) -> list[str]:
     conds = []
-    if esp_id:
-        conds.append(f"{prefix}esp_id=:esp")
-        params["esp"] = esp_id
+    c = S.esp_cond(f"{prefix}esp_id", esp_id, esps, params)
+    if c:
+        conds.append(c)
     if brigade_id is not None:
         if brigade_id == 0:
             conds.append(f"{prefix}brigade_id IS NULL")
@@ -73,7 +74,8 @@ def drill_tr(metric: str, name: str = "", esp_id: int | None = None, brigade_id:
     if export and not has_perm(user, "export"):
         raise HTTPException(403, "Eksport uchun ruxsat yo'q")
     params: dict = {}
-    conds = [f"({TR_SPEC[metric]})"] + _scope("t.", esp_id, brigade_id, params)
+    esp_id, esps = S.eff_esp(db, user, esp_id)
+    conds = [f"({TR_SPEC[metric]})"] + _scope("t.", esp_id, brigade_id, params, esps)
     if q.strip():
         conds.append("(t.tp_no LIKE :q OR t.dcu LIKE :q OR t.substation LIKE :q OR t.feeder LIKE :q)")
         params["q"] = f"%{q.strip()}%"
@@ -113,7 +115,8 @@ def drill_meters(metric: str, name: str = "", esp_id: int | None = None, brigade
     if export and not has_perm(user, "export"):
         raise HTTPException(403, "Eksport uchun ruxsat yo'q")
     params: dict = {}
-    conds = [f"({METER_SPEC[metric]})"] + _scope("m.", esp_id, brigade_id, params)
+    esp_id, esps = S.eff_esp(db, user, esp_id)
+    conds = [f"({METER_SPEC[metric]})"] + _scope("m.", esp_id, brigade_id, params, esps)
     qs = q.strip()
     if qs:
         if qs.isdigit():

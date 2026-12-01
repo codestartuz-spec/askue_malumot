@@ -33,5 +33,5 @@ KIND = Kind(
     audit=("agq_yuklash", "agq_ochirish", "telegram_agq"), post_title="AG dinamikasi — Qashqadaryo",
     parse=_parse, count=lambda d: len(d.get("rows", [])),
     default_start=lambda end: date.fromisoformat(app_cfg("ag_start_date")),
-    compare=A.compare, view=lambda res, ad, bd, start: dict(res), render=_render, orig=_orig)
+    compare=A.compare, scoped=True, view=lambda res, ad, bd, start: dict(res), render=_render, orig=_orig)
 router = make_router(KIND)

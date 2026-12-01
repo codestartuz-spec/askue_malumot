@@ -7,16 +7,20 @@ from ..db import get_db
 from ..deps import need, need_any
 from ..metrics import ALL_METRICS
 from ..models import NationReport, RepublicReport, User, snapshots
+from ..services import scope as S
 
 router = APIRouter(prefix="/home", tags=["home"])
 DAYS = 30
 
 
 @router.get("/daily")
-def daily(_: User = Depends(need_any("view.konsentrator", "view.aloqa", "view.obxod")), db: Session = Depends(get_db)):
+def daily(user: User = Depends(need_any("view.konsentrator", "view.aloqa", "view.obxod")), db: Session = Depends(get_db)):
+    esps = S.esp_ids(db, user)                  # tuman bilan cheklangan xodim — faqat o'z tumanlari
     cols = [func.sum(snapshots.c[m]).label(m) for m in ALL_METRICS]
-    rows = db.execute(select(snapshots.c.snap_date, *cols).group_by(snapshots.c.snap_date)
-                      .order_by(snapshots.c.snap_date.desc()).limit(DAYS)).mappings().all()
+    q = select(snapshots.c.snap_date, *cols).group_by(snapshots.c.snap_date).order_by(snapshots.c.snap_date.desc()).limit(DAYS)
+    if esps is not None:
+        q = q.where(snapshots.c.esp_id.in_(esps))
+    rows = db.execute(q).mappings().all()
     if not rows:
         return {"dates": [], "series": {}, "latest": None, "prev": None, "districts": []}
     rows = list(reversed(rows))
@@ -29,6 +33,8 @@ def daily(_: User = Depends(need_any("view.konsentrator", "view.aloqa", "view.ob
         if not d:
             continue
         q = select(snapshots.c.esp_id, *cols).where(snapshots.c.snap_date == d).group_by(snapshots.c.esp_id)
+        if esps is not None:
+            q = q.where(snapshots.c.esp_id.in_(esps))
         for r in db.execute(q).mappings():
             e = dist.setdefault(r["esp_id"], {"id": r["esp_id"], "name": order.get(r["esp_id"], ("", "?"))[1],
                                               "cur": {}, "base": {}})

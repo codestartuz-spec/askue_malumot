@@ -28,8 +28,8 @@ const NAV = [
   { group: 'Boshqaruv' },
   { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
   { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage'] },
-  { to: '/xodimlar', icon: Users, label: 'Xodimlar va ruxsatlar', sadmin: true },
-  { to: '/tuman-huquqlari', icon: MapPinned, label: 'Tuman huquqlari', sadmin: true },
+  { to: '/xodimlar', icon: Users, label: 'Xodimlar va ruxsatlar', perm: 'users.manage' },
+  { to: '/tumanlar', icon: MapPinned, label: 'Tumanlar', perm: 'districts.manage' },
   { to: '/qurilmalar', icon: MonitorSmartphone, label: 'Qurilmalar', sadmin: true },
   { to: '/jurnal', icon: ScrollText, label: 'Harakatlar jurnali', perm: 'audit.view' },
 ]
@@ -141,7 +141,7 @@ export default function Layout({ children }) {
             {lu && <div className="chip" title={`Yuklagan: ${lu.by}, ${dt(lu.finished_at)}`}><Database size={15} /><span>Ma'lumot: {dmy(lu.snap_date)}</span></div>}
             <div className="user" onClick={() => setMenu(!menu)}>
               <div className="avatar">{(user.full_name || user.username).slice(0, 1).toUpperCase()}</div>
-              <div className="user-name"><b>{user.full_name || user.username}</b><small>{user.is_super ? 'Sadmin' : 'Xodim'}</small></div>
+              <div className="user-name"><b>{user.full_name || user.username}</b><small>{user.is_super ? 'Sadmin' : (boot?.roles?.[user.role]?.title || 'Xodim')}</small></div>
               <ChevronDown size={16} />
               {menu && (
                 <div className="user-menu" onClick={(e) => e.stopPropagation()}>

@@ -13,6 +13,7 @@ from ..db import get_db
 from ..deps import has_perm, log, need
 from ..models import LossHistory, LossMonth, LossRow, User
 from ..services import loss as L
+from ..services import scope as S
 
 router = APIRouter(prefix="/loss", tags=["loss"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -94,17 +95,20 @@ def _preview(db: Session, period: str, new: dict, cfg: dict) -> dict:
 
 
 @router.get("/meta")
-def meta(db: Session = Depends(get_db), _: User = Depends(need("loss.view"))):
+def meta(db: Session = Depends(get_db), user: User = Depends(need("loss.view"))):
+    L.SCOPE.set(S.keys(db, user, "loss"))
     cfg = L.get_cfg(db)
     ms = db.execute(select(LossMonth).order_by(LossMonth.period.desc())).scalars().all()
     n = dict(db.execute(select(LossRow.month_id, func.count()).group_by(LossRow.month_id)).all())
-    return {"districts": cfg["districts"],
+    sc = L.SCOPE.get()
+    return {"districts": [d for d in cfg["districts"] if sc is None or d["key"] in sc],
             "months": [{"period": m.period, "label": L.label(m.period), "rows": n.get(m.id, 0), "by": m.updated_by,
                         "at": m.updated_at.isoformat()} for m in ms]}
 
 
 @router.get("/months/{period}")
-def month(period: str, db: Session = Depends(get_db), _: User = Depends(need("loss.view"))):
+def month(period: str, db: Session = Depends(get_db), user: User = Depends(need("loss.view"))):
+    L.SCOPE.set(S.keys(db, user, "loss"))
     v = L.month_view(db, _per(period), L.get_cfg(db))
     if not v:
         raise HTTPException(404, "Bu oy uchun jadval kiritilmagan")
@@ -195,7 +199,8 @@ async def parse(file: UploadFile = File(...), db: Session = Depends(get_db), _: 
 
 @router.get("/dashboard")
 def dashboard(mode: str = Query("month", pattern="^(month|ytd)$"), period: str = "", db: Session = Depends(get_db),
-              _: User = Depends(need("loss.analysis"))):
+              user: User = Depends(need("loss.analysis"))):
+    L.SCOPE.set(S.keys(db, user, "loss"))
     ps = L.all_periods(db)
     if not ps:
         return {"empty": True, "periods": []}
@@ -203,13 +208,17 @@ def dashboard(mode: str = Query("month", pattern="^(month|ytd)$"), period: str =
 
 
 @router.get("/compare")
-def compare(a: str, b: str, db: Session = Depends(get_db), _: User = Depends(need("loss.analysis"))):
+def compare(a: str, b: str, db: Session = Depends(get_db), user: User = Depends(need("loss.analysis"))):
+    L.SCOPE.set(S.keys(db, user, "loss"))
     return L.compare(db, L.get_cfg(db), _per(a), _per(b))
 
 
 @router.get("/district/{key}")
-def district(key: str, year: str = "", db: Session = Depends(get_db), _: User = Depends(need("loss.analysis"))):
+def district(key: str, year: str = "", db: Session = Depends(get_db), user: User = Depends(need("loss.analysis"))):
     """Tuman dinamikasi (modal oynasi uchun): tanlangan yil bo'yicha oyma-oy ko'rsatkichlar."""
+    L.SCOPE.set(S.keys(db, user, "loss"))
+    if L.SCOPE.get() is not None and key not in L.SCOPE.get():
+        raise HTTPException(403, "Bu tuman sizga biriktirilmagan")
     ps = L.all_periods(db)
     if not ps:
         raise HTTPException(404, "Ma'lumot kiritilmagan")
@@ -241,8 +250,9 @@ def history(period: str = "", page: int = 1, size: int = 30, sort: str = "at", d
 
 
 @router.get("/year/{year}")
-def year_table(year: str, to: str = "", db: Session = Depends(get_db), _: User = Depends(need("loss.view"))):
+def year_table(year: str, to: str = "", db: Session = Depends(get_db), user: User = Depends(need("loss.view"))):
     """Yillik jadval: yil boshidan (yoki `to` oyigacha) kiritilgan barcha oylar yig'indisi."""
+    L.SCOPE.set(S.keys(db, user, "loss"))
     if not (year.isdigit() and len(year) == 4):
         raise HTTPException(400, "Yil noto'g'ri")
     have = [p for p in L.all_periods(db) if p.startswith(year)]
@@ -267,6 +277,7 @@ def year_table(year: str, to: str = "", db: Session = Depends(get_db), _: User =
 @router.get("/months/{period}/download")
 def download(period: str, fmt: str = Query("xlsx", pattern="^(xlsx|pdf)$"), mode: str = Query("month", pattern="^(month|ytd)$"),
              db: Session = Depends(get_db), user: User = Depends(need("loss.download"))):
+    L.SCOPE.set(S.keys(db, user, "loss"))
     _per(period)
     cfg = L.get_cfg(db)
     if mode == "ytd":

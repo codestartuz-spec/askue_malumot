@@ -205,46 +205,6 @@ def put_settings(body: SettingsIn, db: Session = Depends(get_db), user: User = D
     return _settings(db)
 
 
-# ----------------------------------------------------------------------------- tuman huquqlari (sadmin)
-class ScopeIn(BaseModel):
-    mode: str = "all"
-    codes: list[str] = []
-
-
-@router.get("/access")
-def access(db: Session = Depends(get_db), _: User = Depends(sadmin_only)):
-    A.seed_districts(db)
-    sc = {s.user_id: s for s in db.scalars(select(AktUserScope))}
-    users = []
-    for u in db.scalars(select(User).where(User.is_super.is_(False)).order_by(User.username)):
-        s = sc.get(u.id)
-        users.append({"id": u.id, "username": u.username, "full_name": u.full_name, "is_active": u.is_active,
-                      "akt": sorted(p for p in (u.perms or []) if p.startswith("akt.")),
-                      "mode": s.mode if s else "all", "codes": list(s.codes or []) if s else []})
-    db.commit()
-    return {"districts": [{"code": d.code, "name": d.name or f"Kod {d.code}", "active": d.active}
-                          for d in db.scalars(select(AktDistrict).order_by(AktDistrict.pos, AktDistrict.code))], "users": users}
-
-
-@router.put("/access/{uid}")
-def put_access(uid: int, body: ScopeIn, db: Session = Depends(get_db), me: User = Depends(sadmin_only)):
-    u = db.get(User, uid)
-    if not u or u.is_super:
-        raise HTTPException(404, "Xodim topilmadi")
-    if body.mode not in ("all", "selected"):
-        raise HTTPException(400, "Rejim noto'g'ri")
-    valid = {c for (c,) in db.execute(select(AktDistrict.code))}
-    codes = sorted({c for c in body.codes if c in valid})
-    s = db.get(AktUserScope, uid)
-    if s is None:
-        s = AktUserScope(user_id=uid)
-        db.add(s)
-    s.mode, s.codes = body.mode, (codes if body.mode == "selected" else [])
-    log(db, me.username, "akt_tuman_huquqi", f"{u.username}: {'hamma tuman' if s.mode == 'all' else ', '.join(codes) or 'tuman yo`q'}")
-    db.commit()
-    return {"id": uid, "mode": s.mode, "codes": s.codes}
-
-
 @router.get("/me")
 def me(db: Session = Depends(get_db), user: User = Depends(current_user)):
     a = A.scope(db, user)

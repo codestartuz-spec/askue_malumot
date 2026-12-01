@@ -22,8 +22,15 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def user_out(u: User) -> dict:
+    from sqlalchemy.orm import object_session
+    from ..models import UserDistrict
+    from ..perms import effective_codes
+    db = object_session(u)
+    ids = sorted(d for (d,) in db.execute(select(UserDistrict.district_id).where(UserDistrict.user_id == u.id))) if db and u.id else []
     return {"id": u.id, "username": u.username, "full_name": u.full_name, "is_super": u.is_super,
-            "is_active": u.is_active, "phone": u.phone or "", "chat_id": u.chat_id or "", "perms": sorted(PERM_CODES) if u.is_super else (u.perms or []),
+            "role": "sadmin" if u.is_super else (u.role or "admin"), "district_mode": u.district_mode or "all", "districts": ids,
+            "is_active": u.is_active, "phone": u.phone or "", "chat_id": u.chat_id or "",
+            "perms": sorted(effective_codes(u)), "own_perms": [] if u.is_super else sorted(u.perms or []),
             "last_login": u.last_login.isoformat() if u.last_login else None}
 
 

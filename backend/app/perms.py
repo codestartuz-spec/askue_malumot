@@ -117,8 +117,75 @@ PERMS = [
      "Sozlamalar → Tizim holati: baza, worker, bot, server resurslari", None),
     ("backup.manage", "Tizim", "Zaxira nusxalarni boshqarish",
      "Sozlamalar → Zaxira nusxa: jadval, hozir olish, yuklab olish, o'chirish", None),
+    ("users.manage", "Tizim", "Xodimlar va ruxsatlar bo'limi",
+     "Rahbar va Tuman rahbari xodimlarini yaratadi, o'zgartiradi, bloklaydi (admin ruxsatlarini faqat sadmin beradi)", None),
+    ("districts.manage", "Tizim", "Tumanlar bo'limi",
+     "Tuman qo'shadi, o'chiradi, nomi va bo'limlardagi kalitlarini (CAS, akt, yo'qotishlar) moslashtiradi", None),
 ]
 PERM_CODES = {p[0] for p in PERMS}
+
+# ----------------------------------------------------------------------------- bo'limlar reyestri va rollar
+# YANGI BO'LIM QO'SHILGANDA: ruxsatlarini PERMS ga yozing va shu yerga bitta qator qo'shing — Rahbar va Tuman rahbari
+# rollari avtomatik shu bo'limni oladi (test har bir ruxsat bo'limga biriktirilganini tekshiradi).
+#   scoped — ma'lumoti tuman kesimida va tuman bo'yicha cheklanadi (Tuman rahbari faqat shu bo'limlarni ko'radi)
+#   view     — ko'rish va tahlil;   download — filtrlangan Excel/PDF;
+#   full     — butun viloyat/asl fayllar (tuman bilan cheklab bo'lmaydi);   manage — yuklash, o'chirish, sozlash, yuborish
+MODULES = [
+    {"key": "cas", "title": "CAS dinamika, xarita, UB bo'limlari", "scoped": True,
+     "view": ["view.konsentrator", "view.aloqa", "view.obxod", "map.view", "brigade.view", "drill.view", "dynamics.compare"],
+     "download": ["export", "report.download"], "full": [],
+     "manage": ["data.upload", "data.delete", "brigade.edit", "brigade.assign"]},
+    {"key": "loss", "title": "Yo'qotishlar", "scoped": True,
+     "view": ["loss.view", "loss.analysis"], "download": ["loss.download"], "full": [],
+     "manage": ["loss.add", "loss.edit", "loss.history", "loss.delete", "loss.settings"]},
+    {"key": "akt", "title": "Elektron aktlar", "scoped": True,
+     "view": ["akt.view", "akt.analysis", "akt.list"], "download": ["akt.download"], "full": [],
+     "manage": ["akt.upload", "akt.settings"]},
+    {"key": "agq", "title": "R-AG: Qashqadaryo AG", "scoped": True,
+     "view": ["agq.view"], "download": [], "full": ["agq.original"], "manage": ["agq.upload"]},
+    {"key": "republic", "title": "Dinamika (Qashqadaryo PDF)", "scoped": False,
+     "view": ["republic.view"], "download": [], "full": ["republic.original"], "manage": ["republic.upload"]},
+    {"key": "nation", "title": "R-Dinamika", "scoped": False,
+     "view": ["nation.view"], "download": [], "full": ["nation.original"], "manage": ["nation.upload"]},
+    {"key": "ag", "title": "R-AG: Respublika AG", "scoped": False,
+     "view": ["ag.view"], "download": [], "full": ["ag.original"], "manage": ["ag.upload"]},
+    {"key": "daily", "title": "Kunlik topshiriq", "scoped": False,
+     "view": ["daily.view"], "download": ["daily.download"], "full": ["daily.original"],
+     "manage": ["daily.upload", "daily.recompute", "daily.send", "daily.settings", "daily.delete"]},
+    {"key": "telegram", "title": "Telegram", "scoped": False, "view": [], "download": [], "full": [],
+     "manage": ["telegram.send", "telegram.message", "telegram.journal", "settings.manage"]},
+    {"key": "system", "title": "Tizim", "scoped": False, "view": [], "download": [], "full": [],
+     "manage": ["audit.view", "system.view", "backup.manage", "users.manage", "districts.manage"]},
+]
+ROLES = {
+    "admin": {"title": "Admin", "hint": "Ruxsatlarni sadmin belgilaydi"},
+    "rahbar": {"title": "Rahbar", "hint": "Hamma ma'lumotni ko'radi, tahlil qiladi, solishtiradi va yuklab oladi"},
+    "tuman": {"title": "Tuman rahbari", "hint": "Faqat biriktirilgan tuman(lar) ma'lumotini ko'radi va yuklab oladi"},
+}
+
+
+def _codes(roles_levels: tuple[str, ...], scoped_only: bool) -> set[str]:
+    out: set[str] = set()
+    for m in MODULES:
+        if scoped_only and not m["scoped"]:
+            continue
+        for lv in roles_levels:
+            out |= set(m[lv])
+    return out
+
+
+ROLE_CODES = {"rahbar": _codes(("view", "download", "full"), False), "tuman": _codes(("view", "download"), True)}
+
+
+def effective_codes(user) -> set[str]:
+    """Foydalanuvchining haqiqiy ruxsatlari: sadmin — hammasi; Rahbar / Tuman rahbari — rol to'plami (yangi bo'limlar
+    avtomatik); admin — sadmin qo'lda belgilaganlari."""
+    if getattr(user, "is_super", False):
+        return set(PERM_CODES)
+    role = getattr(user, "role", None) or "admin"
+    if role in ROLE_CODES:
+        return set(ROLE_CODES[role])
+    return set(user.perms or [])
 NEEDS = {p[0]: p[4] for p in PERMS if p[4]}
 
 
@@ -174,6 +241,9 @@ def validate_catalog() -> list[str]:
     codes = [p[0] for p in PERMS]
     errs += [f"takroriy kod: {c}" for c in set(codes) if codes.count(c) > 1]
     errs += [f"{p[0]}: bog'liq ruxsat yo'q ({p[4]})" for p in PERMS if p[4] and p[4] not in PERM_CODES]
+    classified = [c for m in MODULES for lv in ("view", "download", "full", "manage") for c in m[lv]]
+    errs += [f"{c}: hech qaysi bo'limga (MODULES) biriktirilmagan" for c in codes if c not in classified]
+    errs += [f"{c}: MODULES da noma'lum yoki takroriy kod" for c in set(classified) if c not in PERM_CODES or classified.count(c) > 1]
     for pr in PRESETS:
         errs += [f"preset {pr['name']}: noma'lum kod {c}" for c in pr["codes"] if c not in PERM_CODES]
     for old, new in list(INHERIT.items()) + [i for g in INHERIT_GROUPS.values() for i in g.items()]:

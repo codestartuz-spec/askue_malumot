@@ -1,0 +1,17 @@
+/* Rollar va tumanlar */
+.rl-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:8px 0 14px}
+.rl-role{text-align:left;border:1.5px solid #cfe0f7;background:#fff;border-radius:14px;padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:.2s;color:#173a73}
+.rl-role small{color:#5f78a6;font-size:12px;line-height:1.35}.rl-role:hover{border-color:#1d6fff}
+.rl-role.on{border-color:#1d6fff;background:#eaf2ff;box-shadow:0 6px 16px rgba(29,111,255,.2)}
+.rl-seg{display:inline-flex;border:1.5px solid #cfe0f7;border-radius:12px;overflow:hidden;margin:6px 0 10px}
+.rl-seg button{border:0;background:#fff;padding:8px 16px;font-weight:700;cursor:pointer;color:#173a73}
+.rl-seg button.on{background:linear-gradient(135deg,#1d6fff,#22b8e8);color:#fff}
+.rl-tools{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.rl-tools button{border:0;background:none;color:#1d6fff;font-weight:700;cursor:pointer;padding:0}
+.rl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 12px}
+.rl-d{padding:6px 10px;border-radius:10px;border:1px solid #e1ebf8;background:#fff}.rl-d.on{background:#eaf2ff;border-color:#9cc0f5}
+.rl-d em{color:#8a5a00;font-style:normal;font-size:12px}
+.rl-dist{margin-top:6px}.dk-grp{margin-bottom:14px}
+.uc-dist{display:flex;align-items:center;gap:8px;padding:6px 2px;font-size:13px;flex-wrap:wrap}
+.dk-tbl td{vertical-align:middle}.dk-tbl tr.off{opacity:.55}.dk-acts{white-space:nowrap;text-align:right}
+.hint.warn{color:#b42318}

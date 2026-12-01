@@ -139,31 +139,31 @@ def test_permissions_and_scope(client, admin, make_user, clean):
            ("get", "/api/akt/acts", [lst, dl], [nobody, view, ana, upl, stg]),
            ("get", "/api/akt/acts/download", [dl], [nobody, view, ana, lst, upl, stg]),
            ("get", "/api/akt/uploads", [upl, stg], [nobody, view, ana, lst]),
-           ("get", "/api/akt/settings", [stg], [nobody, view, upl]),
-           ("get", "/api/akt/access", [admin], [nobody, view, stg])]
+           ("get", "/api/akt/settings", [stg], [nobody, view, upl])]
     for m, url, ok, no in chk:
         for h in ok:
             assert getattr(client, m)(url, headers=h).status_code == 200, (url, h)
         for h in no:
             assert getattr(client, m)(url, headers=h).status_code == 403, (url, h)
     assert client.post("/api/akt/upload", files={"file": ("a.xlsx", _xlsx([]))}, headers=view).status_code == 403
-    # tuman bo'yicha cheklash
-    uname, only = make_user(["akt.view", "akt.analysis", "akt.list", "akt.download"])
-    uid = next(u["id"] for u in client.get("/api/users", headers=admin).json() if u["username"] == uname)
-    assert client.put(f"/api/akt/access/{uid}", json={"mode": "selected", "codes": ["10207", "99999"]}, headers=admin).json()["codes"] == ["10207"]
+    # tuman bo'yicha cheklash (markaziy «Tumanlar»: Tuman rahbari roli)
+    items = client.get("/api/districts", headers=admin).json()["items"]
+    did = next(d["id"] for d in items if any(k["source"] == "coato" and k["key"] == "10207" for k in d["keys"]))
+    r = client.post("/api/users", json={"username": "akt_tuman", "password": "Tuman@1234", "role": "tuman",
+                                        "district_mode": "selected", "districts": [did]}, headers=admin)
+    assert r.status_code == 200, r.text
+    uid = r.json()["id"]
+    only = {"Authorization": "Bearer " + client.post("/api/auth/login", json={"username": "akt_tuman", "password": "Tuman@1234"}).json()["token"]}
     s = client.get("/api/akt/svod?mode=created", headers=only).json()
     assert set(s["cells"]) == {"10207"} and [d["code"] for d in s["districts"]] == ["10207"]
     assert client.get("/api/akt/dashboard", headers=only).json()["total"]["n"] == 1
     assert client.get("/api/akt/acts?coato=10212", headers=only).json()["total"] == 0        # boshqa tuman — ko'rinmaydi
     assert client.get("/api/akt/acts", headers=only).json()["total"] == 1
     assert client.get("/api/akt/meta", headers=only).json()["scope"] == ["10207"]
-    # sadmin — hamma
-    assert client.get("/api/akt/acts", headers=admin).json()["total"] == 2
+    assert client.get("/api/akt/acts", headers=admin).json()["total"] == 2                   # sadmin — hamma
     # «hamma tuman»ga qaytarish
-    client.put(f"/api/akt/access/{uid}", json={"mode": "all"}, headers=admin)
+    client.patch(f"/api/users/{uid}", json={"district_mode": "all"}, headers=admin)
     assert client.get("/api/akt/acts", headers=only).json()["total"] == 2
-    assert client.put("/api/akt/access/999999", json={"mode": "all"}, headers=admin).status_code == 404
-    assert client.put(f"/api/akt/access/{uid}", json={"mode": "x"}, headers=admin).status_code == 400
 
 
 def test_settings_districts(client, admin, clean):

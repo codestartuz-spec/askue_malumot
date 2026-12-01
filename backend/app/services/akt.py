@@ -159,13 +159,9 @@ def parse_xlsx(blob: bytes) -> dict:
 
 # ----------------------------------------------------------------------------- tuman bo'yicha cheklash
 def scope(db: Session, user: User) -> set[str] | None:
-    """None — hamma tuman; aks holda ruxsat berilgan COATO kodlari."""
-    if user.is_super:
-        return None
-    sc = db.get(AktUserScope, user.id)
-    if not sc or sc.mode != "selected":
-        return None
-    return {str(c) for c in (sc.codes or [])}
+    """None — hamma tuman; aks holda ruxsat berilgan COATO kodlari (markaziy «Tumanlar» bo'limidan)."""
+    from . import scope as S
+    return S.keys(db, user, "coato")
 
 
 def districts(db: Session, allowed: set[str] | None, with_data: bool = True) -> list[dict]:

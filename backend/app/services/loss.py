@@ -2,6 +2,7 @@
 
 Oyning har bir tuman qatorida faqat 5 ta qiymat kiritiladi: 1 (jami iste'mol), 2 (quyosh), 4 (normativ yo'qolish),
 7 (aholi), 8 (ulgurji). Qolgani hisoblanadi: 3=1+2, 5=3-4, 6=7+8, 9=5-6. Birlik: ming kVt·soat (3 xona — aniq kVt·soat)."""
+import contextvars
 import io
 import json
 import re
@@ -159,6 +160,10 @@ def save_cfg(db: Session, cfg: dict) -> None:
 
 
 # ----------------------------------------------------------------------------- ma'lumotni o'qish
+# Tuman bilan cheklangan xodim uchun ruxsat etilgan tuman kalitlari (None — cheklov yo'q). Routerlar o'qish oldidan o'rnatadi.
+SCOPE: contextvars.ContextVar = contextvars.ContextVar("loss_scope", default=None)
+
+
 def load(db: Session, periods: list[str]) -> dict[str, dict[str, dict]]:
     """{period: {dkey: {name, b, c, e, h, i}}}"""
     res: dict[str, dict] = {p: {} for p in periods}
@@ -167,6 +172,8 @@ def load(db: Session, periods: list[str]) -> dict[str, dict[str, dict]]:
     q = (select(LossMonth.period, LossRow.dkey, LossRow.name, LossRow.b, LossRow.c, LossRow.e, LossRow.h, LossRow.i)
          .join(LossRow, LossRow.month_id == LossMonth.id).where(LossMonth.period.in_(periods)).order_by(LossRow.pos))
     for p, k, nm, b, c, e, h, i in db.execute(q):
+        if SCOPE.get() is not None and k not in SCOPE.get():
+            continue
         res[p][k] = {"name": nm, "b": Decimal(b), "c": Decimal(c), "e": Decimal(e), "h": Decimal(h), "i": Decimal(i)}
     return res
 
@@ -177,9 +184,10 @@ def all_periods(db: Session) -> list[str]:
 
 def ordered(cfg: dict, data: dict[str, dict]) -> list[tuple[str, str, dict | None]]:
     """Sozlamalardagi tartibda [(kalit, nom, qiymatlar|None)], so'ng sozlamada yo'q (arxiv) tumanlar."""
-    res = [(d["key"], d["name"], data.get(d["key"])) for d in cfg["districts"]]
+    sc = SCOPE.get()
+    res = [(d["key"], d["name"], data.get(d["key"])) for d in cfg["districts"] if sc is None or d["key"] in sc]
     known = {d["key"] for d in cfg["districts"]}
-    res += [(k, v["name"] + " (arxiv)", v) for k, v in data.items() if k not in known]
+    res += [(k, v["name"] + " (arxiv)", v) for k, v in data.items() if k not in known and (sc is None or k in sc)]
     return res
 
 

@@ -21,7 +21,7 @@ const Audit = lazy(() => import('./pages/Audit'))
 const Daily = lazy(() => import('./pages/Daily'))
 const Loss = lazy(() => import('./pages/Loss'))
 const Akt = lazy(() => import('./pages/Akt'))
-const AktAccess = lazy(() => import('./pages/AktAccess'))
+const Districts = lazy(() => import('./pages/Districts'))
 
 function Guard({ perm, any, sadmin, children }) {
   const { can, user } = useAuth()
@@ -51,7 +51,7 @@ export default function App() {
           <Route path="/aktlar/jadval" element={<Guard perm="akt.view"><Akt section="jadval" /></Guard>} />
           <Route path="/aktlar/dashboard" element={<Guard perm="akt.analysis"><Akt section="dashboard" /></Guard>} />
           <Route path="/aktlar/sozlamalar" element={<Guard any={['akt.upload', 'akt.settings']}><Akt section="sozlamalar" /></Guard>} />
-          <Route path="/tuman-huquqlari" element={<Guard sadmin><AktAccess /></Guard>} />
+          <Route path="/tumanlar" element={<Guard perm="districts.manage"><Districts /></Guard>} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
           <Route path="/respublika-dinamikasi" element={<Guard any={['nation.view', 'nation.upload']}><Nation /></Guard>} />
           <Route path="/respublika" element={<Guard any={['republic.view', 'republic.upload']}><Republic /></Guard>} />
@@ -59,7 +59,7 @@ export default function App() {
           <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage']}><Settings /></Guard>} />
           <Route path="/brigadalar" element={<Guard perm="brigade.view"><Brigades /></Guard>} />
           <Route path="/yuklash" element={<Navigate to="/ag?t=yuklash" replace />} />
-          <Route path="/xodimlar" element={<Guard sadmin><Users /></Guard>} />
+          <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
           <Route path="/qurilmalar" element={<Guard sadmin><Devices /></Guard>} />
           <Route path="/jurnal" element={<Guard perm="audit.view"><Audit /></Guard>} />
           <Route path="*" element={<Navigate to="/" replace />} />

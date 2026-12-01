@@ -6,6 +6,7 @@ from ..db import get_db
 from ..deps import need
 from ..metrics import METER_SPEC, TR_SPEC
 from ..models import User
+from ..services import scope as S
 
 router = APIRouter(prefix="/map", tags=["map"])
 
@@ -20,12 +21,12 @@ TR_STATE = {"t1": "t.state=1", "t2": "(t.state=2 AND t.offline3=0)", "t3": "t.of
             "l1": "t.lv=1", "l2": "t.lv=2", "l3": "t.lv=3", "l4": "t.lv=4", "l5": "t.lv=5"}
 
 
-def _filters(esp_id, brigade_id, s, w, n, e, alias: str, geo: str = "") -> tuple[list[str], dict]:
+def _filters(esp_id, brigade_id, s, w, n, e, alias: str, geo: str = "", esps=None) -> tuple[list[str], dict]:
     conds = [f"{alias}.lat IS NOT NULL"]
     p: dict = {}
-    if esp_id:
-        conds.append(f"{alias}.esp_id=:esp")
-        p["esp"] = esp_id
+    c = S.esp_cond(f"{alias}.esp_id", esp_id, esps, p)
+    if c:
+        conds.append(c)
     if brigade_id is not None:
         if brigade_id == 0:
             conds.append(f"{alias}.brigade_id IS NULL")
@@ -38,8 +39,8 @@ def _filters(esp_id, brigade_id, s, w, n, e, alias: str, geo: str = "") -> tuple
     return conds, p
 
 
-def _meter_where(kinds, status, metric, esp_id, brigade_id, bbox):
-    conds, p = _filters(esp_id, brigade_id, *bbox, alias="m")
+def _meter_where(kinds, status, metric, esp_id, brigade_id, bbox, esps=None):
+    conds, p = _filters(esp_id, brigade_id, *bbox, alias="m", esps=esps)
     cts = [CTYPE_KIND[k] for k in kinds if k in CTYPE_KIND]
     if not cts:
         return None, p
@@ -52,8 +53,8 @@ def _meter_where(kinds, status, metric, esp_id, brigade_id, bbox):
     return " AND ".join(conds), p
 
 
-def _tr_where(status, metric, esp_id, brigade_id, bbox):
-    conds, p = _filters(esp_id, brigade_id, *bbox, alias="t")
+def _tr_where(status, metric, esp_id, brigade_id, bbox, esps=None):
+    conds, p = _filters(esp_id, brigade_id, *bbox, alias="t", esps=esps)
     ts = [TR_STATE[x] for x in status if x in TR_STATE]
     if ts:
         conds.append("(" + " OR ".join(ts) + ")")
@@ -70,15 +71,16 @@ def _csv(v: str | None) -> list[str]:
 def points(kinds: str = "aholi,ulgurji,balans,tr", status: str = "", metric: str = "",
            esp_id: int | None = None, brigade_id: int | None = None,
            s: float | None = None, w: float | None = None, n: float | None = None, e: float | None = None,
-           zoom: float = 10, _: User = Depends(need("map.view")), db: Session = Depends(get_db)):
+           zoom: float = 10, user: User = Depends(need("map.view")), db: Session = Depends(get_db)):
+    esp_id, esps = S.eff_esp(db, user, esp_id)
     ks, sts = _csv(kinds), _csv(status)
     bbox = (s, w, n, e)
     has_m = any(x in METER_STATE for x in sts)
     has_t = any(x in TR_STATE for x in sts)
     want_m = metric not in TR_SPEC and any(k in CTYPE_KIND for k in ks) and (has_m or not sts)
     want_t = metric not in METER_SPEC and "tr" in ks and (has_t or not sts)
-    mw, mp = _meter_where(ks, sts, metric, esp_id, brigade_id, bbox) if want_m else (None, {})
-    tw, tp = _tr_where(sts, metric, esp_id, brigade_id, bbox) if want_t else (None, {})
+    mw, mp = _meter_where(ks, sts, metric, esp_id, brigade_id, bbox, esps) if want_m else (None, {})
+    tw, tp = _tr_where(sts, metric, esp_id, brigade_id, bbox, esps) if want_t else (None, {})
     n_m = db.execute(text(f"SELECT COUNT(*) FROM meters m WHERE {mw}"), mp).scalar() if mw else 0
     n_t = db.execute(text(f"SELECT COUNT(*) FROM trs t WHERE {tw}"), tp).scalar() if tw else 0
     out = {"meters": n_m, "trs": n_t, "points": [], "clusters": []}
@@ -164,27 +166,31 @@ def points(kinds: str = "aholi,ulgurji,balans,tr", status: str = "", metric: str
 
 
 @router.get("/find")
-def find(q: str, _: User = Depends(need("map.view")), db: Session = Depends(get_db)):
+def find(q: str, user: User = Depends(need("map.view")), db: Session = Depends(get_db)):
     """Hisoblagich raqami / hisob raqam / TP bo'yicha qidirish."""
     q = q.strip()
     res = []
     if not q:
         return res
+    ep: dict = {}
+    ec = S.esp_cond("esp_id", None, S.esp_ids(db, user), ep)       # tuman bilan cheklangan xodim
+    ew = f" AND {ec}" if ec else ""
+    tw = f" AND {ec.replace('esp_id', 't.esp_id')}" if ec else ""
     if q.isdigit():
         for r in db.execute(text(
                 "SELECT meter_no, account, name, address, lat, lon FROM meters "
-                "WHERE (meter_no LIKE :q OR account LIKE :q) LIMIT 8"), {"q": f"{q}%"}).mappings():
+                f"WHERE (meter_no LIKE :q OR account LIKE :q){ew} LIMIT 8"), {"q": f"{q}%"}).mappings():
             res.append({"t": "m", "id": r["meter_no"], "title": f"{r['meter_no']} — {r['name']}",
                         "sub": r["address"], "la": r["lat"], "lo": r["lon"]})
     else:
         for r in db.execute(text(
                 "SELECT meter_no, account, name, address, lat, lon FROM meters "
-                "WHERE name LIKE :q LIMIT 8"), {"q": f"%{q}%"}).mappings():
+                f"WHERE name LIKE :q{ew} LIMIT 8"), {"q": f"%{q}%"}).mappings():
             res.append({"t": "m", "id": r["meter_no"], "title": f"{r['meter_no']} — {r['name']}",
                         "sub": r["address"], "la": r["lat"], "lo": r["lon"]})
     for r in db.execute(text(
             "SELECT t.id, t.tp_no, t.dcu, t.lat, t.lon, e.label FROM trs t JOIN esps e ON e.id=t.esp_id "
-            "WHERE t.tp_no LIKE :q OR t.dcu LIKE :q LIMIT 6"), {"q": f"{q}%"}).mappings():
+            f"WHERE (t.tp_no LIKE :q OR t.dcu LIKE :q){tw} LIMIT 6"), {"q": f"{q}%"}).mappings():
         res.append({"t": "t", "id": r["id"], "title": f"TP {r['tp_no']} — {r['label']}",
                     "sub": f"DCU {r['dcu'] or '—'}", "la": r["lat"], "lo": r["lon"]})
     return res
@@ -192,10 +198,11 @@ def find(q: str, _: User = Depends(need("map.view")), db: Session = Depends(get_
 
 @router.get("/counts")
 def counts(esp_id: int | None = None, brigade_id: int | None = None,
-           _: User = Depends(need("map.view")), db: Session = Depends(get_db)):
+           user: User = Depends(need("map.view")), db: Session = Depends(get_db)):
     """Har bir holat bo'yicha koordinatasi bor qurilmalar soni (filtr tugmalarida ko'rsatish uchun)."""
-    mc, mp = _filters(esp_id, brigade_id, None, None, None, None, alias="m")
-    tc, tp = _filters(esp_id, brigade_id, None, None, None, None, alias="t")
+    esp_id, esps = S.eff_esp(db, user, esp_id)
+    mc, mp = _filters(esp_id, brigade_id, None, None, None, None, alias="m", esps=esps)
+    tc, tp = _filters(esp_id, brigade_id, None, None, None, None, alias="t", esps=esps)
     msel = ", ".join(f"COALESCE(SUM({c}),0) AS {k}" for k, c in METER_STATE.items())
     tsel = ", ".join(f"COALESCE(SUM({c}),0) AS {k}" for k, c in TR_STATE.items())
     out = {k: int(v or 0) for k, v in db.execute(text(f"SELECT {msel} FROM meters m WHERE {' AND '.join(mc)}"), mp).mappings().first().items()}
@@ -205,13 +212,14 @@ def counts(esp_id: int | None = None, brigade_id: int | None = None,
 
 @router.get("/stats")
 def stats(esp_id: int | None = None, brigade_id: int | None = None,
-          _: User = Depends(need("map.view")), db: Session = Depends(get_db)):
+          user: User = Depends(need("map.view")), db: Session = Depends(get_db)):
     p: dict = {}
     cm, ct = "1=1", "1=1"
-    if esp_id:
-        cm += " AND esp_id=:e"
-        ct += " AND esp_id=:e"
-        p["e"] = esp_id
+    esp_id, esps = S.eff_esp(db, user, esp_id)
+    ec = S.esp_cond("esp_id", esp_id, esps, p, "e")
+    if ec:
+        cm += f" AND {ec}"
+        ct += f" AND {ec}"
     if brigade_id is not None:
         cond = " AND brigade_id IS NULL" if brigade_id == 0 else " AND brigade_id=:b"
         cm += cond

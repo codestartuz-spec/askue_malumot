@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import log, need
 from ..models import Brigade, BrigadeMember, User
+from ..services import scope as S
 from ..services import snapshots
 
 router = APIRouter(prefix="/brigades", tags=["brigades"])
@@ -49,13 +50,17 @@ def _members(db: Session, brigade_ids: list[int]) -> dict[int, list[dict]]:
 
 
 @router.get("")
-def list_brigades(esp_id: int | None = None, _: User = Depends(need("brigade.view")), db: Session = Depends(get_db)):
-    """esp_id berilmasa — barcha tumanlarning barcha brigadalari."""
+def list_brigades(esp_id: int | None = None, user: User = Depends(need("brigade.view")), db: Session = Depends(get_db)):
+    """esp_id berilmasa — barcha tumanlarning barcha brigadalari (tuman bilan cheklangan xodimga — faqat o'zinikilari)."""
+    esp_id, esps = S.eff_esp(db, user, esp_id)
+    allow = set(esps) if esps is not None else None
     cond = "WHERE b.esp_id=:e" if esp_id else ""
     p = {"e": esp_id} if esp_id else {}
     bs = db.execute(text("SELECT b.id, b.esp_id, e.label AS esp, b.name, b.number, b.source_name, b.updated_at "
                          f"FROM brigades b JOIN esps e ON e.id=b.esp_id {cond} ORDER BY e.sort, e.label, b.number"),
                     p).mappings().all()
+    if allow is not None:
+        bs = [b for b in bs if b["esp_id"] in allow]
     w = "WHERE esp_id=:e" if esp_id else ""
     tr_cnt = {(r[0], r[1]): r[2] for r in db.execute(text(
         f"SELECT esp_id, COALESCE(brigade_id,0), COUNT(*) FROM trs {w} GROUP BY 1,2"), p)}
@@ -70,7 +75,7 @@ def list_brigades(esp_id: int | None = None, _: User = Depends(need("brigade.vie
     unassigned = []
     for e in db.execute(text(f"SELECT id, label FROM esps {'WHERE id=:e' if esp_id else ''} ORDER BY sort, label"), p):
         c = tr_cnt.get((e[0], 0), 0)
-        if c:
+        if c and (allow is None or e[0] in allow):
             unassigned.append({"esp_id": e[0], "esp": e[1], "tp_count": c, "meter_count": m_cnt.get((e[0], 0), 0)})
     return {"items": items, "unassigned": unassigned}
 
@@ -87,6 +92,7 @@ def _set_members(db: Session, brigade_id: int, members: list[Member]) -> None:
 @router.patch("/{bid}")
 def patch_brigade(bid: int, body: BrigadePatch, user: User = Depends(need("brigade.edit")),
                   db: Session = Depends(get_db)):
+    S.deny_if_restricted(db, user, "Brigadani o'zgartirish")
     b = db.get(Brigade, bid)
     if not b:
         raise HTTPException(404, "Brigada topilmadi")
@@ -110,6 +116,7 @@ def patch_brigade(bid: int, body: BrigadePatch, user: User = Depends(need("briga
 @router.post("")
 def create_brigade(body: BrigadeNew, user: User = Depends(need("brigade.edit")),
                    db: Session = Depends(get_db)):
+    S.deny_if_restricted(db, user, "Brigada yaratish")
     n = (db.execute(text("SELECT COALESCE(MAX(number),0) FROM brigades WHERE esp_id=:e"),
                     {"e": body.esp_id}).scalar() or 0) + 1
     b = Brigade(esp_id=body.esp_id, manager_key=f"QO'LDA-{n}-{__import__('uuid').uuid4().hex[:8]}",
@@ -124,6 +131,7 @@ def create_brigade(body: BrigadeNew, user: User = Depends(need("brigade.edit")),
 
 @router.post("/assign")
 def assign(body: AssignIn, user: User = Depends(need("brigade.assign")), db: Session = Depends(get_db)):
+    S.deny_if_restricted(db, user, "TP biriktirish")
     if body.brigade_id:
         ok = db.execute(text("SELECT 1 FROM brigades WHERE id=:b AND esp_id=:e"),
                         {"b": body.brigade_id, "e": body.esp_id}).first()
@@ -159,8 +167,9 @@ def assign(body: AssignIn, user: User = Depends(need("brigade.assign")), db: Ses
 
 @router.get("/trs")
 def brigade_trs(esp_id: int, brigade_id: int = 0, q: str = "", page: int = 1, size: int = 50,
-                _: User = Depends(need("brigade.view")), db: Session = Depends(get_db)):
+                user: User = Depends(need("brigade.view")), db: Session = Depends(get_db)):
     """Brigadaga (0 = biriktirilmagan) tegishli TP'lar ro'yxati — biriktirish oynasi uchun."""
+    esp_id, _e = S.eff_esp(db, user, esp_id)
     size = max(10, min(size, 200))
     params: dict = {"e": esp_id, "l": size, "o": (max(page, 1) - 1) * size}
     cond = "esp_id=:e AND " + ("brigade_id IS NULL" if brigade_id == 0 else "brigade_id=:b")

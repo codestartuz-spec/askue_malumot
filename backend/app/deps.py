@@ -39,7 +39,8 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
 
 
 def has_perm(user: User, code: str) -> bool:
-    return user.is_super or code in (user.perms or [])
+    from .perms import effective_codes      # rol bo'yicha (Rahbar / Tuman rahbari) yoki qo'lda belgilangan ruxsatlar
+    return user.is_super or code in effective_codes(user)
 
 
 def need(code: str):
