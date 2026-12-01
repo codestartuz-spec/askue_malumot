@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TrendingDown, Table2, LayoutDashboard, CalendarRange, GitCompareArrows, PencilLine, History, Settings2, AlertTriangle,
-  ArrowUp, ArrowDown, ArrowUpDown, Download, Trophy, Medal, Target, TrendingUp, XCircle, MinusCircle, ListChecks, Filter, Award, Flag, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
+  ArrowUp, ArrowDown, ArrowUpDown, Download, Trophy, Medal, Target, TrendingUp, XCircle, MinusCircle, ListChecks, Award, Flag, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useToast } from '../ui'
@@ -87,7 +87,7 @@ const SECTIONS = {
     ],
   },
   sozlamalar: {
-    icon: Settings2, title: "Kiritish va sozlamalar", sub: "Oylik ma'lumotni kiritish, o'zgarishlar tarixi, tumanlar ro'yxati va ogohlantirish chegaralari.",
+    icon: Settings2, title: "Kiritish va sozlamalar", sub: "Oylik ma'lumotni kiritish, o'zgarishlar tarixi, tumanlar ro'yxati va yo'qolish rejasi.",
     tabs: [
       { k: 'kiritish', label: 'Kiritish', icon: PencilLine, perm: 'loss.add' },
       { k: 'tarix', label: 'Tarix', icon: History, perm: 'loss.history' },
@@ -145,7 +145,7 @@ function RankBoard({ rows, target, ytd, prevLabel }) {
       <div className="rank-list">{list.map((r) => (
         <div key={r.key} className={`rank-row ${r.rank <= 3 ? `top${r.rank}` : ''}`}>
           <Medal3 n={r.rank} />
-          <div className="rn"><DistName k={r.key} name={r.name} />{r.flags?.length > 0 && <Flags list={r.flags} />}</div>
+          <div className="rn"><DistName k={r.key} name={r.name} /></div>
           <div className="rbar"><i style={{ width: `${Math.max(2, ((r.loss_pct ?? 0) / max) * 100)}%` }} className={r.target_gap > 0 ? 'over' : ''} />
             {r.target !== null && r.target !== undefined && <u style={{ left: `${(r.target / max) * 100}%` }} title={`Reja ${pc1(r.target)}%`} />}</div>
           <b className="rv">{p1(r.loss_pct)}</b>
@@ -281,11 +281,6 @@ function PctBars({ items, kind = 'pct', max }) {
   )
 }
 
-function Flags({ list }) {
-  if (!list?.length) return null
-  return <span className="lflag" title={list.map((f) => f.text).join('\n')}><AlertTriangle size={14} /></span>
-}
-
 // ---------------------------------------------------------------- jadval (hozirgi Excel ko'rinishida)
 function BalanceTable({ rows, total }) {
   const C = ['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
@@ -305,7 +300,7 @@ function BalanceTable({ rows, total }) {
         {total && <tr className="tot"><td className="l">ҲЭТ АЖ бўйича жами</td>{C.map((k) => <td key={k}><Neg v={total[k]} /></td>)}<td>{p1(total.loss_pct)}</td></tr>}
         {list.map((r) => r.empty
           ? <tr key={r.key} className="mut"><td className="l">{r.name}</td><td colSpan={10}>kiritilmagan</td></tr>
-          : <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}<DistName k={r.key} name={r.name} /></td>
+          : <tr key={r.key}><td className="l"><DistName k={r.key} name={r.name} /></td>
             {C.map((k) => <td key={k}><Neg v={r[k]} /></td>)}<td>{p1(r.loss_pct)}</td></tr>)}
       </tbody>
       <tfoot><tr><td /><td>1=2+3</td><td /><td /><td /><td>5=1-4</td><td>6=7+8</td><td /><td /><td>9=5-6</td><td /></tr></tfoot>
@@ -313,27 +308,10 @@ function BalanceTable({ rows, total }) {
   )
 }
 
-function MonthChips({ months, sel, onPick }) {
-  const have = new Map(months.map((m) => [m.period, m]))
-  const years = [...new Set(months.map((m) => m.period.slice(0, 4)))]
-  const y = sel ? sel.slice(0, 4) : years[0]
-  return (
-    <div className="card pad mchips">
-      <div className="mc-y">{years.map((yy) => <button key={yy} className={`mc ${yy === y ? 'on' : ''}`} onClick={() => onPick(months.find((m) => m.period.startsWith(yy)).period)}>{yy}</button>)}</div>
-      <div className="mc-m">{MON.slice(1).map((n, i) => {
-        const p = `${y}-${String(i + 1).padStart(2, '0')}`
-        const ok = have.has(p)
-        return <button key={p} disabled={!ok} className={`mc ${p === sel ? 'on' : ''}`} title={ok ? '' : 'Kiritilmagan'} onClick={() => onPick(p)}>{n.slice(0, 3)}</button>
-      })}</div>
-    </div>
-  )
-}
-
-function MonthTab({ period, can }) {
+function MonthTab({ period, can, picker }) {
   const toast = useToast()
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
-  const [filt, setFilt] = useState('all')
   useEffect(() => {
     setD(null); setErr('')
     api.get(`/loss/months/${period}`).then(setD).catch((e) => setErr(e.message))
@@ -343,30 +321,16 @@ function MonthTab({ period, can }) {
   }
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!d) return <Spinner />
-  const has = (r, code) => r.flags?.some((f) => f.code === code)
-  const FILTERS = [
-    { k: 'all', label: 'Hammasi', icon: Table2, fn: () => true },
-    { k: 'flag', label: "E'tibor talab", icon: AlertTriangle, fn: (r) => r.flags?.length > 0 },
-    { k: 'loss', label: "Yo'qolish chegaradan yuqori", icon: TrendingDown, fn: (r) => has(r, 'loss') || has(r, 'e_gt_d') },
-    { k: 'diff', label: 'Farq katta', icon: Scale, fn: (r) => has(r, 'diff') },
-    { k: 'neg', label: 'Manfiy qiymat', icon: ArrowDown, fn: (r) => has(r, 'neg') },
-    { k: 'jump', label: 'Keskin o\'zgarish', icon: TrendingUp, fn: (r) => has(r, 'jump') },
-  ].map((f) => ({ ...f, n: d.rows.filter((r) => !r.empty && f.fn(r)).length }))
-  const cur = FILTERS.find((f) => f.k === filt) ?? FILTERS[0]
-  const shown = d.rows.filter((r) => r.empty || cur.fn(r))
   return (
     <>
-      <div className="home-bar"><Scale size={16} /><b>{d.label}</b><span className="mut">kiritgan: {d.updated_by} • {dt(d.updated_at)}{d.note ? ` • ${d.note}` : ''}</span><span className="grow" />
+      <div className="home-bar"><CalendarRange size={16} />Oy: {picker}<span className="mut">• kiritgan: {d.updated_by} • {dt(d.updated_at)}{d.note ? ` • ${d.note}` : ''}</span><span className="grow" />
         {can('loss.download') && <DownloadSelect options={[
           { label: `Excel · ${d.label}`, run: () => dl('xlsx', 'month') },
           { label: `PDF · ${d.label}`, run: () => dl('pdf', 'month') },
           { label: 'Excel · yil boshidan jamlanma', run: () => dl('xlsx', 'ytd') },
           { label: 'PDF · yil boshidan jamlanma', run: () => dl('pdf', 'ytd') }]} />}
       </div>
-      <div className="ffilter"><Filter size={15} />{FILTERS.filter((f) => f.k === 'all' || f.n > 0).map((f) => (
-        <button key={f.k} className={`ff ${filt === f.k ? 'on' : ''}`} onClick={() => setFilt(f.k)}><f.icon size={13} />{f.label}<em>{f.n}</em></button>))}</div>
-      <div className="card tcard"><BalanceTable rows={shown} total={d.total} />{shown.length === 0 && <div className="pad mut">Bu filtr bo'yicha tuman yo'q.</div>}</div>
-      {filt !== 'all' && <small className="hint">«Jami» qatori filtrdan qat'i nazar barcha tumanlar bo'yicha hisoblangan.</small>}
+      <div className="card tcard"><BalanceTable rows={d.rows} total={d.total} /></div>
     </>
   )
 }
@@ -393,6 +357,7 @@ function YearTab({ meta, can }) {
         <select value={year} onChange={(e) => { setYear(e.target.value); setTo('') }}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select>
         <span>Oygacha:</span>
         <select value={to || (ms[ms.length - 1]?.period ?? '')} onChange={(e) => setTo(e.target.value)}>{ms.map((m) => <option key={m.period} value={m.period}>{MON[+m.period.slice(5)]}</option>)}</select>
+        {d && <span className="mut">• {d.periods.length} oy jamlangan</span>}
         <span className="grow" />
         {d && can('loss.download') && <DownloadSelect options={[
           { label: `Excel · ${d.label}`, run: () => dl('xlsx') },
@@ -400,7 +365,6 @@ function YearTab({ meta, can }) {
       </div>
       {err ? <div className="card pad"><Empty icon={Database}>{err}</Empty></div> : !d ? <Spinner /> : (
         <>
-          <div className="home-bar"><Scale size={16} /><b>{d.label}</b><span className="mut">{d.periods.length} oy jamlangan</span></div>
           {d.missing.length > 0 && <div className="alert warn"><AlertTriangle size={17} />Kiritilmagan oylar jamlanmaga kirmagan: {d.missing.join(', ')}</div>}
           <div className="card tcard"><BalanceTable rows={d.rows} total={d.total} /></div>
         </>)}
@@ -427,7 +391,7 @@ function DistTable({ rows, total, target }) {
         <tr className="tot"><td /><td className="l">ҲЭТ АЖ бўйича жами</td><td><Neg v={total.d} d={0} /></td><td><Neg v={total.e} d={0} /></td><td>{p1(total.loss_pct)}</td>
           <td><TargetChip target={target} gap={target !== null && target !== undefined && total.loss_pct !== null ? Math.round((total.loss_pct - target) * 10) / 10 : null} /></td>
           <td><Neg v={total.g} d={0} /></td><td><Neg v={total.j} d={0} /></td><td>{p1(total.diff_pct)}</td></tr>
-        {list.map((r) => <tr key={r.key} className={r.flags?.length ? 'flag' : ''}><td><Medal3 n={r.rank} /></td><td className="l">{r.flags?.length > 0 && <Flags list={r.flags} />}<DistName k={r.key} name={r.name} /></td>
+        {list.map((r) => <tr key={r.key}><td><Medal3 n={r.rank} /></td><td className="l"><DistName k={r.key} name={r.name} /></td>
           <td><Neg v={r.d} d={0} /></td><td><Neg v={r.e} d={0} /></td><td>{p1(r.loss_pct)}</td><td><TargetChip target={r.target} gap={r.target_gap} /></td><td><Neg v={r.g} d={0} /></td><td><Neg v={r.j} d={0} /></td><td>{p1(r.diff_pct)}</td></tr>)}
       </tbody></table></div>
   )
@@ -720,9 +684,6 @@ function Entry({ meta, initial, onSaved, onDeleted, can }) {
               : <><h4>O'zgaradigan qiymatlar ({prev.n_changes} ta)</h4>
                 <div className="tbl-scroll" style={{ maxHeight: 260 }}><table className="list"><thead><tr><th>Tuman</th><th>Ustun</th><th>Eski</th><th>Yangi</th></tr></thead>
                   <tbody>{prev.changes.map((c, i) => <tr key={i}><td>{c.name}</td><td>{c.col_label}</td><td>{c.old === null ? '—' : f3(c.old)}</td><td><b>{f3(c.new)}</b></td></tr>)}</tbody></table></div></>)}
-            {prev.flags.length > 0 && <><h4><AlertTriangle size={15} /> E'tibor talab etadigan joylar ({prev.flags.length})</h4>
-              <ul className="pf">{prev.flags.slice(0, 40).map((f, i) => <li key={i}><b>{f.name}</b> — {f.text}</li>)}</ul>
-              <small className="hint">Bu xato emas — shunchaki e'tibor uchun. To'g'ri bo'lsa, saqlayvering.</small></>}
           </div>
         </Modal>)}
     </>
@@ -772,7 +733,7 @@ function SettingsTab({ reloadMeta }) {
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api.put('/loss/settings', { districts: s.districts.map(({ key, name, target }) => ({ key, name, target: target === '' || target === undefined ? null : target })), diff_pct: +s.diff_pct, jump_pct: +s.jump_pct, loss_pct: +s.loss_pct, target_pct: s.target_pct === '' || s.target_pct === null || s.target_pct === undefined ? null : s.target_pct })
+      const r = await api.put('/loss/settings', { districts: s.districts.map(({ key, name, target }) => ({ key, name, target: target === '' || target === undefined ? null : target })), target_pct: s.target_pct === '' || s.target_pct === null || s.target_pct === undefined ? null : s.target_pct })
       setS(r); await reloadMeta(); toast('Sozlamalar saqlandi')
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
@@ -797,14 +758,9 @@ function SettingsTab({ reloadMeta }) {
         <small className="hint">Nomi o'zgartirilsa, eski oylarda ham yangi nom ko'rinadi. Yangi tuman qo'shilgach, har bir oy kiritilganda u ham to'ldirilishi kerak.</small>
       </section>
       <section className="card chart-card">
-        <h3><AlertTriangle size={18} />Ogohlantirish chegaralari</h3>
-        <label className="field"><span>Farq chegarasi, % (foydali uzatishga nisbatan, ±)</span><input type="number" min="0" value={s.diff_pct} onChange={(e) => setS({ ...s, diff_pct: e.target.value })} /></label>
-        <label className="field"><span>Oldingi oyga nisbatan o'zgarish chegarasi, % (iste'mol va hisob-kitob)</span><input type="number" min="0" value={s.jump_pct} onChange={(e) => setS({ ...s, jump_pct: e.target.value })} /></label>
-        <label className="field"><span>Normativ yo'qolish chegarasi, % (resursga nisbatan)</span><input type="number" min="0" value={s.loss_pct} onChange={(e) => setS({ ...s, loss_pct: e.target.value })} /></label>
-        <h3 className="sub-h"><Target size={18} />Yo'qolish rejasi<small>normativ yo'qolish, resursga nisbatan %</small></h3>
+        <h3><Target size={18} />Yo'qolish rejasi<small>normativ yo'qolish, resursga nisbatan %</small></h3>
         <label className="field"><span>Umumiy reja, % (tumanga alohida reja berilmasa shu ishlatiladi; bo'sh — reja yo'q)</span><input type="number" min="0" max="100" step="0.1" value={s.target_pct ?? ''} onChange={(e) => setS({ ...s, target_pct: e.target.value })} /></label>
         <small className="hint">Reja belgilansa, dashboard reytingida har bir tuman rejadan qancha past/yuqori ekani ko'rsatiladi.</small>
-        <small className="hint">Chegaradan oshgan tumanlar jadvalda ⚠ belgisi bilan ajratiladi. Manfiy qiymat va «normativ yo'qolish resursdan katta» holatlari doim belgilanadi. Bular xato emas — faqat e'tibor uchun.</small>
         <div className="spacer" />
         <button className="btn primary" disabled={busy} onClick={save}><Save size={16} />Saqlash</button>
       </section>
@@ -842,8 +798,8 @@ export default function Loss({ section = 'jadval' }) {
         <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => set({ t: t.k === tabs[0].k ? '' : t.k })}><t.icon size={18} /><span>{t.label}</span></button>))}</div>}
       {needsMonth && noMonths && emptyBox('Hali birorta oy kiritilmagan.')}
       {tab === 'oylik' && sel && <>
-        <MonthChips months={meta.months} sel={sel} onPick={(m) => set({ m })} />
-        <MonthTab key={sel} period={sel} can={can} /></>}
+        <MonthTab key={sel} period={sel} can={can} picker={
+          <select value={sel} onChange={(e) => set({ m: e.target.value })}>{meta.months.map((m) => <option key={m.period} value={m.period}>{m.label}</option>)}</select>} /></>}
       {tab === 'yillik' && (noMonths ? emptyBox('Hali birorta oy kiritilmagan.') : <YearTab meta={meta} can={can} />)}
       {tab === 'solishtirish' && (noMonths ? emptyBox('Solishtirish uchun oy kiritilmagan.') : <CompareTab months={meta.months} />)}
       {(tab === 'oyma' || tab === 'yil') && sel && <Dash mode={tab} period={sel} picker={
