@@ -237,3 +237,7 @@ alohida ruxsatlar guruhi va sahifa (`/yoqotishlar`).
 **Parolni almashtirish** oynasida ko'zcha tugmasi: yozilgan parolni ko'rsatish/yashirish.
 
 Migratsiya `0007_akt` (5 ta jadval) `deploy.sh` da avtomatik bajariladi.
+
+## v18 — menyu nomlari va «Ma'lumot yuklash» tabi
+- Menyu: «Kunlik dinamika» → **CAS Dinamika**, «Respublika dinamikasi» → **R-Dinamika**, «Qashqadaryo dinamikasi» → **Dinamika**, «AG dinamikasi» → **R-AG** (sahifa sarlavhalari, bosh sahifa tablari va yuklash tablarida ham).
+- Area / Details fayllarini yuklash (yuklashlar tarixi bilan) **CAS Dinamika → «Ma'lumot yuklash»** tabiga ko'chirildi (ruxsat: `data.upload`). «Ma'lumot yuklash» bo'limida endi faqat PDF yuklashlar qoldi: Dinamika, R-Dinamika, R-AG.

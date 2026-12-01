@@ -59,7 +59,7 @@ export default function App() {
           <Route path="/ag" element={<Guard perm="ag.view"><Ag /></Guard>} />
           <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage']}><Settings /></Guard>} />
           <Route path="/brigadalar" element={<Guard perm="brigade.view"><Brigades /></Guard>} />
-          <Route path="/yuklash" element={<Guard any={['data.upload', 'republic.upload', 'nation.upload', 'ag.upload']}><Upload /></Guard>} />
+          <Route path="/yuklash" element={<Guard any={['republic.upload', 'nation.upload', 'ag.upload']}><Upload /></Guard>} />
           <Route path="/xodimlar" element={<Guard sadmin><Users /></Guard>} />
           <Route path="/qurilmalar" element={<Guard sadmin><Devices /></Guard>} />
           <Route path="/jurnal" element={<Guard perm="audit.view"><Audit /></Guard>} />

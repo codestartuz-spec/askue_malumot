@@ -58,7 +58,7 @@ function Daily() {
   }, [d])
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!d) return <Spinner />
-  if (!x) return <div className="card pad"><Empty icon={Database}>Hali ma'lumot yuklanmagan. «Ma'lumot yuklash» bo'limidan Area/Details fayllarini yuklang.</Empty></div>
+  if (!x) return <div className="card pad"><Empty icon={Database}>Hali ma'lumot yuklanmagan. «CAS Dinamika» → «Ma'lumot yuklash» tabidan Area/Details fayllarini yuklang.</Empty></div>
   const { L, S, lab, diff, by, sub } = x
   const sortDesc = (a) => [...a].sort((p, q) => q.value - p.value)
   return (
@@ -114,7 +114,7 @@ function Daily() {
 // ----------------------------------------------------------------- Qashqadaryo dinamikasi
 const cellOf = (rep, n, i) => rep.pages.find((p) => p.n === n)?.cells[i]
 
-function PdfHome({ ep = '/home/republic', title = 'Qashqadaryo dinamikasi', area = 'Tumanlar' }) {
+function PdfHome({ ep = '/home/republic', title = 'Dinamika', area = 'Tumanlar' }) {
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
   const [mode, setMode] = useState('oy')
@@ -201,9 +201,9 @@ export default function Home() {
   const { can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const tabs = [
-    (can('view.konsentrator') || can('view.aloqa') || can('view.obxod')) && { k: 'kunlik', label: 'Kunlik dinamika', icon: Table2 },
-    can('nation.view') && { k: 'respublika_all', label: 'Respublika dinamikasi', icon: Globe2 },
-    can('republic.view') && { k: 'respublika', label: 'Qashqadaryo dinamikasi', icon: Globe2 },
+    (can('view.konsentrator') || can('view.aloqa') || can('view.obxod')) && { k: 'kunlik', label: 'CAS Dinamika', icon: Table2 },
+    can('nation.view') && { k: 'respublika_all', label: 'R-Dinamika', icon: Globe2 },
+    can('republic.view') && { k: 'respublika', label: 'Dinamika', icon: Globe2 },
   ].filter(Boolean)
   if (!tabs.length) return <div className="home-blank" />
   const tab = tabs.find((t) => t.k === sp.get('t'))?.k || tabs[0].k
@@ -215,7 +215,7 @@ export default function Home() {
             <t.icon size={18} /><span>{t.label}</span></button>))}
       </div>
       {tab === 'kunlik' ? <Daily key="d" /> : tab === 'respublika_all'
-        ? <PdfHome key="n" ep="/home/nation" title="Respublika dinamikasi" area="Viloyatlar" />
+        ? <PdfHome key="n" ep="/home/nation" title="R-Dinamika" area="Viloyatlar" />
         : <PdfHome key="r" />}
     </div>
   )

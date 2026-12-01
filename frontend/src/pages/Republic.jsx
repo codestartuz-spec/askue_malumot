@@ -164,6 +164,6 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
 }
 
 export default function Republic() {
-  return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Qashqadaryo dinamikasi"
+  return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika"
     origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" />
 }

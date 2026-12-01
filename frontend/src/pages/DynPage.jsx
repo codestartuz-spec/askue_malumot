@@ -186,7 +186,7 @@ export default function DynPage({ table, esp, setEsp, from, setFrom, to, setTo, 
 
       <div className={`card tcard ${loading && data ? 'busy' : ''}`}>
         {err ? <div className="pad denied">{err}</div> : !data ? <Spinner /> : rows.length === 0 ? (
-          <Empty icon={CalendarRange}>Hali ma'lumot yuklanmagan. Sadmin «Ma'lumot yuklash» bo'limidan fayllarni yuklaydi.</Empty>
+          <Empty icon={CalendarRange}>Hali ma'lumot yuklanmagan. Fayllar «CAS Dinamika» → «Ma'lumot yuklash» tabidan yuklanadi.</Empty>
         ) : (
           <div className="tbl-scroll">
             <table className={`dyn-table t-${table}`}>

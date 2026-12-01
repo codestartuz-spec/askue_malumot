@@ -87,13 +87,13 @@ function JobTable({ jobs, onDelete }) {
 
 // Qashqadaryo, Respublika va AG PDF'larini yuklash (hammasi bir xil jarayon)
 const PDF_KINDS = {
-  resp: { base: '/republic', icon: Globe2, label: 'Qashqadaryo dinamikasi', noun: 'respublika', unit: 'jadval', col: 'Jadvallar', perm: 'republic.original',
+  resp: { base: '/republic', icon: Globe2, label: 'Dinamika', noun: 'respublika', unit: 'jadval', col: 'Jadvallar', perm: 'republic.original',
     hint: 'Qashqadaryo_HETK_dynamic-01.11.2026--20.11.2026.pdf — oy boshidan oxirgi sanagacha',
     info: "PDF ichidagi viloyat «Жами» qatori va sana avtomatik o'qiladi. Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
-  nation: { base: '/nation', icon: Globe2, label: 'Respublika dinamikasi', noun: 'respublika', unit: 'viloyat', col: 'Jadvallar', perm: 'nation.original',
+  nation: { base: '/nation', icon: Globe2, label: 'R-Dinamika', noun: 'respublika', unit: 'viloyat', col: 'Jadvallar', perm: 'nation.original',
     hint: 'R-Dynamic_01.11.2026--27.11.2026.pdf — oy boshidan oxirgi sanagacha (barcha viloyatlar)',
     info: "PDF ichidagi «Жами» va 14 viloyat qatori hamda sana avtomatik o'qiladi (1, 2, 3, 4, 6, 7 va 9-sahifalar; diagramma va SmartApp sahifalari o'tkazib yuboriladi). Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
-  ag: { base: '/ag', icon: FileBarChart2, label: 'AG dinamikasi', noun: 'AG', unit: 'hudud', col: 'Hududlar', perm: 'ag.original',
+  ag: { base: '/ag', icon: FileBarChart2, label: 'R-AG', noun: 'AG', unit: 'hudud', col: 'Hududlar', perm: 'ag.original',
     hint: 'Qashqadaryo_HETK_AG19-20.02.2023--17.11.2026.pdf — boshlang\'ich sanadan oxirgi sanagacha',
     info: "PDF ichidagi «Farq: 20.02.2023 - 17.11.2026» sanasi va barcha hududlar qatori avtomatik o'qiladi. Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
 }
@@ -196,27 +196,25 @@ export default function Upload() {
   const [sp, setSp] = useSearchParams()
   const { can } = useAuth()
   const tabs = [
-    can('data.upload') && { k: 'kunlik', icon: UploadCloud, label: "Kunlik ma'lumot (Area / Details)" },
-    can('republic.upload') && { k: 'resp', icon: Globe2, label: 'Qashqadaryo dinamikasi' },
-    can('nation.upload') && { k: 'nation', icon: Globe2, label: 'Respublika dinamikasi' },
-    can('ag.upload') && { k: 'ag', icon: FileBarChart2, label: 'AG dinamikasi' },
+    can('republic.upload') && { k: 'resp', icon: Globe2, label: 'Dinamika' },
+    can('nation.upload') && { k: 'nation', icon: Globe2, label: 'R-Dinamika' },
+    can('ag.upload') && { k: 'ag', icon: FileBarChart2, label: 'R-AG' },
   ].filter(Boolean)
-  const want = sp.get('t') || 'kunlik'
-  const tab = (tabs.find((t) => t.k === want) || tabs[0] || { k: 'kunlik' }).k
+  const tab = (tabs.find((t) => t.k === sp.get('t')) || tabs[0] || {}).k
   const sub = { nation: "Respublika markazi tayyorlagan R-Dynamic PDF'ini (barcha viloyatlar, oy boshidan oxirgi sanagacha) yuklang.",
     resp: "Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang.",
     ag: "AG (Aloqadan chiqib ketgan hisoblagichlar va hodisalar) dinamikasi PDF'ini yuklang: «Farq: 20.02.2023 - …»." }
   return (
     <div className="upl">
       {tabs.length > 1 && <div className="tabs" role="tablist">
-        {tabs.map((t) => <button key={t.k} role="tab" className={`tab ${tab === t.k ? 'on' : ''}`} onClick={() => setSp(t.k === 'kunlik' ? {} : { t: t.k }, { replace: true })}><t.icon size={18} /><span>{t.label}</span></button>)}
+        {tabs.map((t) => <button key={t.k} role="tab" className={`tab ${tab === t.k ? 'on' : ''}`} onClick={() => setSp({ t: t.k }, { replace: true })}><t.icon size={18} /><span>{t.label}</span></button>)}
       </div>}
-      {tab === 'resp' || tab === 'ag' || tab === 'nation' ? <><div className="card head-card"><div className="titles"><h2 className="ttl">{PDF_KINDS[tab].label}</h2><p className="sub">{sub[tab]}</p></div></div><PdfUpload key={tab} kind={tab} /></> : <DailyUpload />}
+      {tab ? <><div className="card head-card"><div className="titles"><h2 className="ttl">{PDF_KINDS[tab].label}</h2><p className="sub">{sub[tab]}</p></div></div><PdfUpload key={tab} kind={tab} /></> : <div className="card pad denied">Bu bo'limga kirish uchun ruxsat berilmagan.</div>}
     </div>
   )
 }
 
-function DailyUpload() {
+export function DailyUpload() {
   const { reload, can } = useAuth()
   const [ask, setAsk] = useState(null)
   const delJob = async () => {

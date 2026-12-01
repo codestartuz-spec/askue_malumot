@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Radio, WifiOff, Gauge, Download, FileSpreadsheet, FileText, Send, ChevronDown } from 'lucide-react'
+import { Radio, WifiOff, Gauge, UploadCloud, Download, FileSpreadsheet, FileText, Send, ChevronDown } from 'lucide-react'
 import { download, qs } from '../api'
 import { useAuth } from '../auth'
 import { useToast } from '../ui'
 import DynPage from './DynPage'
 import SendReport from './SendReport'
+import { DailyUpload } from './Upload'
 
 const TABS = [
   { k: 'konsentrator', label: 'Konsentratorlar', icon: Radio, perm: 'view.konsentrator' },
   { k: 'aloqa', label: 'Aloqadan chiqib ketgan hisoblagichlar', icon: WifiOff, perm: 'view.aloqa' },
   { k: 'obxod', label: '48 soat obxod', icon: Gauge, perm: 'view.obxod' },
+  { k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, perm: 'data.upload' },
 ]
 
 export default function Dynamics() {
@@ -58,6 +60,8 @@ export default function Dynamics() {
       {can('telegram.send') && <button className="btn primary" disabled={!data?.rows?.length} onClick={() => setSend({ from: data?.base, to: data?.to })}><Send size={16} />Telegramga yuborish</button>}
     </div>
   )
+
+  if (table === 'yuklash') return <div className="upl">{tabBar}<DailyUpload /></div>
 
   return (
     <>
