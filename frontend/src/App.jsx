@@ -21,6 +21,8 @@ const Users = lazy(() => import('./pages/Users'))
 const Audit = lazy(() => import('./pages/Audit'))
 const Daily = lazy(() => import('./pages/Daily'))
 const Loss = lazy(() => import('./pages/Loss'))
+const Akt = lazy(() => import('./pages/Akt'))
+const AktAccess = lazy(() => import('./pages/AktAccess'))
 
 function Guard({ perm, any, sadmin, children }) {
   const { can, user } = useAuth()
@@ -47,6 +49,10 @@ export default function App() {
           <Route path="/yoqotishlar/jadval" element={<Guard perm="loss.view"><Loss section="jadval" /></Guard>} />
           <Route path="/yoqotishlar/dashboard" element={<Guard perm="loss.analysis"><Loss section="dashboard" /></Guard>} />
           <Route path="/yoqotishlar/sozlamalar" element={<Guard any={['loss.add', 'loss.history', 'loss.settings']}><Loss section="sozlamalar" /></Guard>} />
+          <Route path="/aktlar/jadval" element={<Guard perm="akt.view"><Akt section="jadval" /></Guard>} />
+          <Route path="/aktlar/dashboard" element={<Guard perm="akt.analysis"><Akt section="dashboard" /></Guard>} />
+          <Route path="/aktlar/sozlamalar" element={<Guard any={['akt.upload', 'akt.settings']}><Akt section="sozlamalar" /></Guard>} />
+          <Route path="/tuman-huquqlari" element={<Guard sadmin><AktAccess /></Guard>} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
           <Route path="/respublika-dinamikasi" element={<Guard perm="nation.view"><Nation /></Guard>} />
           <Route path="/respublika" element={<Guard perm="republic.view"><Republic /></Guard>} />

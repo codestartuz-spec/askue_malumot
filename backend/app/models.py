@@ -421,3 +421,80 @@ class LossSetting(Base):
     __tablename__ = "loss_settings"
     k: Mapped[str] = mapped_column(String(60), primary_key=True)
     v: Mapped[str] = mapped_column(Text, default="")
+
+
+# ----------------------------------------------------------------------------- Elektron aktlar (ASKUE va Yo'qotishlardan ALOHIDA)
+class AktDistrict(Base):
+    """Aktlardagi tuman (COATO kodi → nomi). Nomni sozlamalardan o'zgartiriladi."""
+    __tablename__ = "akt_districts"
+    code: Mapped[str] = mapped_column(String(12), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    pos: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class AktUpload(Base):
+    """Excel yuklash tarixi: har yuklash — butun ro'yxatning oxirgi holati."""
+    __tablename__ = "akt_uploads"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    username: Mapped[str] = mapped_column(String(64), default="")
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    stamp: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)       # fayl ichidagi «Yuklash sanasi»
+    n_rows: Mapped[int] = mapped_column(Integer, default=0)
+    n_new: Mapped[int] = mapped_column(Integer, default=0)
+    n_changed: Mapped[int] = mapped_column(Integer, default=0)
+    n_removed: Mapped[int] = mapped_column(Integer, default=0)
+    changes: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class AktAct(Base):
+    """Bitta elektron akt (seriya raqami bo'yicha yagona). Har yuklashda yangilanadi."""
+    __tablename__ = "akt_acts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    serial: Mapped[str] = mapped_column(String(60), unique=True)
+    coato: Mapped[str] = mapped_column(String(12), index=True)
+    abonent: Mapped[str] = mapped_column(String(60), default="")
+    firm: Mapped[str] = mapped_column(String(300), default="")
+    passport: Mapped[str] = mapped_column(String(60), default="")
+    fio: Mapped[str] = mapped_column(String(250), default="")
+    turi: Mapped[str] = mapped_column(String(16), default="")
+    manba: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    deadline: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    kwt: Mapped[object] = mapped_column(Numeric(20, 3), default=0)
+    summa: Mapped[object] = mapped_column(Numeric(20, 2), default=0)
+    article: Mapped[str] = mapped_column(String(30), default="", index=True)
+    status: Mapped[str] = mapped_column(String(80), default="", index=True)
+    billing_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    billing_status: Mapped[str] = mapped_column(String(60), default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+    address: Mapped[str] = mapped_column(String(400), default="")
+    inspector: Mapped[str] = mapped_column(String(250), default="")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=now)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    __table_args__ = (Index("ix_akt_cts", "coato", "turi", "status"),)
+
+
+class AktSnapshot(Base):
+    """Har yuklashdan keyingi yig'indi (tuman × turi × holat): «o'sha kundagi holat» va solishtirish uchun."""
+    __tablename__ = "akt_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    upload_id: Mapped[int] = mapped_column(ForeignKey("akt_uploads.id", ondelete="CASCADE"), index=True)
+    snap_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    coato: Mapped[str] = mapped_column(String(12))
+    turi: Mapped[str] = mapped_column(String(16), default="")
+    status: Mapped[str] = mapped_column(String(80), default="")
+    n: Mapped[int] = mapped_column(Integer, default=0)
+    summa: Mapped[object] = mapped_column(Numeric(24, 2), default=0)
+    kwt: Mapped[object] = mapped_column(Numeric(24, 3), default=0)
+
+
+class AktUserScope(Base):
+    """Xodimning akt tumanlari: yozuv yo'q yoki mode='all' — hamma tuman; 'selected' — faqat codes."""
+    __tablename__ = "akt_user_scope"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(10), default="all")
+    codes: Mapped[list] = mapped_column(JSON, default=list)

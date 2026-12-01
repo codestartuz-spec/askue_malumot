@@ -215,9 +215,25 @@ alohida ruxsatlar guruhi va sahifa (`/yoqotishlar`).
 - **Kiritish:** faqat 5 ta qiymat (1, 2, 4, 7, 8-ustun) kiritiladi, qolganlari (`3=1+2`, `5=3−4`, `6=7+8`, `9=5−6`) hisoblanadi.
   Qo'lda yoki hozirgi Excel shaklidan to'ldirish; manfiy qiymatga ruxsat. Oy mavjud bo'lsa — yangilanadi (eski/yangi qiymat tasdiqda ko'rinadi, tarixda saqlanadi).
 - **Menyu:** «ASKUE ma'lumoti» guruhi (ASKUE sahifalari) va alohida «Yo'qotishlar» guruhi: **Yo'qotishlar jadvali** (Oylik jadval — oy tugmalari bilan · Yillik jadval — yil boshidan/tanlangan oygacha jamlanma · Solishtirish), **Yo'qotishlar dashboardi** (Oyma-oy · Yil boshidan), **Kiritish va sozlamalar** (Kiritish · Tarix · Sozlamalar). Yo'llar: `/yoqotishlar/jadval|dashboard|sozlamalar`.
-- **Ogohlantirishlar** (xato emas): manfiy qiymat, normativ yo'qolish resursdan katta, farq/yo'qolish chegarasidan oshish, oldingi oyga nisbatan keskin o'zgarish.
 - **Excel / PDF:** hozirgi jadval shaklida (Excelda haqiqiy formulalar); oylik va yil boshidan jamlanma. Telegramga yuborish yo'q.
-- **Sozlamalar:** tumanlar ro'yxati (nomi, tartibi, qo'shish; ma'lumoti bor tumanni o'chirib bo'lmaydi) va ogohlantirish chegaralari.
+- **Sozlamalar:** tumanlar ro'yxati (nomi, tartibi, qo'shish; ma'lumoti bor tumanni o'chirib bo'lmaydi) va yo'qolish rejasi.
 - **Ruxsatlar:** `loss.view`, `loss.analysis`, `loss.add`, `loss.edit`, `loss.download`, `loss.history`, `loss.delete`, `loss.settings`.
   Migratsiya paytida barcha mavjud (sadmin bo'lmagan) xodimlarga bir marta `loss.view` va `loss.analysis` beriladi.
   Yangi qo'shiladigan xodimlarga sadmin «Xodimlar»da belgilaydi (tayyor to'plamlar: «Yo'qotishlar: ko'ruvchi / kiritish / to'liq»).
+
+## v17 — «Elektron aktlar» bo'limi
+
+**Menyu** endi akkordeon: bo'lim sarlavhasini bossangiz ochiladi, boshqasi avtomatik yopiladi (joriy sahifa bo'limi o'zi ochiladi).
+
+**Sahifalar** (menyu: Elektron aktlar):
+- **Akt jadvallari** — 17 tuman × holatlar svodi (Jami / Axoli / Yuridik bloklari, tepada «ҲЭТ АЖ бўйича жами»). Rejimlar: *akt yaratilgan sana bo'yicha* (dan–gacha) va *o'sha kundagi holat* (+ qo'lda kiritiladigan solishtirish sanasi, farq rangli ko'rsatiladi). Ko'rsatkich: aktlar soni / summa / kVt·soat. Raqamni bossangiz — nomma-nom ro'yxat (qidiruv, saralash, Excelga yuklab olish; qatorni bossangiz F.I.Sh., pasport, inspektor va boshqa tafsilotlar).
+- **Akt dashboardi** — KPI, oylar dinamikasi, holatlar, turi va eng ko'p 10 modda, tumanlar jadvali (rad etilgan %, yuborilmagan).
+- **Yuklash va sozlamalar** — Excel yuklash (har kuni oxirgi holatdagi to'liq fayl), yuklash tarixi, **Tuman kodlari** (COATO → nom, tartib, faollik; 10231 «Mirishkor tumani», 10233 «Mirishkor / Bahoriston»).
+
+**Yuklash qoidasi:** kalit — «Seriya raqami». Yangi akt qo'shiladi, o'zgargani yangilanadi, faylda yo'qi **o'chiriladi**. Fayl sanasi («Yuklash sanasi») oxirgi yuklangandan eski bo'lsa — rad etiladi (409). Har yuklashda tuman × turi × holat bo'yicha yig'ma surat saqlanadi — «o'sha kundagi holat» va solishtirish shu suratlarga tayanadi (**birinchi yuklashdan oldingi sanalar uchun ma'lumot yo'q**).
+
+**Ruxsatlar** (guruh «Elektron aktlar»): `akt.view` (jadval), `akt.analysis` (dashboard), `akt.list` (nomma-nom ro'yxat), `akt.download` (Excel), `akt.upload`, `akt.settings`. **Tuman huquqlari** (Boshqaruv → Tuman huquqlari, faqat Sadmin): xodim «barcha tumanlar» yoki faqat tanlangan tumanlarni ko'radi; cheklov jadval, dashboard, ro'yxat va yuklab olishning barchasiga qo'llanadi.
+
+**Parolni almashtirish** oynasida ko'zcha tugmasi: yozilgan parolni ko'rsatish/yashirish.
+
+Migratsiya `0007_akt` (5 ta jadval) `deploy.sh` da avtomatik bajariladi.

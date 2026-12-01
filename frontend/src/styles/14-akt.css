@@ -1,0 +1,60 @@
+/* Elektron aktlar + akkordeon menyu + parol ko'zchasi */
+.nav-sec{margin:2px 0}
+.nav-gh{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;cursor:pointer;font:inherit;font-size:11px;text-transform:uppercase;letter-spacing:.12em;padding:12px 12px 8px;color:#8fa5c6;text-align:left}
+.nav-gh:hover{color:#fff}.nav-sec.open>.nav-gh{color:#fff}
+.nav-ch{transition:transform .2s}.nav-sec.open .nav-ch{transform:rotate(90deg)}
+.nav-body{animation:navIn .18s ease-out}@keyframes navIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.pw-wrap{position:relative;display:block}.pw-wrap input{width:100%;padding-right:44px}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:0;background:none;border-radius:8px;color:#64748b;cursor:pointer}
+.pw-eye:hover{background:#eef3fb;color:#0b3f94}
+
+.akt .akt-ic{background:linear-gradient(135deg,#0b3f94 0%,#1d6fff 60%,#4cc3ff 100%);box-shadow:0 8px 20px -8px rgba(29,111,255,.55)}
+.akt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.akt-bar label{display:flex;align-items:center;gap:6px;font-size:13px}
+.akt-bar .grow,.akt-lst-bar .grow{flex:1}
+.akt-bar .sep{width:1px;height:22px;background:#d5e0f2}
+.akt-upd{display:inline-flex;align-items:center;gap:6px;background:#eaf2ff;color:#0b3f94;border-radius:999px;padding:5px 12px;font-size:13px}.akt-upd.none{background:#fff3cd;color:#6b4800}
+.alert.info{display:flex;gap:8px;align-items:flex-start;background:#eaf2ff;color:#0b2a6b;border:1px solid #bcd3f7;border-radius:12px;padding:10px 14px;margin:12px 0}
+.akt-blk{margin-top:14px}.akt-blk.axoli .akt-grp{background:#e2f4e6}.akt-blk.yuridik .akt-grp{background:#fff2cc}
+.akt-tbl th.akt-h0{min-width:200px}
+.akt-tbl td.jm{font-weight:700;background:#f4f8ff}
+.akt-tbl tr.tot td.jm{background:#fff2cc}
+.akt-tbl tr.clk{cursor:pointer}.akt-tbl tr.clk:hover td,.akt-tbl tr.sel td{background:#eef5ff}
+.akt-tbl td small.dlt{display:block;font-size:11px;font-weight:700}.dlt.up{color:#16a34a}.dlt.dn{color:#c81e1e}
+.cell-link{background:none;border:0;padding:2px 6px;border-radius:6px;font:inherit;font-weight:700;color:#0b4fc4;cursor:pointer;text-decoration:underline dotted}
+.cell-link:hover{background:#dbe8ff;text-decoration:none}
+.akt-st{display:inline-block;padding:2px 8px;border-radius:999px;background:#e8f0ff;color:#0b3f94;font-size:12px;font-weight:600}
+.akt-st.bad{background:#ffe3e3;color:#b42318}.akt-st.warn{background:#fff3cd;color:#8a5b00}
+.akt-det td{background:#f8fbff;text-align:left!important;white-space:normal!important}
+.akt-det-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 16px;padding:6px 4px}
+.akt-det-g small{display:block;color:#64748b;font-size:11px}.akt-det-g b{font-weight:600}.akt-det-g .w2{grid-column:span 2}.akt-det-g .w3{grid-column:1/-1}
+.akt-lst-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+.akt-search{display:flex;align-items:center;gap:6px;flex:1 1 320px;max-width:520px;border:1px solid #c3d1e8;border-radius:10px;padding:6px 10px;background:#fff}
+.akt-search input{flex:1;border:0;outline:0;font:inherit;background:none;min-width:0}.akt-search .x{border:0;background:none;cursor:pointer;color:#64748b}
+.akt-lst-scroll{max-height:62vh;overflow:auto}
+.srt{cursor:pointer;user-select:none}.srt .srt-i{display:inline-flex;align-items:center;gap:4px}.srt .srt-ic{opacity:.35}.srt.on .srt-ic{opacity:1;color:#1d6fff}
+.akt-h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:16px}.akt-h3 small{font-weight:400;color:#64748b;font-size:12.5px;margin-left:8px}
+.akt-up-h{display:flex;gap:12px;align-items:flex-start}.akt-up-h small{display:block;color:#475569;margin-top:3px}
+.akt-up-act{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:14px 0}
+.akt-res{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin-top:8px}
+.akt-res .pt{background:#f1f6ff;border-radius:12px;padding:10px 16px;min-width:110px}.akt-res .pt b{display:block;font-size:22px}.akt-res .pt small{color:#64748b}
+.akt-res .pt.green b{color:#16a34a}.akt-res .pt.amber b{color:#b45309}.akt-res .pt.red b{color:#c81e1e}
+.akt-res .alert,.akt-res .hint{flex:1 1 100%}
+.trn{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px}.trn span{background:#eef3fb;border-radius:8px;padding:3px 9px}
+.akt-dl{display:flex;flex-direction:column;gap:6px}
+.akt-dr{display:grid;grid-template-columns:28px 70px 1fr 64px auto 34px 34px 34px;gap:8px;align-items:center}.akt-dr.off{opacity:.55}
+.akt-dr .no{color:#94a3b8;text-align:right}.akt-dr code{background:#eef3fb;border-radius:6px;padding:3px 6px;text-align:center}
+.akt-dr input[type=text],.akt-dr>input:not([type]){padding:7px 10px;border:1px solid #c3d1e8;border-radius:8px;font:inherit}
+.akt-dr .cnt{text-align:right;color:#64748b;font-variant-numeric:tabular-nums}.akt-dr .chk{display:flex;gap:4px;align-items:center;font-size:12.5px}
+.akt-add{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}.akt-add input{padding:7px 10px;border:1px solid #c3d1e8;border-radius:8px;font:inherit}
+.akt-acc-l{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.akt-acc-r{display:grid;grid-template-columns:260px 1fr;gap:14px;padding:12px;border:1px solid #dbe5f5;border-radius:12px;background:#fff}
+.akt-acc-r.dirty{border-color:#1d6fff;background:#f5f9ff}.akt-acc-r.off{opacity:.6}
+.akt-acc-r .who b{display:block}.akt-acc-r .who small{color:#64748b;display:block;margin-bottom:4px}
+.akt-acc-r .seg{display:inline-flex;border:1px solid #c3d1e8;border-radius:10px;overflow:hidden;margin-bottom:8px}
+.akt-acc-r .seg button{border:0;background:#fff;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px}.akt-acc-r .seg button.on{background:#1d6fff;color:#fff}
+.akt-acc-r .chips{display:flex;flex-wrap:wrap;gap:6px}
+.akt-acc-r .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #c3d1e8;background:#fff;border-radius:999px;padding:4px 10px;cursor:pointer;font:inherit;font-size:12.5px}
+.akt-acc-r .chip.on{background:#1d6fff;border-color:#1d6fff;color:#fff}
+@media (max-width:860px){.akt-dr{grid-template-columns:24px 62px 1fr 34px 34px}.akt-dr .cnt,.akt-dr .chk{display:none}.akt-acc-r{grid-template-columns:1fr}}
+.tcard>.akt-h3{padding:14px 16px 0;margin-bottom:8px}

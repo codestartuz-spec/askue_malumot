@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, HardHat, UploadCloud, Users, ScrollText, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, MonitorSmartphone, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal } from 'lucide-react'
+import { Home, Table2, MapPinned, HardHat, UploadCloud, Users, ScrollText, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, MonitorSmartphone, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -20,12 +20,17 @@ const NAV = [
   { to: '/yoqotishlar/jadval', icon: TrendingDown, label: "Yo'qotishlar jadvali", perm: 'loss.view' },
   { to: '/yoqotishlar/dashboard', icon: LayoutDashboard, label: "Yo'qotishlar dashboardi", perm: 'loss.analysis' },
   { to: '/yoqotishlar/sozlamalar', icon: SlidersHorizontal, label: 'Kiritish va sozlamalar', any: ['loss.add', 'loss.history', 'loss.settings'] },
+  { group: 'Elektron aktlar' },
+  { to: '/aktlar/jadval', icon: FileSpreadsheet, label: 'Akt jadvallari', perm: 'akt.view' },
+  { to: '/aktlar/dashboard', icon: LayoutDashboard, label: 'Akt dashboardi', perm: 'akt.analysis' },
+  { to: '/aktlar/sozlamalar', icon: SlidersHorizontal, label: 'Yuklash va sozlamalar', any: ['akt.upload', 'akt.settings'] },
   { group: 'Boshqaruv' },
   { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
   { to: '/brigadalar', icon: HardHat, label: 'Brigadalar', perm: 'brigade.view' },
   { to: '/yuklash', icon: UploadCloud, label: "Ma'lumot yuklash", any: ['data.upload', 'republic.upload', 'nation.upload', 'ag.upload'] },
   { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage'] },
   { to: '/xodimlar', icon: Users, label: 'Xodimlar va ruxsatlar', sadmin: true },
+  { to: '/tuman-huquqlari', icon: MapPinned, label: 'Tuman huquqlari', sadmin: true },
   { to: '/qurilmalar', icon: MonitorSmartphone, label: 'Qurilmalar', sadmin: true },
   { to: '/jurnal', icon: ScrollText, label: 'Harakatlar jurnali', perm: 'audit.view' },
 ]
@@ -51,6 +56,18 @@ function ProfileModal({ onClose }) {
   )
 }
 
+function PassField({ label, value, onChange, autoComplete }) {
+  const [show, setShow] = useState(false)
+  return (
+    <label className="field"><span>{label}</span>
+      <div className="pw-wrap">
+        <input type={show ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} />
+        <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Parolni yashirish' : "Parolni ko'rsatish"} title={show ? 'Yashirish' : "Ko'rsatish"}>
+          {show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+      </div></label>
+  )
+}
+
 function PasswordModal({ onClose }) {
   const toast = useToast()
   const [f, setF] = useState({ old_password: '', new_password: '' })
@@ -63,8 +80,8 @@ function PasswordModal({ onClose }) {
   return (
     <Modal title="Parolni almashtirish" icon={KeyRound} onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={busy} onClick={save}>Saqlash</button></>}>
-      <label className="field"><span>Joriy parol</span><input type="password" value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.target.value })} /></label>
-      <label className="field"><span>Yangi parol</span><input type="password" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} /></label>
+      <PassField label="Joriy parol" value={f.old_password} autoComplete="current-password" onChange={(e) => setF({ ...f, old_password: e.target.value })} />
+      <PassField label="Yangi parol" value={f.new_password} autoComplete="new-password" onChange={(e) => setF({ ...f, new_password: e.target.value })} />
     </Modal>
   )
 }
@@ -86,8 +103,14 @@ export default function Layout({ children }) {
   useEffect(() => { setOpen(false); setMenu(false) }, [loc.pathname])
   const items = NAV.filter((n) => n.group || (n.sadmin ? user.is_super : n.any ? n.any.some(can) : !n.perm || can(n.perm)))
   const shown = items.filter((n, i) => !n.group || (items[i + 1] && !items[i + 1].group))
+  const sections = []
+  shown.forEach((n) => { if (n.group) sections.push({ group: n.group, items: [] }); else if (sections.length && sections[sections.length - 1].group) sections[sections.length - 1].items.push(n); else sections.push(n) })
   const title = NAV.find((n) => n.to && (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)))?.label || ''
   const lu = boot?.last_upload
+  // Akkordeon: bir vaqtda bitta bo'lim ochiq. Joriy sahifa bo'limi avtomatik ochiladi.
+  const groupOf = (path) => { let g = ''; for (const n of shown) { if (n.group) g = n.group; else if (n.to && (n.end ? path === n.to : path.startsWith(n.to))) return g } return '' }
+  const [openG, setOpenG] = useState(() => groupOf(loc.pathname))
+  useEffect(() => { const g = groupOf(loc.pathname); if (g) setOpenG(g) }, [loc.pathname])
   return (
     <div className={`shell ${collapsed ? 'collapsed' : ''}`}>
       <EnergyBackground />
@@ -98,9 +121,13 @@ export default function Layout({ children }) {
         </div>
         <div className="side-brand"><Zap size={14} /><span>ASKUE ma'lumot</span></div>
         <nav>
-          {shown.map((n, i) => n.group
-            ? <div key={i} className="nav-group">{n.group}</div>
-            : <NavLink key={n.to} to={n.to} end={n.end} className="nav-item"><n.icon size={19} /><span>{n.label}</span></NavLink>)}
+          {sections.map((sec) => sec.group ? (
+            <div key={sec.group} className={`nav-sec ${openG === sec.group ? 'open' : ''}`}>
+              <button type="button" className="nav-group nav-gh" aria-expanded={openG === sec.group} onClick={() => setOpenG(openG === sec.group ? '' : sec.group)}>
+                <span>{sec.group}</span><ChevronRight size={15} className="nav-ch" /></button>
+              {openG === sec.group && <div className="nav-body">{sec.items.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className="nav-item"><n.icon size={19} /><span>{n.label}</span></NavLink>)}</div>}
+            </div>
+          ) : <NavLink key={sec.to} to={sec.to} end={sec.end} className="nav-item"><sec.icon size={19} /><span>{sec.label}</span></NavLink>)}
         </nav>
         <div className="side-foot">
           <div className="foot-line"><span className="pulse-dot" />{boot?.region_name || ''}</div>

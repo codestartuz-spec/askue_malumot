@@ -1,17 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TrendingDown, Table2, LayoutDashboard, CalendarRange, GitCompareArrows, PencilLine, History, Settings2, AlertTriangle,
-  ArrowUp, ArrowDown, ArrowUpDown, Download, Trophy, Medal, Target, TrendingUp, XCircle, MinusCircle, ListChecks, Award, Flag, Zap, Gauge, Scale, Sun, Users, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
+  ArrowUp, ArrowDown, Trophy, Medal, Target, TrendingUp, XCircle, MinusCircle, ListChecks, Award, Flag, Zap, Scale, Trash2, Plus, ChevronUp, ChevronDown, Upload, Save, Info, CheckCircle2, Database } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useToast } from '../ui'
 import { dt } from '../fmt'
-import { Donut, LineChart } from '../charts'
+import { LineChart } from '../charts'
+import { Card, DownloadSelect, Kpi, SortTh, useSort, f0, p1 } from '../kit'
 
 // ---------------------------------------------------------------- yordamchilar
 const f3 = (v) => (v === null || v === undefined ? '' : v.toLocaleString('ru-RU', { minimumFractionDigits: 3, maximumFractionDigits: 3 }))
-const f0 = (v) => (v === null || v === undefined ? '—' : Math.round(v).toLocaleString('ru-RU'))
-const p1 = (v) => (v === null || v === undefined ? '—' : `${v.toFixed(1).replace('.', ',')}%`)
 const MON = ['', 'Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
 const lab = (p) => (p ? `${MON[+p.slice(5)]} ${p.slice(0, 4)}` : '')
 const pn = (s) => {
@@ -26,48 +25,6 @@ const calcRow = (r) => {
   const [b, c, e, h, i] = v
   return { b, c, e, h, i, d: b + c, f: b + c - e, g: h + i, j: b + c - e - h - i }
 }
-// ---------------------------------------------------------------- tartiblash (barcha jadvallar uchun)
-// Sarlavhani bosish: o'sish → kamayish → dastlabki tartib.
-function useSort() {
-  const [s, setS] = useState(null)
-  const toggle = (k) => setS((c) => (!c || c.k !== k ? { k, dir: 1 } : c.dir === 1 ? { k, dir: -1 } : null))
-  const apply = (rows, get = (r, k) => r[k]) => {
-    if (!s) return rows
-    const val = (r) => get(r, s.k)
-    const isNil = (v) => v === null || v === undefined || v === ''
-    return [...rows].sort((a, b) => {
-      const x = val(a), y = val(b)
-      if (isNil(x) || isNil(y)) return isNil(x) && isNil(y) ? 0 : isNil(x) ? 1 : -1 // bo'sh qiymatlar doim oxirida
-      const c = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y), 'ru', { numeric: true }) : x - y
-      return c * s.dir
-    })
-  }
-  return { s, toggle, apply }
-}
-
-function SortTh({ sort, k, children, className = '', ...rest }) {
-  const on = sort.s?.k === k
-  const Ic = !on ? ArrowUpDown : sort.s.dir === 1 ? ArrowUp : ArrowDown
-  return (
-    <th {...rest} className={`srt ${on ? 'on' : ''} ${className}`} onClick={() => sort.toggle(k)} aria-sort={!on ? 'none' : sort.s.dir === 1 ? 'ascending' : 'descending'} title="Tartiblash">
-      <span className="srt-i">{children}<Ic size={12} className="srt-ic" /></span>
-    </th>
-  )
-}
-
-// Yuklab olish: bitta tanlanadigan ro'yxat
-function DownloadSelect({ options, onPick }) {
-  const [busy, setBusy] = useState(false)
-  return (
-    <label className="dl-sel"><Download size={15} />
-      <select value="" disabled={busy} onChange={async (e) => { const o = options[+e.target.value]; if (!o) return; setBusy(true); try { await o.run() } finally { setBusy(false) } if (onPick) onPick() }}>
-        <option value="">{busy ? 'Tayyorlanmoqda…' : 'Yuklab olish'}</option>
-        {options.map((o, i) => <option key={o.label} value={i}>{o.label}</option>)}
-      </select>
-    </label>
-  )
-}
-
 const ACT = { create: 'Kiritildi', update: 'Yangilandi', delete: "O'chirildi" }
 
 const SECTIONS = {
@@ -240,46 +197,6 @@ function ParseReport({ info, period }) {
   )
 }
 
-function Trend({ d, bad = true, unit = '' }) {
-  if (d === null || d === undefined) return <span className="kpi-d none">—</span>
-  if (Math.abs(d) < 1e-9) return <span className="kpi-d none">o'zgarmagan</span>
-  const up = d > 0
-  return <span className={`kpi-d ${up === bad ? 'red' : 'green'}`}>{up ? <ArrowUp size={13} strokeWidth={3} /> : <ArrowDown size={13} strokeWidth={3} />}{unit === '%' ? `${Math.abs(d).toFixed(1).replace('.', ',')} p.p.` : f0(Math.abs(d))}</span>
-}
-
-function Kpi({ icon: Icon, label, value, d, bad, tone = 'blue', sub, unit }) {
-  return (
-    <div className={`kpi tone-${tone}`}>
-      <i className="kpi-ic"><Icon size={22} /></i>
-      <div className="kpi-b">
-        <small>{label}</small>
-        <b>{unit === '%' ? p1(value) : f0(value)}</b>
-        <div className="kpi-f"><Trend d={d} bad={bad} unit={unit} />{sub && <em>{sub}</em>}</div>
-      </div>
-    </div>
-  )
-}
-
-const Card = ({ icon: Icon, title, sub, children }) => (
-  <section className="card chart-card"><h3><Icon size={18} />{title}{sub && <small>{sub}</small>}</h3>{children}</section>
-)
-
-/** Foizli ustunlar (o'nlik xona bilan). items: [{name, value, sub}], tone: 'loss' | 'signed' */
-function PctBars({ items, kind = 'pct', max }) {
-  const m = max || Math.max(1e-9, ...items.map((i) => Math.abs(i.value ?? 0)))
-  return (
-    <div className="hbars">{items.map((it, i) => {
-      const v = it.value
-      const col = kind === 'signed' ? (v >= 0 ? '#f59e0b' : '#1d6fff') : (v > (it.warn ?? 1e9) ? '#e31e24' : '#1d6fff')
-      return (
-        <div key={it.name} className="hb">
-          <span className="hb-n" title={it.name}>{it.name}</span>
-          <span className="hb-t"><i style={{ width: `${Math.max(2, (Math.abs(v ?? 0) / m) * 100)}%`, background: col, animationDelay: `${i * 30}ms` }} /></span>
-          <b className="hb-v">{kind === 'signed' ? f0(v) : p1(v)}{it.sub && <small>{it.sub}</small>}</b>
-        </div>)
-    })}</div>
-  )
-}
 
 // ---------------------------------------------------------------- jadval (hozirgi Excel ko'rinishida)
 function BalanceTable({ rows, total }) {
@@ -413,12 +330,6 @@ function Dash({ mode, period, picker }) {
     setD(null); setErr('')
     api.get(`/loss/dashboard${qs({ mode: mode === 'yil' ? 'ytd' : 'month', period })}`).then(setD).catch((e) => setErr(e.message))
   }, [mode, period])
-  const x = useMemo(() => {
-    if (!d || d.empty) return null
-    const dist = d.districts
-    const byDiff = [...dist].sort((a, b) => Math.abs(b.j) - Math.abs(a.j))
-    return { dist, byDiff }
-  }, [d])
   const bar = (extra) => <div className="home-bar"><CalendarRange size={16} />{mode === 'yil' ? 'Yil boshidan' : 'Oy'}: {picker}{extra}</div>
   if (err) return <>{bar(null)}<div className="card pad"><Empty icon={Database}>{err}</Empty></div></>
   if (!d) return <>{bar(null)}<Spinner /></>
@@ -428,70 +339,56 @@ function Dash({ mode, period, picker }) {
   const dl = (k) => (prev ? cur[k] - prev[k] : null)
   const dp = (k) => (prev && cur[k] !== null && prev[k] !== null ? cur[k] - prev[k] : null)
   const dAbsJ = prev ? Math.abs(cur.j) - Math.abs(prev.j) : null
-  const cmp = prev ? ` ${d.prev_label}ga nisbatan` : ''
   return (
     <>
       {bar(<>{prev && <span className="mut">• solishtirish: <b>{d.prev_label}</b></span>}<span className="grow" /><span className="mut">{ytd ? `${d.included.length} oy jamlangan` : `${d.periods?.length ?? ''} oy kiritilgan`}</span></>)}
       {ytd && d.missing.length > 0 && <div className="alert warn"><Info size={17} />Kiritilmagan oylar jamlanmaga kirmagan: {d.missing.join(', ')}</div>}
-      <div className="kpis">
-        <Kpi icon={Zap} label="Jami resurs (3)" value={cur.d} d={dl('d')} bad={false} tone="blue" sub={cmp ? undefined : undefined} />
-        <Kpi icon={TrendingDown} label="Normativ yo'qolish (4)" value={cur.e} d={dl('e')} bad tone="red" sub={p1(cur.loss_pct)} />
-        <Kpi icon={Gauge} label="Foydali uzatish (5)" value={cur.f} d={dl('f')} bad={false} tone="cyan" />
-        <Kpi icon={Scale} label="Hisob-kitob (6)" value={cur.g} d={dl('g')} bad={false} tone="green" />
-        <Kpi icon={AlertTriangle} label="Farq (9) — resurs va hisob-kitob orasidagi" value={cur.j} d={dAbsJ} bad tone="amber" sub={p1(cur.diff_pct)} />
-        <Kpi icon={TrendingDown} label="Yo'qolish ulushi" unit="%" value={cur.loss_pct} d={dp('loss_pct')} bad tone="red" />
-        <Kpi icon={Sun} label="Quyosh paneli (2)" value={cur.c} d={dl('c')} bad={false} tone="amber" sub={p1(cur.solar_pct)} />
-        <Kpi icon={Users} label="Aholi ulushi (hisob-kitobda)" unit="%" value={cur.pop_pct} d={dp('pop_pct')} bad={false} tone="purple" />
+      <div className="kpis k4">
+        <Kpi icon={TrendingDown} label="Yo'qolish ulushi (4 ÷ 3)" unit="%" value={cur.loss_pct} d={dp('loss_pct')} bad tone="red"
+          sub={`${f0(cur.e)} ming kVt·soat`} />
+        <Kpi icon={Zap} label="Jami resurs (3)" value={cur.d} d={dl('d')} bad={false} tone="blue" sub="ming kVt·soat" />
+        <Kpi icon={Scale} label="Hisob-kitob (6)" value={cur.g} d={dl('g')} bad={false} tone="green" sub="ming kVt·soat" />
+        <Kpi icon={AlertTriangle} label="Farq (9)" value={cur.j} d={dAbsJ} bad tone="amber" sub={`resursga nisbatan ${p1(cur.diff_pct)}`} />
       </div>
 
-      <RankBoard rows={d.districts} target={d.target} ytd={ytd} prevLabel={ytd ? (d.included?.length > 1 ? 'oldingi oygacha jamlanmaga' : '') : d.prev_label} />
       {!ytd ? (
-        <>
-          <div className="grid2">
-            <Card icon={Zap} title="Resurs va hisob-kitob" sub="so'nggi 12 oygacha, ming kVt·soat">
-              <LineChart labels={d.series.map((s) => s.label)} fmt={f0} series={[
-                { name: 'Jami resurs', color: '#1d6fff', values: d.series.map((s) => s.d ?? null) },
-                { name: 'Hisob-kitob', color: '#16a34a', values: d.series.map((s) => s.g ?? null) }]} />
-            </Card>
-            <Card icon={TrendingDown} title="Yo'qolish va farq ulushi" sub="resursga / foydali uzatishga nisbatan, %">
-              <LineChart labels={d.series.map((s) => s.label)} unit="%" fmt={(v) => v.toFixed(1).replace('.', ',')} series={[
-                { name: "Yo'qolish %", color: '#e31e24', values: d.series.map((s) => s.loss_pct ?? null) },
-                { name: 'Farq %', color: '#f59e0b', values: d.series.map((s) => s.diff_pct ?? null) }]} />
-            </Card>
-          </div>
-          <Card icon={Scale} title="Tumanlar: farq (9)" sub="ming kVt·soat; sariq — resurs ko'p, ko'k — hisob-kitob ko'p">
-              <PctBars kind="signed" items={x.byDiff.map((r) => ({ name: r.name, value: r.j }))} />
-            </Card>
-          <div className="grid2">
-            <Card icon={Users} title="Hisob-kitob tarkibi"><Donut items={[{ name: 'Aholi', value: Math.max(cur.h, 0), color: '#1d6fff' }, { name: 'Ulgurji', value: Math.max(cur.i, 0), color: '#f59e0b' }]} center={f0(cur.g)} sub="hisob-kitob" /></Card>
-            <Card icon={Zap} title="Resurs tarkibi"><Donut items={[{ name: 'Tarmoq iste\'moli', value: Math.max(cur.b, 0), color: '#16a34a' }, { name: 'Quyosh paneli', value: Math.max(cur.c, 0), color: '#f59e0b' }]} center={f0(cur.d)} sub="jami resurs" /></Card>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="grid2">
-            <Card icon={Zap} title="Oylar bo'yicha resurs va hisob-kitob" sub="ming kVt·soat">
-              <LineChart labels={d.months.map((m) => m.label)} fmt={f0} series={[
-                { name: 'Jami resurs', color: '#1d6fff', values: d.months.map((m) => m.m_d) },
-                { name: 'Hisob-kitob', color: '#16a34a', values: d.months.map((m) => m.m_g) }]} />
-            </Card>
-            <Card icon={TrendingDown} title="Yo'qolish %: oylik va o'sib boruvchi" sub="yil boshidan jamlanma">
-              <LineChart labels={d.months.map((m) => m.label)} unit="%" fmt={(v) => v.toFixed(1).replace('.', ',')} series={[
-                { name: 'Oylik', color: '#e31e24', values: d.months.map((m) => m.m_loss_pct) },
-                { name: "O'sib boruvchi", color: '#8b5cf6', values: d.months.map((m) => m.c_loss_pct) }]} />
-            </Card>
-          </div>
-          <Card icon={Scale} title="Tumanlar: yil boshidan farq (9)" sub="ming kVt·soat">
-              <PctBars kind="signed" items={x.byDiff.map((r) => ({ name: r.name, value: r.j }))} />
-            </Card>
-          <Card icon={CalendarRange} title="Tumanlar × oylar: normativ yo'qolish %" sub="yashil — past, qizil — yuqori">
-            <HeatTable hm={d.heat} />
+        <div className="grid2">
+          <Card icon={TrendingDown} title="Yo'qolish dinamikasi" sub="oylar bo'yicha, %">
+            <LineChart labels={d.series.map((s) => s.label)} unit="%" fmt={(v) => v.toFixed(1).replace('.', ',')} series={[
+              { name: "Yo'qolish %", color: '#e31e24', values: d.series.map((s) => s.loss_pct ?? null) },
+              ...(d.target !== null && d.target !== undefined ? [{ name: 'Reja', color: '#16a34a', values: d.series.map(() => d.target) }] : [])]} />
           </Card>
-        </>
+          <Card icon={Zap} title="Resurs va hisob-kitob" sub="oylar bo'yicha, ming kVt·soat">
+            <LineChart labels={d.series.map((s) => s.label)} fmt={f0} series={[
+              { name: 'Jami resurs', color: '#1d6fff', values: d.series.map((s) => s.d ?? null) },
+              { name: 'Hisob-kitob', color: '#16a34a', values: d.series.map((s) => s.g ?? null) }]} />
+          </Card>
+        </div>
+      ) : (
+        <div className="grid2">
+          <Card icon={TrendingDown} title="Yo'qolish dinamikasi" sub="oylik va yil boshidan o'sib boruvchi, %">
+            <LineChart labels={d.months.map((m) => m.label)} unit="%" fmt={(v) => v.toFixed(1).replace('.', ',')} series={[
+              { name: 'Oylik', color: '#e31e24', values: d.months.map((m) => m.m_loss_pct) },
+              { name: "O'sib boruvchi", color: '#8b5cf6', values: d.months.map((m) => m.c_loss_pct) },
+              ...(d.target !== null && d.target !== undefined ? [{ name: 'Reja', color: '#16a34a', values: d.months.map(() => d.target) }] : [])]} />
+          </Card>
+          <Card icon={Zap} title="Resurs va hisob-kitob" sub="oylar bo'yicha, ming kVt·soat">
+            <LineChart labels={d.months.map((m) => m.label)} fmt={f0} series={[
+              { name: 'Jami resurs', color: '#1d6fff', values: d.months.map((m) => m.m_d) },
+              { name: 'Hisob-kitob', color: '#16a34a', values: d.months.map((m) => m.m_g) }]} />
+          </Card>
+        </div>
+      )}
+
+      <RankBoard rows={d.districts} target={d.target} ytd={ytd} prevLabel={ytd ? (d.included?.length > 1 ? 'oldingi oygacha jamlanmaga' : '') : d.prev_label} />
+      {ytd && (
+        <Card icon={CalendarRange} title="Tumanlar × oylar: yo'qolish %" sub="yashil — past, qizil — yuqori">
+          <HeatTable hm={d.heat} />
+        </Card>
       )}
 
       <section className="card tcard" style={{ marginTop: 14 }}>
-        <DistTable rows={x.dist} total={cur} target={d.target} />
+        <DistTable rows={d.districts} total={cur} target={d.target} />
       </section>
     </>
   )
