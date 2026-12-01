@@ -178,7 +178,7 @@ export function PdfUpload({ kind }) {
                 {run && <><div className={`progress st-${j.status}`}><div className="bar" style={{ width: `${Math.max(j.progress, 4)}%` }} /><span>{j.status === 'queued' ? 'Navbat kutilmoqda' : `${Math.round(j.progress)}%`}</span></div><div className="stage">2/2 — {j.stage}</div></>}
                 {j.status === 'error' && <div className="job-err"><AlertTriangle size={15} />{j.message}</div>}</td>
               <td className="mut">—</td><td className="mut nowrap-d">{dt(j.at)}<div>{j.by}</div></td>
-              <td className="acts">{j.status === 'error' && <button className="icon-btn" title="Yopish" onClick={() => dismiss(j)}><X size={16} /></button>}</td></tr>)
+              <td className="acts">{(j.status === 'error' || run) && <button className="icon-btn" title={run ? 'Bekor qilish' : 'Yopish'} onClick={() => dismiss(j)}><X size={16} /></button>}</td></tr>)
           })}
           {(list || []).map((r) => (<tr key={r.id} className="job-row done"><td><span className="tag green"><CheckCircle2 size={14} />Yuklandi</span></td>
             <td className="b">{dmy(r.end)}</td><td className="nowrap-d">{dmy(r.start)} – {dmy(r.end)}</td><td className="mut"><FileText size={14} /> {r.filename}</td><td>{r.pages}</td><td className="mut">{r.by} • {dt(r.at)}</td>

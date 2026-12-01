@@ -299,3 +299,21 @@ def test_worker_registry_knows_all_pdf_kinds():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(pdfcheck.BASE), timeout=60).stdout
     for k in ("republic", "nation", "ag", "agq"):
         assert f"'{k}'" in out, out
+
+
+def test_cancel_stuck_queued_job(client, make_user, admin):
+    from app.db import SessionLocal
+    from app.models import PdfJob
+    _, h = make_user(["agq.upload"])
+    with SessionLocal() as db:
+        j = PdfJob(kind="agq", status="queued", filename="x.pdf")
+        db.add(j)
+        db.commit()
+        jid = j.id
+    assert client.delete(f"/api/agq/jobs/{jid}", headers=h).status_code == 200
+    with SessionLocal() as db:
+        fresh = PdfJob(kind="agq", status="running", filename="y.pdf")
+        db.add(fresh)
+        db.commit()
+        rid = fresh.id
+    assert client.delete(f"/api/agq/jobs/{rid}", headers=h).status_code == 400      # yangi ishlayotgan — kutish kerak

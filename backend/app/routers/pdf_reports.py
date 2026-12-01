@@ -3,6 +3,7 @@
 Har bir tur `Kind` bilan tavsiflanadi (modeli, parseri, taqqoslash va chiqarish funksiyalari). Router
 yuklash / ro'yxat / o'chirish / asl PDF / solishtirish / yuklab olish / Telegramga yuborishni o'zi yasaydi."""
 import time
+from pathlib import Path
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Callable
@@ -182,8 +183,13 @@ def make_router(kind: Kind) -> APIRouter:
         j = db.get(PdfJob, jid)
         if not j or j.kind != k:
             raise HTTPException(404, "Topilmadi")
-        if j.status in ("queued", "running"):
-            raise HTTPException(400, "Jarayon tugamaguncha o'chirib bo'lmaydi")
+        if j.status == "running" and (datetime.now() - j.created_at).total_seconds() < 600:
+            raise HTTPException(400, "PDF hozir o'qilmoqda — tugashini kuting (10 daqiqadan oshsa, bekor qilish mumkin)")
+        if j.status in ("queued", "running") and j.path:      # navbatda qolib ketgan / osilib qolgan yuklashni bekor qilish
+            try:
+                Path(j.path).unlink(missing_ok=True)
+            except OSError:
+                pass
         db.delete(j)
         db.commit()
         return {"ok": True}
