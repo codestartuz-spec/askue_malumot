@@ -206,7 +206,6 @@ def validate_settings(s: dict) -> str | None:
     return None
 
 
-LIST_KEYS = ("off", "low", "prim")
 
 
 def out_specs(s: dict, defaults_only: bool = False) -> list[dict]:

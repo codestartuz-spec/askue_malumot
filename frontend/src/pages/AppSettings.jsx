@@ -12,7 +12,7 @@ function FileNameField({ x, value, onChange }) {
       api.post('/appsettings/preview', { key: x.key, value }).then(setPv).catch(() => {})
     }, 250)
     return () => clearTimeout(t)
-  }, [value]) // eslint-disable-line
+  }, [value])  
   return (
     <div className="field fn-field"><span>{x.label}</span>
       <div className="fn-row">
@@ -32,7 +32,7 @@ export default function AppSettings() {
   const [items, setItems] = useState(null)
   const [vals, setVals] = useState({})
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api.get('/appsettings').then((r) => { setItems(r); setVals(Object.fromEntries(r.map((x) => [x.key, x.value]))) }).catch((e) => toast(e.message, 'err')) }, []) // eslint-disable-line
+  useEffect(() => { api.get('/appsettings').then((r) => { setItems(r); setVals(Object.fromEntries(r.map((x) => [x.key, x.value]))) }).catch((e) => toast(e.message, 'err')) }, [])  
   if (!items) return <Spinner />
   const groups = [...new Set(items.map((x) => x.group))]
   const save = async () => {

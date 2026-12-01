@@ -5,11 +5,10 @@ PDF — bitta sahifa, bitta jadval: Hudud + 9 ta guruh (har biri «son» va «�
 qiymatlari o'zaro solishtiriladi (Respublika dinamikasidagi kabi)."""
 import io
 import re
-from datetime import date
 
 import pdfplumber
 
-from .republic import JAMI, _cell, _d, _join, _num
+from .republic import JAMI, _cell, _d, _join
 
 FARQ_RE = re.compile(r"Farq:\s*(\d{2}\.\d{2}\.\d{4})\s*[-–—]\s*(\d{2}\.\d{2}\.\d{4})")
 DEFAULT_TITLE = "24.02.2023 dagi № 01-04-42-22 sonli topshiriq ijrosi bo'yicha"
@@ -139,7 +138,3 @@ def compare(a: dict | None, b: dict, base_iso: str, to_iso: str) -> dict:
     from ..settings_store import app_cfg
     return {"title": b.get("title") or app_cfg("ag_title"), "region": b.get("region") or app_cfg("ag_region"),
             "cur": cur, "base": base, "rows": rows, "from": base_iso, "to": to_iso}
-
-
-def to_date(s: str | None) -> date | None:
-    return date.fromisoformat(s) if s else None

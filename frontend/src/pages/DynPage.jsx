@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Download, Search, MapPin, MapPinned, CalendarRange, List, RefreshCw, ArrowLeft, Users } from 'lucide-react'
 import { api, download, qs } from '../api'
 import { useAuth } from '../auth'
@@ -47,8 +46,6 @@ function DrillModal({ kind, metric, espId, brigadeId, scope, onClose }) {
       .catch((e) => { if (e.name !== 'AbortError') { toast(e.message, 'err'); setBusy(false) } })
     return () => ac.abort()
   }, [kind, metric, espId, brigadeId, dq, page])
-  const nav = useNavigate()
-  const toMap = () => nav(`/xarita${qs({ metric, esp: espId, brig: brigadeId })}`)
   const exp = async () => {
     try { await download(`/drill/${kind}${qs({ metric, esp_id: espId, brigade_id: brigadeId, q: dq, export: true, name: `${METRIC_TITLES[metric]} — ${scope}` })}`, 'royxat.xlsx') }
     catch (e) { toast(e.message, 'err') }
@@ -200,7 +197,7 @@ export default function DynPage({ table, esp, setEsp, from, setFrom, to, setTo, 
                   <td className="name">Jami</td>
                   {cfg.cols.map((c, i) => <Cell key={i} col={c} row={totalRow} total canDrill={canDrill} onDrill={(col) => openDrill(col, null)} />)}
                 </tr>
-                {rows.map((r, ri) => (
+                {rows.map((r) => (
                   <tr key={r.id} >
                     <td className={`name ${!byBrigade ? 'link' : ''} ${r.id === 0 && byBrigade ? 'warn' : ''}`}>
                       {!byBrigade ? <button onClick={() => setEsp(String(r.id))}>{r.name}</button> : <>{r.name}{r.members?.length > 0 && <small className="staff"><Users size={11} />{r.members.join(', ')}</small>}</>}

@@ -68,7 +68,6 @@ TABLES = {
 # Respublika dinamikasi: PDF'ning 1,2,3,4,6,7,8-sahifalari. Ustun kalitlari: c<i> — PDF katagi tartib raqami,
 # t<i> — shu katakdagi matn (foiz). Faqat «Jami» (viloyat) qatori ko'rsatiladi.
 _S4 = lambda k: [x for _ in range(k) for x in (H("soni", c="red s"), _ARR)]   # noqa: E731
-_T = "hududida"
 REPUBLIC = {
     1: ("r1", "Konsentratorlar"),
     2: ("r2", "Aloqaga chiqmagan"),

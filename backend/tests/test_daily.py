@@ -198,7 +198,6 @@ def test_full_flow_tables_and_files(client, ops):
 
 
 def test_old_batch_is_rebuilt_when_opened(client, ops):
-    import shutil
     d = _wait(client, ops, _post(client, ops, make_files(), day="2026-11-17").json()["id"])
     out = D.folder(date(2026, 11, 17)) / "out"
     for f in out.iterdir():                                       # eski versiya: faqat t1, t2, task

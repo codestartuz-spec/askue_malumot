@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bold, Italic, Underline, Strikethrough, Code2, Link2, ImagePlus, Film, X, Send, Megaphone, Users, CheckCircle2, AlertTriangle, Eye, Smartphone, Play, MailCheck } from 'lucide-react'
+import { Bold, Italic, Underline, Strikethrough, Code2, Link2, ImagePlus, Film, X, Send, CheckCircle2, AlertTriangle, Eye, Smartphone, Play, MailCheck } from 'lucide-react'
 import { api, uploadForm } from '../api'
 import { ChatTable, useToast } from '../ui'
 

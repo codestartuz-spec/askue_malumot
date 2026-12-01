@@ -9,12 +9,11 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import case, delete as sql_delete, func, insert, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import AktAct, AktDistrict, AktSnapshot, AktUpload, AktUserScope, User
+from ..models import AktAct, AktDistrict, AktSnapshot, AktUpload, User
 
 STATUSES = ["Amalga Oshirildi", "Ko'rib chiqish uchun qabul qilindi", "Qaytarilgan", "Rad etildi", "Tanlangan",
             "Tasdiqlangan", "Yaratildi", "Yuborildi"]
 REJECTED, DRAFT = "Rad etildi", "Yaratildi"
-TURI = ["Jismoniy", "Yuridik"]
 CODE_NAMES = {"10207": "G'uzor tumani", "10212": "Dehqonobod tumani", "10220": "Qamashi tumani", "10224": "Qarshi tumani",
               "10229": "Koson tumani", "10231": "Mirishkor tumani", "10232": "Kitob tumani", "10233": "Mirishkor / Bahoriston",
               "10234": "Muborak tumani", "10235": "Nishon tumani", "10237": "Kasbi tumani", "10240": "Ko'kdala tumani",

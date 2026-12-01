@@ -57,7 +57,7 @@ function Journal({ uid }) {
     let alive = true
     api.get(`/users/${uid}/audit${qs({ page, size: 30, ...f, q })}`).then((r) => alive && setD(r)).catch((e) => toast(e.message, 'err'))
     return () => { alive = false }
-  }, [uid, page, key]) // eslint-disable-line
+  }, [uid, page, key])  
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const dirty = Object.values(f).some(Boolean)
   return (
@@ -92,7 +92,7 @@ export default function UserDetail() {
   const [del, setDel] = useState(false)
   const t = TABS.some((x) => x.k === sp.get('t')) ? sp.get('t') : 'umumiy'
   const load = () => api.get(`/users/${id}`).then(setU).catch((e) => { toast(e.message, 'err'); nav('/xodimlar') })
-  useEffect(() => { load() }, [id]) // eslint-disable-line
+  useEffect(() => { load() }, [id])  
   useEffect(() => { api.get('/districts').then((r) => setDnames(Object.fromEntries(r.items.map((d) => [d.id, d.name])))).catch(() => {}) }, [])
   const toggle = async () => { try { await api.patch(`/users/${u.id}`, { is_active: !u.is_active }); toast(u.is_active ? 'Bloklandi' : 'Faollashtirildi'); load() } catch (e) { toast(e.message, 'err') } }
   if (!u) return <Spinner />

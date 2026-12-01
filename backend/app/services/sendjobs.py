@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
-from ..db import engine, insert_id
+from ..db import engine
 
 
 def require_bot(db: Session) -> None:

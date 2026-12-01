@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { UserPlus, Pencil, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, Clock, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned, Save, ChevronRight } from 'lucide-react'
+import { UserPlus, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned, Save, ChevronRight } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { Modal, Spinner, useToast } from '../ui'
@@ -109,7 +109,7 @@ export function UserForm({ u, catalog, presets, roles, onSaved, onCancel }) {
     role: u?.role || (me.is_super ? 'admin' : 'tuman'), district_mode: u?.district_mode || 'selected', districts: u?.districts || [],
     perms: u?.own_perms || ['view.konsentrator', 'view.aloqa', 'view.obxod', 'loss.view', 'loss.analysis'] })
   const [f, setF] = useState(init)
-  useEffect(() => { setF(init()) }, [u?.id, u?.role, u?.full_name, u?.phone, u?.chat_id, u?.district_mode, JSON.stringify(u?.districts), JSON.stringify(u?.own_perms)]) // eslint-disable-line
+  useEffect(() => { setF(init()) }, [u?.id, u?.role, u?.full_name, u?.phone, u?.chat_id, u?.district_mode, JSON.stringify(u?.districts), JSON.stringify(u?.own_perms)])  
   const [busy, setBusy] = useState(false)
   const self = u?.id === me.id
   const save = async () => {

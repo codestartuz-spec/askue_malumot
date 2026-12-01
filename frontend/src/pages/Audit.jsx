@@ -32,7 +32,7 @@ export default function Audit() {
     let alive = true
     api.get(`/audit${qs({ page, size: 50, ...filters })}`).then((r) => alive && setD(r)).catch((e) => toast(e.message, 'err'))
     return () => { alive = false }
-  }, [page, key]) // eslint-disable-line
+  }, [page, key])  
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const dirty = Object.values(f).some(Boolean)
   const exp = (fmt) => download(`/audit/export${qs({ fmt, ...filters })}`, `audit.${fmt}`).catch((e) => toast(e.message, 'err'))

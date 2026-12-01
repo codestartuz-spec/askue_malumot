@@ -11,10 +11,9 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import current_user, log
 from ..config import settings
-from ..models import Device, Kv, PwReset, User, UserSession
+from ..models import Kv, PwReset, User, UserSession
 from ..services.devices import BLOCKED_MSG, client_ip, touch_device
 from ..services import telegram as tg
-from ..perms import PERM_CODES
 from .. import throttle
 from ..security import hash_password, make_token, read_token, verify_password
 

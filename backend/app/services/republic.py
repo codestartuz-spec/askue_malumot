@@ -226,7 +226,6 @@ def page_values(cells: list[dict], other: list[dict] | None, strict: bool = Fals
     strict=False (oy boshidan): dinamika PDF'ning o'z ↑↓ qiymatlaridan olinadi (oy boshiga nisbatan).
     strict=True  (kunlik): dinamika = joriy son − `other` (tanlangan boshqa sana) soni. `other` yo'q bo'lsa
     dinamika bo'sh qoladi — PDF'ning oy boshidagi ↑↓ qiymati kunlik farq sifatida ko'rsatilmaydi."""
-    n = len(cells)
     d = [c.get("d") for c in cells]
     for i, c in enumerate(cells):
         if c.get("p") and d[i] is not None and i > 0:

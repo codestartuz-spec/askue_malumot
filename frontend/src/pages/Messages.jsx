@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Send, ScrollText, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, Users, Megaphone, ChevronRight, MailCheck, Globe2, Table2, RefreshCw, FileBarChart2 } from 'lucide-react'
+import { Send, ScrollText, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, ChevronRight, MailCheck, Globe2, Table2, RefreshCw, FileBarChart2 } from 'lucide-react'
 import { api, qs } from '../api'
 import { Empty, Modal, Pager, Spinner, useToast } from '../ui'
 import { dt } from '../fmt'

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Bot, Megaphone, Users, Plus, Trash2, Send, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText } from 'lucide-react'
+import { Bot, Megaphone, Plus, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Confirm, Spinner, useToast } from '../ui'

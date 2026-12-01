@@ -34,7 +34,6 @@ FILES = [
     ("fn_ag_orig", "AG dinamikasi — asl PDF", "{asl}", _BASE + ("asl",)),
 ]
 ALLOWED = {k: set(p) for k, _l, _d, p in FILES}
-DEFAULT = {k: d for k, _l, d, _p in FILES}
 _FALLBACK = {"fn_daily_region": "Dinamika", "fn_daily_district": "Dinamika", "fn_republic": "Qashqadaryo_dinamikasi",
              "fn_republic_orig": "Qashqadaryo_dinamikasi", "fn_nation": "Respublika_dinamikasi",
              "fn_nation_png": "Respublika", "fn_nation_orig": "Respublika_dinamikasi", "fn_ag": "AG_dinamikasi", "fn_ag_orig": "AG_dinamikasi"}

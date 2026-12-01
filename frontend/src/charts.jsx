@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { num } from './fmt'
 
-export const PALETTE = ['#1d6fff', '#e31e24', '#16a34a', '#f59e0b', '#8b5cf6', '#0891b2', '#db2777']
 
 const niceMax = (v) => {
   if (v <= 0) return 1

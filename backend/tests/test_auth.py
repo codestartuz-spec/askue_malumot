@@ -1,7 +1,6 @@
 """Login cheklovi, ishonchli IP, qurilma cookie'si va bloklangan qurilmani aylanib o'tish urinishi."""
 from types import SimpleNamespace
 
-import pytest
 
 from app import store, throttle
 from app.services import devices as D

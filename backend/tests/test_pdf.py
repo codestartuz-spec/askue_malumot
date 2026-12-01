@@ -1,5 +1,4 @@
 """PDF yuklash: xavfsizlik tekshiruvi, parser, Respublika/AG to'liq jarayoni."""
-import io
 
 import pytest
 from fastapi import HTTPException

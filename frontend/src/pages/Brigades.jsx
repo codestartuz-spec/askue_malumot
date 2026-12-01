@@ -124,7 +124,6 @@ export default function Brigades() {
   }, [esp])
   useEffect(() => { setData(null); load() }, [load])
   const afterSave = () => { load(); reload() }
-  const espLabel = (id) => boot.esps.find((e) => e.id === id)?.label
   const opts = useMemo(() => (data?.items || []), [data])
   useEffect(() => { if (data && bid && bid !== '0' && !data.items.some((b) => String(b.id) === bid)) setBid('') }, [data])
 

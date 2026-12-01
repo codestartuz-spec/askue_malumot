@@ -294,7 +294,6 @@ def ingest_details(path: str, batch: int, progress) -> dict:
             (i_esp, i_tp, i_acc, i_no, i_mt, i_link, i_ct, _, _, i_lat, i_lon, i_st, i_name,
              i_addr, i_lp, i_days, b1, b2, b3, b4, b5, i_dir) = idx
             buf = []
-            last_t = 0
             for r in rd:
                 if len(r) <= max(idx):
                     continue

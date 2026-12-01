@@ -9,8 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import current_user, has_perm, log, need, need_any, sadmin_only
-from ..models import AktAct, AktDistrict, AktSnapshot, AktUpload, AktUserScope, User
+from ..deps import current_user, has_perm, log, need, need_any
+from ..models import AktAct, AktDistrict, AktSnapshot, AktUpload, User
 from ..services import akt as A
 
 router = APIRouter(prefix="/akt", tags=["akt"])

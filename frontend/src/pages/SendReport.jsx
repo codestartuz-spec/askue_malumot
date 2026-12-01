@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Send, FileText, FileSpreadsheet, Building2, Globe2, Megaphone, Users, CheckCircle2, AlertTriangle, MailCheck } from 'lucide-react'
+import { Send, FileText, FileSpreadsheet, Building2, Megaphone, CheckCircle2, AlertTriangle, MailCheck } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Modal, Spinner, useToast } from '../ui'

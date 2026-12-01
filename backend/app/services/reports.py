@@ -1,7 +1,5 @@
 """Dinamika hisobotlari: Excel va PDF."""
-import html
 import io
-from datetime import date
 
 import xlsxwriter
 from reportlab.lib import colors

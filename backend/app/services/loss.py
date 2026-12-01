@@ -548,7 +548,6 @@ def build_pdf(rows: list[dict], period_text: str) -> bytes:
     sub = ParagraphStyle("s", fontName="CA", fontSize=9, leading=11, alignment=1, textColor=colors.HexColor("#475569"))
     P = lambda s, st=cell: Paragraph(s, st)  # noqa: E731
     fmt = lambda v: f"{v:,.3f}".replace(",", " ").replace(".", ",")  # noqa: E731
-    n = len(rows)
     data = [[P(HEAD[0][0], head), P(period_text, head)] + [""] * 8,
             ["", P(HEAD[1][0], head), P(HEAD[2][0], head), P(HEAD[3][0], head), P(HEAD[4][0], head), P(HEAD[5][0], head),
              P(HEAD[6][0], head), P("шундан", head), "", P("Фарқи", head)],

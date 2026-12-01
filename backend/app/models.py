@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import (JSON, BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
-                        Index, Integer, Numeric, MetaData, SmallInteger, String, Table, Text,
+                        Index, Integer, Numeric, SmallInteger, String, Table, Text,
                         UniqueConstraint)
 from sqlalchemy import func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
