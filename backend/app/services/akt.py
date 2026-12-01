@@ -463,3 +463,116 @@ def meta_filters(db: Session, allowed) -> dict:
     return {"articles": [a for a, _ in db.execute(q).all() if a], "min": mn.date().isoformat() if mn else None,
             "max": mx.date().isoformat() if mx else None}
 
+
+
+# ----------------------------------------------------------------------------- svodni yuklab olish (Excel / PDF)
+_METRICS = {"n": ("Aktlar soni", 1, 0), "summa": ("Summa, mln so'm", 1e6, 1), "kwt": ("kVt·soat, ming", 1e3, 1)}
+_TITLES = {"all": "Jami (barchasi)", "Jismoniy": "Axoli", "Yuridik": "Yuridik"}
+TOTAL_ROW = "ҲЭТ АЖ бўйича жами"
+
+
+def svod_tables(data: dict, metric: str, view: str) -> list[dict]:
+    """UI'dagi svod bloklari bilan bir xil: [{title, head, rows(total birinchi)}]."""
+    label, div, dec = _METRICS.get(metric, _METRICS["n"])
+    kinds = ["all", "Jismoniy", "Yuridik"] if view == "all" else [view if view in _TITLES else "all"]
+    sts = list(data.get("statuses") or STATUSES)
+    out = []
+    for k in kinds:
+        def val(code, st):
+            s = 0.0
+            for t, byst in (data["cells"].get(code) or {}).items():
+                if k != "all" and t != k:
+                    continue
+                for s_name, v in byst.items():
+                    if st == "_all" or s_name == st:
+                        s += v[{"n": 0, "summa": 1, "kwt": 2}.get(metric, 0)]
+            return s
+        rows = [[d["name"]] + [val(d["code"], st) / div for st in ["_all"] + sts] for d in data["districts"]]
+        tot = [TOTAL_ROW] + [sum(r[i] for r in rows) for i in range(1, len(sts) + 2)]
+        out.append({"title": _TITLES[k], "head": ["Tuman", "Jami"] + sts, "rows": [tot] + rows, "dec": dec})
+    return out
+
+
+def _fmt(v, dec):
+    if v == 0:
+        return ""
+    return f"{v:,.{dec}f}".replace(",", " ").replace(".", ",")
+
+
+def svod_xlsx(tables: list[dict], caption: str) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Svod"
+    thin = Side(style="thin", color="C9D6EA")
+    bd = Border(left=thin, right=thin, top=thin, bottom=thin)
+    ws.cell(1, 1, caption).font = Font(name="Arial", bold=True, size=12)
+    r = 3
+    for t in tables:
+        n = len(t["head"])
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=n)
+        c = ws.cell(r, 1, t["title"])
+        c.font, c.alignment = Font(name="Arial", bold=True, size=11), Alignment(horizontal="center")
+        c.fill = PatternFill("solid", fgColor={"Axoli": "E2F4E6", "Yuridik": "FFF2CC"}.get(t["title"], "DDEBF7"))
+        r += 1
+        for j, h in enumerate(t["head"], 1):
+            c = ws.cell(r, j, h)
+            c.font, c.fill, c.border = Font(name="Arial", bold=True, size=10, color="0B2A6B"), PatternFill("solid", fgColor="DDEBF7"), bd
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        r += 1
+        for i, row in enumerate(t["rows"]):
+            for j, v in enumerate(row, 1):
+                c = ws.cell(r, j, v if j == 1 else (v if v else None))
+                c.border, c.font = bd, Font(name="Arial", size=10, bold=(i == 0 or j == 2))
+                if j > 1:
+                    c.number_format = "#,##0" if t["dec"] == 0 else "#,##0.0"
+                if i == 0:
+                    c.fill = PatternFill("solid", fgColor="FFF2CC")
+            r += 1
+        r += 1
+    ws.column_dimensions["A"].width = 30
+    for j in range(2, 14):
+        ws.column_dimensions[ws.cell(1, j).column_letter].width = 16
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    bio = io.BytesIO()
+    wb.save(bio)
+    return bio.getvalue()
+
+
+def svod_pdf(tables: list[dict], caption: str) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from . import reports as RP
+    RP._fonts()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=10 * mm, rightMargin=10 * mm, topMargin=10 * mm, bottomMargin=10 * mm,
+                            title="Akt jadvali")
+    cell = ParagraphStyle("c", fontName="CA", fontSize=7.6, leading=9)
+    head = ParagraphStyle("h", parent=cell, fontName="CA-B", alignment=1)
+    num = ParagraphStyle("n", parent=cell, alignment=2)
+    numb = ParagraphStyle("nb", parent=num, fontName="CA-B")
+    ttl = ParagraphStyle("t", fontName="CA-B", fontSize=12, leading=15)
+    story = []
+    for ti, t in enumerate(tables):
+        if ti:
+            story.append(PageBreak())
+        story += [Paragraph(f"{caption} — {t['title']}", ttl), Spacer(1, 3 * mm)]
+        data = [[Paragraph(h, head) for h in t["head"]]]
+        for i, row in enumerate(t["rows"]):
+            data.append([Paragraph(row[0], ParagraphStyle("b", parent=cell, fontName="CA-B") if i == 0 else cell)] +
+                        [Paragraph(_fmt(v, t["dec"]), numb if (i == 0 or j == 0) else num) for j, v in enumerate(row[1:])])
+        first = 52 * mm
+        w = (277 * mm - first) / (len(t["head"]) - 1)
+        tb = Table(data, colWidths=[first] + [w] * (len(t["head"]) - 1), repeatRows=1)
+        tb.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .4, colors.HexColor("#c9d6ea")), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#ddebf7")),
+                                ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#fff2cc")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+        story.append(tb)
+    doc.build(story)
+    return buf.getvalue()

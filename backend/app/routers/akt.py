@@ -51,6 +51,36 @@ def svod(mode: str = "created", frm: str | None = Query(None, alias="from"), to:
     return _wrap(A.svod_live, db, allowed, frm, to)
 
 
+@router.get("/svod/download")
+def svod_download(mode: str = "created", frm: str | None = Query(None, alias="from"), to: str | None = None, date: str | None = None,
+                  metric: str = "n", view: str = "all", fmt: str = Query("xlsx", pattern="^(xlsx|pdf)$"),
+                  db: Session = Depends(get_db), user: User = Depends(need("akt.download"))):
+    if not has_perm(user, "akt.view"):
+        raise HTTPException(403, "Ruxsat yo'q")
+    allowed = _allowed(db, user)
+    if mode == "asof":
+        if not date:
+            raise HTTPException(400, "Sana kiritilmagan")
+        d = _wrap(A.svod_asof, db, allowed, date, None)
+        if d.get("empty"):
+            raise HTTPException(404, "Bu sanagacha yuklangan fayl yo'q")
+        cap = f"Akt jadvali — {date[8:10]}.{date[5:7]}.{date[:4]} holati bo'yicha ({A._METRICS.get(metric, A._METRICS['n'])[0]})"
+    else:
+        d = _wrap(A.svod_live, db, allowed, frm, to)
+        per = f"{frm or 'boshidan'} – {to or 'hozirgacha'}"
+        cap = f"Akt jadvali — yaratilgan: {per} ({A._METRICS.get(metric, A._METRICS['n'])[0]})"
+    last = A.up_out(A.last_upload(db))
+    if last:
+        cap += f" • yangilangan: {last['at'][8:10]}.{last['at'][5:7]}.{last['at'][:4]} {last['at'][11:16]}"
+    tables = A.svod_tables(d, metric, view)
+    blob = A.svod_xlsx(tables, cap) if fmt == "xlsx" else A.svod_pdf(tables, cap)
+    name = f"Akt_jadvali_{datetime.now():%d.%m.%Y}.{fmt}"
+    log(db, user.username, "akt_eksport", f"svod {fmt}")
+    db.commit()
+    return Response(blob, media_type=XLSX if fmt == "xlsx" else "application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
 @router.get("/dashboard")
 def dashboard(frm: str | None = Query(None, alias="from"), to: str | None = None, db: Session = Depends(get_db),
               user: User = Depends(need("akt.analysis"))):

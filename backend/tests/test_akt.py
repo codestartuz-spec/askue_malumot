@@ -183,3 +183,12 @@ def test_settings_districts(client, admin, clean):
     ok = client.put("/api/akt/settings", json={"districts": [*new, {"code": "55555", "name": "Vaqtincha"}]}, headers=admin)
     assert ok.status_code == 200 and len(ok.json()["districts"]) == 19
     assert client.put("/api/akt/settings", json={"districts": new}, headers=admin).status_code == 200
+
+
+def test_svod_download_xlsx_pdf(client, admin, clean):
+    _up(client, admin, [_row(1, "S1", "10207", "Jismoniy", "Yaratildi"), _row(2, "S2", "10207", "Yuridik", "Yuborildi")], stamp="01.12.2026 10:00:00")
+    for fmt, magic in (("xlsx", b"PK"), ("pdf", b"%PDF")):
+        r = client.get(f"/api/akt/svod/download?fmt={fmt}&metric=summa&view=all", headers=admin)
+        assert r.status_code == 200 and r.content[:4].startswith(magic), r.text[:200]
+    r = client.get("/api/akt/svod/download?fmt=pdf&mode=asof&date=2026-12-02", headers=admin)
+    assert r.status_code == 200

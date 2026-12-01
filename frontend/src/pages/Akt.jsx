@@ -7,7 +7,7 @@ import { useAuth } from '../auth'
 import { Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dt } from '../fmt'
 import { Donut, HBars, LineChart } from '../charts'
-import { Card, Kpi, SortTh, useSort, f0 } from '../kit'
+import { Card, DownloadSelect, Kpi, SortTh, useSort, f0 } from '../kit'
 
 // ---------------------------------------------------------------- yordamchilar
 const f1 = (v) => (v === null || v === undefined ? '—' : v.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
@@ -159,6 +159,7 @@ function Block({ kind, data, metric, onCell, cmp }) {
 }
 
 function Svod({ meta, can }) {
+  const toast = useToast()
   const last = meta.last
   const lastDay = last ? iso10(last.at) : ''
   const [mode, setMode] = useState('created')
@@ -180,6 +181,9 @@ function Svod({ meta, can }) {
     return () => { live = false }
   }, [params, mode, day])
   const open = (c) => setLst({ ...c, ...(mode === 'created' ? { from: frm, to } : {}) })
+  const exp = (fmt) => async () => {
+    try { await download(`/akt/svod/download${qs({ ...params, metric, view, fmt })}`, `Akt_jadvali.${fmt}`) } catch (e) { toast(e.message, 'err') }
+  }
   const kinds = view === 'all' ? ['all', 'Jismoniy', 'Yuridik'] : [view]
   const lt = lst && [lst.coato ? meta.districts.find((x) => x.code === lst.coato)?.name : 'Barcha tumanlar', lst.turi === 'Jismoniy' ? 'Axoli' : lst.turi, lst.status].filter(Boolean).join(' • ')
   return (
@@ -202,6 +206,7 @@ function Svod({ meta, can }) {
         <label>Ko'rsatkich: <select value={metric} onChange={(e) => setMetric(e.target.value)}>{Object.entries(MET).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
         <label>Blok: <select value={view} onChange={(e) => setView(e.target.value)}><option value="all">Hammasi</option><option value="all1">Faqat Jami</option>
           <option value="Jismoniy">Axoli</option><option value="Yuridik">Yuridik</option></select></label>
+        {can('akt.download') && <DownloadSelect options={[{ label: 'Excel (.xlsx)', run: exp('xlsx') }, { label: 'PDF (.pdf)', run: exp('pdf') }]} />}
       </div>
       {err && <div className="card pad"><Empty icon={Database}>{err}</Empty></div>}
       {!err && !d && <Spinner />}
