@@ -91,7 +91,7 @@ const sortOptions = (page) => {
 const PAGE_ICONS = [['konsentrator', Radio], ['aloqaga', WifiOff], ['tarmoqdan', Unplug], ['balans va yuk', Scale], ['obxod', Gauge], ['tafovut', ArrowLeftRight], ['billing', Receipt]]
 const pageIcon = (name = '') => (PAGE_ICONS.find(([k]) => name.toLowerCase().includes(k)) || [0, FileText])[1]
 
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind }) {
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub }) {
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
@@ -124,7 +124,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
       <div className="dyn rep upl">
         {tabBar}
         <div className="card head-card"><div className="titles"><h2 className="ttl">{title} — ma'lumot yuklash</h2>
-          <p className="sub">Respublika markazi tayyorlagan R-Dynamic PDF'ini (barcha viloyatlar, oy boshidan oxirgi sanagacha) yuklang.</p></div></div>
+          <p className="sub">{uploadSub}</p></div></div>
         <PdfUpload kind={uploadKind} />
       </div>)
   }
@@ -184,6 +184,6 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
 }
 
 export default function Republic() {
-  return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika"
+  return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika" uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
     origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" />
 }

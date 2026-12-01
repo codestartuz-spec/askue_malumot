@@ -196,7 +196,6 @@ export default function Upload() {
   const [sp, setSp] = useSearchParams()
   const { can } = useAuth()
   const tabs = [
-    can('republic.upload') && { k: 'resp', icon: Globe2, label: 'Dinamika' },
     can('ag.upload') && { k: 'ag', icon: FileBarChart2, label: 'R-AG' },
   ].filter(Boolean)
   const tab = (tabs.find((t) => t.k === sp.get('t')) || tabs[0] || {}).k

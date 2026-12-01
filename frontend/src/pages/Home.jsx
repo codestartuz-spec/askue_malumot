@@ -122,7 +122,7 @@ function PdfHome({ ep = '/home/republic', title = 'Dinamika', area = 'Tumanlar' 
   if (err) return <div className="card pad"><Empty icon={Globe2}>{err}</Empty></div>
   if (!d) return <Spinner />
   const reps = d.reports
-  if (!reps.length) return <div className="card pad"><Empty icon={Globe2}>PDF hali yuklanmagan. {title === 'R-Dinamika' ? "«R-Dinamika» → «Ma'lumot yuklash» tabidan" : `«Ma'lumot yuklash» → «${title}» bo'limidan`} yuklang.</Empty></div>
+  if (!reps.length) return <div className="card pad"><Empty icon={Globe2}>PDF hali yuklanmagan. {title === 'R-Dinamika' || title === 'Dinamika' ? `«${title}» → «Ma'lumot yuklash» tabidan` : `«Ma'lumot yuklash» → «${title}» bo'limidan`} yuklang.</Empty></div>
   const last = reps[reps.length - 1]
   const prev = reps.length > 1 ? reps[reps.length - 2] : null
   const kun = mode === 'kunlik' && !!prev
