@@ -14,7 +14,8 @@ from .republic import JAMI, _cell, _d, _join, _num
 FARQ_RE = re.compile(r"Farq:\s*(\d{2}\.\d{2}\.\d{4})\s*[-–—]\s*(\d{2}\.\d{2}\.\d{4})")
 DEFAULT_TITLE = "24.02.2023 dagi № 01-04-42-22 sonli topshiriq ijrosi bo'yicha"
 DEFAULT_REGION = "Qashqadaryo HETK"
-NG = 9                                        # guruhlar soni
+NG = 9                                        # guruhlar soni (Respublika AG; Excel/PDF hisobot shu 9 tadan)
+NG_MAX = 10                                   # Qashqadaryo AG: oxirgi «Billingda откл.Status» ustuni ham bo'lishi mumkin
 
 # Guruhlar: (kalit, qisqa nom). Kalit — c0..c8.
 GROUPS = [
@@ -27,6 +28,7 @@ GROUPS = [
     "Aloqadan chiqib ketgan — 3 oydan ortiq",
     "Kirish va chiqish simlari tutashtirilgan (peremichka)",
     "Aloqaga chiqmagan hisoblagichlar",
+    "Billingda откл. Status",
 ]
 
 
@@ -67,9 +69,12 @@ def parse_pdf(data: bytes) -> dict:
             raise ValueError("«Farq: …» sanasi topilmadi")
         start, end = _d(m.group(1)), _d(m.group(2))
         ys, xs = _lines_xy(pg)
-        if len(xs) < 2 + 2 * NG:
+        bill = any(w["text"].lower().startswith("billing") for w in ws)
+        ng = NG_MAX if bill and len(xs) >= 1 + 2 * NG_MAX else NG       # oxirgi «Billing» ustuni — faqat son (↑↓ katagi yo'q)
+        need = 1 + 2 * ng if ng == NG_MAX else 2 + 2 * ng
+        if len(xs) < need:
             raise ValueError("jadval ustunlari topilmadi")
-        xs = xs[:2 + 2 * NG] if len(xs) > 2 + 2 * NG else xs
+        xs = xs[:need] if len(xs) > need else xs
         jami = next((w for w in ws if w["text"] in JAMI and w["x0"] < xs[1]), None)
         if not jami:
             raise ValueError("«Jami» qatori topilmadi")
@@ -93,14 +98,14 @@ def parse_pdf(data: bytes) -> dict:
         title = _join(title_w) if title_w else DEFAULT_TITLE
         bx = [w for w in ws if w["text"] == "Nomi:" and 60 < w["top"] < 82]
         x_from = (bx[0]["x1"] + 8) if bx else xs[1] + 30
-        region_w = [w for w in ws if 62 < w["top"] < 80 and w["x0"] > x_from and w["x1"] < x_from + 150 and w["text"].lower() != "farq:"]
+        region_w = [w for w in ws if 62 < w["top"] < 80 and w["x0"] > x_from and w["x1"] < x_from + 150 and w["text"].lower() != "farq:" and not w["text"].isdigit()]
         region = _join(region_w) if region_w else DEFAULT_REGION
     out = []
     for r in rows:
         if not r or not r[0].strip():
             continue
         cells = []
-        for g in range(NG):
+        for g in range(ng):
             v = _cell(r[1 + 2 * g]) if 1 + 2 * g < len(r) else {"v": None}
             d = _cell(r[2 + 2 * g]) if 2 + 2 * g < len(r) else {"d": None}
             cells.append({"v": v.get("v"), "d": d.get("d") if d.get("k") == "d" else None})

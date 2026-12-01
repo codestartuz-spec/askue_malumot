@@ -8,6 +8,7 @@ import { dt } from '../fmt'
 const NAMES = { upload: "Ma'lumot yuklash", brigada_tahrir: 'Brigada tahriri', tp_biriktirish: 'TP biriktirish', "brigada_qo'shildi": "Brigada qo'shildi",
   "xodim_qo'shildi": "Xodim qo'shildi", "xodim_o'zgardi": "Xodim o'zgardi", parol: 'Parol', kirish: 'Tizimga kirdi', chiqish: 'Tizimdan chiqdi',
   kirish_xato: 'Kirish xatosi', qurilma_blok: 'Qurilma bloklandi', qurilma_ochildi: 'Qurilma ochildi', qurilma_chiqarish: 'Qurilmadan chiqarildi',
+  agq_yuklash: 'Qashqadaryo AG PDF yuklandi', agq_ochirish: "Qashqadaryo AG ma'lumoti o'chirildi", telegram_agq: 'Qashqadaryo AG Telegramga yuborildi',
   ag_yuklash: 'AG PDF yuklandi', ag_ochirish: "AG ma'lumoti o'chirildi", telegram_ag: 'AG Telegramga yuborildi',
   nation_yuklash: 'Respublika PDF yuklandi', nation_ochirish: "Respublika ma'lumoti o'chirildi", telegram_nation: 'Respublika Telegramga yuborildi',
   loss_saqlash: "Yo'qotishlar jadvali saqlandi", loss_ochirish: "Yo'qotishlar jadvali o'chirildi", loss_sozlama: "Yo'qotishlar sozlamasi",

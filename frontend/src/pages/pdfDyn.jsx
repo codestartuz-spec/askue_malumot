@@ -78,7 +78,7 @@ export const isBlocked = (st) => !!st.err || (st.mode === 'kunlik' && !!st.data 
 export function PdfEmpty({ st, perm, tab, icon, uploadTo }) {
   const { can } = useAuth()
   const { data, err, mode } = st
-  const upload = (label) => can(`${perm}.upload`) && <div style={{ marginTop: 10 }}><Link className="btn primary" to={uploadTo || `/yuklash?t=${tab}`}><UploadCloud size={16} />{label}</Link></div>
+  const upload = (label) => can(`${perm}.upload`) && <div style={{ marginTop: 10 }}><Link className="btn primary" to={uploadTo || `/ag?t=yuklash&u=${tab}`}><UploadCloud size={16} />{label}</Link></div>
   if (err) return <div className="card pad"><Empty icon={icon}>{err}{upload('PDF yuklash')}</Empty></div>
   if (data && mode === 'kunlik' && !data.a) {
     return <div className="card pad"><Empty icon={GitCompareArrows}>Kunlik solishtirish uchun kamida ikkita sananing PDF'i kerak — hozir faqat bitta ({dmy(data.b)}) yuklangan.{upload('Yangi PDF yuklash')}</Empty></div>

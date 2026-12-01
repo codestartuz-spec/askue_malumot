@@ -243,3 +243,9 @@ Migratsiya `0007_akt` (5 ta jadval) `deploy.sh` da avtomatik bajariladi.
 - Area / Details fayllarini yuklash (yuklashlar tarixi bilan) **CAS Dinamika → «Ma'lumot yuklash»** tabiga ko'chirildi (ruxsat: `data.upload`). «Ma'lumot yuklash» bo'limida endi faqat PDF yuklashlar qoldi: Dinamika, R-Dinamika, R-AG.
 - **R-Dinamika:** sahifa tablari CAS Dinamikadagidek (ikonkali, bir xil dizayn) bo'ldi; Dinamika sahifasi ham shu dizaynda. R-Dinamika PDF yuklash (yuklangan sanalar bilan) **R-Dinamika → «Ma'lumot yuklash»** tabiga ko'chirildi (ruxsat: `nation.upload`); «Ma'lumot yuklash» bo'limida endi Dinamika va R-AG qoldi.
 - **Dinamika:** PDF yuklash ham **Dinamika → «Ma'lumot yuklash»** tabiga ko'chirildi (ruxsat: `republic.upload`). «Ma'lumot yuklash» bo'limida (Boshqaruv) endi faqat R-AG qoldi.
+
+## v19 — R-AG: Respublika AG + Qashqadaryo AG, bitta bo'lim
+- **R-AG** endi bitta bo'lim, tab menyusi (CAS Dinamikadagidek): **Respublika AG** · **Qashqadaryo AG** · **Ma'lumot yuklash**. «Ma'lumot yuklash» tabida ikki qism: Respublika AG PDF va Qashqadaryo AG PDF (har birida yuklangan sanalar, ko'rish/yuklab olish/o'chirish).
+- Alohida «Ma'lumot yuklash» menyu bandi olib tashlandi (`/yuklash` → `/ag?t=yuklash`).
+- Qashqadaryo AG: tumanlar kesimida (Yakkabog' TETK, Ko'kdala TETK, …); jadvalda oxirgi **«Billingda откл.Status»** ustuni ham o'qiladi va ko'rsatiladi (PDF/Excel yuklab olishda dizayn Respublika AG bilan bir xil — 9 guruh). Kunlik/Boshidan rejimlari, Telegramga yuborish, asl PDF — Respublika AG kabi.
+- Backend: `/api/agq/*` (jadval `agq_reports`, migratsiya `0008_agq`), ruxsatlar `agq.view`, `agq.upload`, `agq.original` (mavjud `ag.*` ruxsati bor xodimlarga bir marta avtomatik beriladi). Parser PDF ichidagi ortiqcha raqamni (46357) hudud nomidan chiqarib tashlaydi.

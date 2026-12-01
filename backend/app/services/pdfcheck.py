@@ -91,7 +91,7 @@ def _main(kind: str) -> None:
         with pdfplumber.open(__import__("io").BytesIO(data)) as pdf:
             if len(pdf.pages) > settings.max_pdf_pages:
                 raise ValueError(f"PDF sahifalari juda ko'p (>{settings.max_pdf_pages})")
-        if kind == "ag":
+        if kind in ("ag", "agq"):
             from . import ag
             res = ag.parse_pdf(data)
         elif kind == "nation":

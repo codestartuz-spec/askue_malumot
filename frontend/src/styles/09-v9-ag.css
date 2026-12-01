@@ -39,3 +39,5 @@
 .agd b{font-weight:800;margin-right:3px;font-size:1.05em}
 .agd.up{color:#ff0000}.agd.dn{color:#0000ff}
 @media (max-width:720px){.ag-mal{font-size:18px}.ag .head-card .ttl{font-size:14.5px}}
+
+.ag-useg{margin:0 0 12px;max-width:max-content}

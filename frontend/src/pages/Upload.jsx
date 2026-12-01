@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Eye, Download, UploadCloud, FileArchive, CheckCircle2, XCircle, Clock, Loader2, AlertTriangle, CalendarDays, X, Rocket, Server, Globe2, FileText, Trash2, FileBarChart2 } from 'lucide-react'
-import { api, download, openFile, qs, uploadForm } from '../api'
+import { Eye, Download, UploadCloud, FileArchive, CheckCircle2, XCircle, Clock, Loader2, AlertTriangle, CalendarDays, X, Rocket, Server, Globe2, FileText, Trash2, FileBarChart2, MapPinned } from 'lucide-react'
+import { api, download, openFile, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, useToast } from '../ui'
 import { dmy, dt, num } from '../fmt'
@@ -93,9 +92,12 @@ const PDF_KINDS = {
   nation: { base: '/nation', icon: Globe2, label: 'R-Dinamika', noun: 'respublika', unit: 'viloyat', col: 'Jadvallar', perm: 'nation.original',
     hint: 'R-Dynamic_01.11.2026--27.11.2026.pdf — oy boshidan oxirgi sanagacha (barcha viloyatlar)',
     info: "PDF ichidagi «Жами» va 14 viloyat qatori hamda sana avtomatik o'qiladi (1, 2, 3, 4, 6, 7 va 9-sahifalar; diagramma va SmartApp sahifalari o'tkazib yuboriladi). Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
-  ag: { base: '/ag', icon: FileBarChart2, label: 'R-AG', noun: 'AG', unit: 'hudud', col: 'Hududlar', perm: 'ag.original',
-    hint: 'Qashqadaryo_HETK_AG19-20.02.2023--17.11.2026.pdf — boshlang\'ich sanadan oxirgi sanagacha',
+  ag: { base: '/ag', icon: FileBarChart2, label: 'Respublika AG', noun: 'AG', unit: 'hudud', col: 'Hududlar', perm: 'ag.original',
+    hint: 'AG19-Dynamic_20.02.2023--01.12.2026.pdf — boshlang\'ich sanadan oxirgi sanagacha (barcha HETK)',
     info: "PDF ichidagi «Farq: 20.02.2023 - 17.11.2026» sanasi va barcha hududlar qatori avtomatik o'qiladi. Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
+  agq: { base: '/agq', icon: MapPinned, label: 'Qashqadaryo AG', noun: 'AG', unit: 'tuman', col: 'Tumanlar', perm: 'agq.original',
+    hint: 'Qashqadaryo_HETK_AG19-20.02.2023--01.12.2026.pdf — boshlang\'ich sanadan oxirgi sanagacha (tumanlar kesimida)',
+    info: "PDF ichidagi «Farq: 20.02.2023 - 01.12.2026» sanasi va Qashqadaryo HETK tumanlari qatori (oxirgi «Billingda откл.Status» ustuni bilan) avtomatik o'qiladi. Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
 }
 
 export function PdfUpload({ kind }) {
@@ -190,26 +192,6 @@ export function PdfUpload({ kind }) {
       <b>{dmy(ask.end)}</b> sanadagi {K.label.toLowerCase()} ({ask.filename}) o'chiriladi: jadval ma'lumoti va serverdagi PDF fayl. Qaytarib bo'lmaydi.
       <small className="hint">Kunlik solishtirish endi oldingi sanalar bilan hisoblanadi.</small></Confirm>}
   </>)
-}
-
-export default function Upload() {
-  const [sp, setSp] = useSearchParams()
-  const { can } = useAuth()
-  const tabs = [
-    can('ag.upload') && { k: 'ag', icon: FileBarChart2, label: 'R-AG' },
-  ].filter(Boolean)
-  const tab = (tabs.find((t) => t.k === sp.get('t')) || tabs[0] || {}).k
-  const sub = { nation: "Respublika markazi tayyorlagan R-Dynamic PDF'ini (barcha viloyatlar, oy boshidan oxirgi sanagacha) yuklang.",
-    resp: "Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang.",
-    ag: "AG (Aloqadan chiqib ketgan hisoblagichlar va hodisalar) dinamikasi PDF'ini yuklang: «Farq: 20.02.2023 - …»." }
-  return (
-    <div className="upl">
-      {tabs.length > 1 && <div className="tabs" role="tablist">
-        {tabs.map((t) => <button key={t.k} role="tab" className={`tab ${tab === t.k ? 'on' : ''}`} onClick={() => setSp({ t: t.k }, { replace: true })}><t.icon size={18} /><span>{t.label}</span></button>)}
-      </div>}
-      {tab ? <><div className="card head-card"><div className="titles"><h2 className="ttl">{PDF_KINDS[tab].label}</h2><p className="sub">{sub[tab]}</p></div></div><PdfUpload key={tab} kind={tab} /></> : <div className="card pad denied">Bu bo'limga kirish uchun ruxsat berilmagan.</div>}
-    </div>
-  )
 }
 
 export function DailyUpload() {

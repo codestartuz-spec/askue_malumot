@@ -340,6 +340,18 @@ class AgReport(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class AgqReport(Base):
+    """AG dinamikasi — Qashqadaryo HETK (tumanlar kesimida): har bir yuklangan PDF. Tuzilishi AgReport bilan bir xil."""
+    __tablename__ = "agq_reports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    end_date: Mapped[date] = mapped_column(Date, unique=True)
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    uploaded_by: Mapped[str] = mapped_column(String(64), default="")
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class DailyBatch(Base):
     """Kunlik topshiriq: bir kunda yuklangan 5 ta Excel fayl va ulardan tayyorlangan jadvallar (alohida bo'lim)."""
     __tablename__ = "daily_batches"

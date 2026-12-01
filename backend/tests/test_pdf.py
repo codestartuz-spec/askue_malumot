@@ -262,3 +262,30 @@ def test_filename_render_is_safe():
     assert "/" not in out and "\\" not in out and out.endswith(".pdf")
     assert F.render("{asl}", F.context("2026-11-23"), "pdf", "Zaxira") == "Zaxira.pdf"      # bo'sh natija → zaxira nom
     assert len(F.render("x" * 500, ctx, "pdf")) <= F.MAX_LEN + 4
+
+
+AGQ = FIX / "agq_2026-12-01.pdf"
+
+
+def test_agq_parse_billing_column():
+    rep = pdfcheck.parse_isolated("agq", AGQ.read_bytes())
+    assert len(rep["total"]) == 10 and len(rep["rows"]) == 17
+    for g in range(1, 10):                      # tumanlar yig'indisi = Jami (Billing ustuni ham)
+        assert sum(r["cells"][g]["v"] or 0 for r in rep["rows"]) == rep["total"][g]["v"], g
+    assert rep["total"][9]["d"] is None
+
+
+def test_agq_flow_and_separation(client, make_user, admin):
+    _, h = make_user(["agq.upload", "agq.view", "agq.original", "report.download"])
+    r = client.post("/api/agq/upload", files=_files(AGQ), headers=h)
+    assert r.status_code == 200, r.text
+    assert [x["end"] for x in client.get("/api/agq", headers=h).json()] == ["2026-12-01"]
+    d = client.get("/api/agq/compare?mode=oy", headers=h).json()
+    assert len(d["rows"]) == 17 and d["cur"]["c9"] == 3928
+    for fmt, magic in (("pdf", b"%PDF"), ("xlsx", b"PK"), ("orig", b"%PDF")):
+        x = client.get(f"/api/agq/download?fmt={fmt}&mode=oy", headers=h)
+        assert x.status_code == 200 and x.content[:4].startswith(magic), fmt
+    # R-AG (Respublika) jadvaliga ta'sir qilmaydi, ruxsatlar alohida
+    _, h2 = make_user(["ag.view"])
+    assert all(x["end"] != "2026-12-01" for x in client.get("/api/ag", headers=h2).json())
+    assert client.get("/api/agq", headers=h2).status_code == 403
