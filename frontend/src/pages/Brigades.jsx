@@ -24,10 +24,10 @@ function EditModal({ brigade, espId, onClose, onSaved }) {
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
   return (
-    <Modal icon={isNew ? Plus : Pencil} title={isNew ? 'Yangi brigada' : `Brigadani tahrirlash`} onClose={onClose}
+    <Modal icon={isNew ? Plus : Pencil} title={isNew ? 'Yangi UB bo\'limi' : `UB bo'limini tahrirlash`} onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={busy || !name.trim() || (isNew && !espSel)} onClick={save}>Saqlash</button></>}>
       {isNew && !espId && <label className="field"><span>Tuman</span><select value={espSel} onChange={(e) => setEspSel(e.target.value)}><option value="">Tumanni tanlang</option>{boot.esps.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></label>}
-      <label className="field"><span>Brigada nomi</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: 1-brigada" /></label>
+      <label className="field"><span>UB bo'limi nomi</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: 1-UB" /></label>
       <div className="field"><span>Mas'ul xodimlar</span>
         <div className="members-edit">
           {members.map((m, i) => (
@@ -82,7 +82,7 @@ function TrModal({ brigade, espId, brigades, canAssign, onClose, onSaved }) {
         <div className="foot-info">Jami: {data ? num(data.total) : '…'} ta{count ? ` • tanlangan: ${num(count)}` : ''}</div>
         {canAssign && (<>
           <select value={target} onChange={(e) => setTarget(e.target.value)} className="sel-sm">
-            <option value="">Qaysi brigadaga?</option>
+            <option value="">Qaysi UB bo'limiga?</option>
             {targets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             {bid !== 0 && <option value="0">Biriktirmaslik</option>}
           </select>
@@ -143,20 +143,20 @@ export default function Brigades() {
   return (
     <div className="brig">
       <div className="card head-card">
-        <div className="titles"><h2 className="ttl">Brigadalar va mas'ul xodimlar</h2>
-          <p className="sub">Brigada nomi, xodimlari va TP biriktirishlari saqlanib qoladi — yangi fayl yuklanganda ular o'zgarmaydi.</p></div>
+        <div className="titles"><h2 className="ttl">UB bo'limlari va mas'ul xodimlar</h2>
+          <p className="sub">UB bo'limi nomi, xodimlari va TP biriktirishlari saqlanib qoladi — yangi fayl yuklanganda ular o'zgarmaydi.</p></div>
         <div className="filters">
           <label className="filter"><span><MapPin size={15} />Hudud nomi:</span>
             <select value={esp} onChange={(e) => setEsp(e.target.value)}>
               <option value="">Barcha tumanlar</option>{boot.esps.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></label>
-          <label className="filter"><span><HardHat size={15} />Brigada:</span>
+          <label className="filter"><span><HardHat size={15} />UB bo'limi:</span>
             <select value={bid} onChange={(e) => setBid(e.target.value)}>
-              <option value="">Barcha brigadalar</option>
+              <option value="">Barcha UB bo'limlari</option>
               {opts.map((b) => <option key={b.id} value={b.id}>{b.name}{!esp ? ` — ${b.esp}` : ''}</option>)}
               {(data?.unassigned?.length > 0) && <option value="0">Biriktirilmagan TP'lar</option>}</select></label>
           {(esp || bid) && <button className="btn ghost sm" onClick={() => setEsp('')}><X size={15} />Filtrni tozalash</button>}
           <div className="spacer" />
-          {can('brigade.edit') && <button className="btn primary" onClick={() => setEdit('new')}><Plus size={17} />Yangi brigada</button>}
+          {can('brigade.edit') && <button className="btn primary" onClick={() => setEdit('new')}><Plus size={17} />Yangi UB bo'limi</button>}
         </div>
       </div>
 
@@ -164,13 +164,13 @@ export default function Brigades() {
         <>
           {groups.map((g) => (
             <section key={g.id} className="b-sec">
-              {!esp && <h3 className="b-sec-title"><MapPin size={17} />{g.label}<span>{g.items.length} ta brigada</span></h3>}
+              {!esp && <h3 className="b-sec-title"><MapPin size={17} />{g.label}<span>{g.items.length} ta UB bo'limi</span></h3>}
               <div className="b-grid">
                 {g.un && (
                   <div className="b-card unassigned" style={{ animationDelay: '0ms' }}>
                     <div className="b-top"><div className="b-icon warn"><AlertTriangle size={22} /></div><div><h3>Biriktirilmagan</h3><small>{g.label}</small></div></div>
                     <div className="b-stats"><div><Cpu size={15} /><b>{num(g.un.tp_count)}</b> TP</div><div><Gauge size={15} /><b>{num(g.un.meter_count)}</b> hisoblagich</div></div>
-                    <p className="b-note">Mas'ul xodimi ko'rsatilmagan TP'lar. Ularni brigadaga biriktirish mumkin.</p>
+                    <p className="b-note">Mas'ul xodimi ko'rsatilmagan TP'lar. Ularni UB bo'limiga biriktirish mumkin.</p>
                     <div className="b-actions"><button className="btn amber" onClick={() => setTrs({ brigade: null, espId: g.id })}><Link2 size={16} />{can('brigade.assign') ? 'Biriktirish' : "Ko'rish"}</button></div>
                   </div>)}
                 {g.items.map((b) => (
@@ -187,7 +187,7 @@ export default function Brigades() {
                   </div>))}
               </div>
             </section>))}
-          {groups.length === 0 && <div className="card"><Empty icon={HardHat}>Brigada topilmadi. Ma'lumot yuklangach avtomatik yaratiladi.</Empty></div>}
+          {groups.length === 0 && <div className="card"><Empty icon={HardHat}>UB bo'limi topilmadi. Ma'lumot yuklangach avtomatik yaratiladi.</Empty></div>}
         </>)}
       {edit && <EditModal brigade={edit === 'new' ? null : edit} espId={edit !== 'new' ? edit.esp_id : (esp ? Number(esp) : 0)} onClose={() => setEdit(null)} onSaved={afterSave} />}
       {trs && data && <TrModal brigade={trs.brigade} espId={trs.espId} brigades={data.items.filter((b) => b.esp_id === trs.espId)} canAssign={can('brigade.assign')} onClose={() => setTrs(null)} onSaved={afterSave} />}

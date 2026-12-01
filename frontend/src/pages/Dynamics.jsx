@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Radio, WifiOff, Gauge, UploadCloud, Download, FileSpreadsheet, FileText, Send, ChevronDown } from 'lucide-react'
+import { Radio, WifiOff, Gauge, UploadCloud, Download, FileSpreadsheet, FileText, Send, ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { download, qs } from '../api'
 import { useAuth } from '../auth'
 import { useToast } from '../ui'
 import DynPage from './DynPage'
 import SendReport from './SendReport'
 import { DailyUpload } from './Upload'
+import AppSettings from './AppSettings'
 
 const TABS = [
   { k: 'konsentrator', label: 'Konsentratorlar', icon: Radio, perm: 'view.konsentrator' },
   { k: 'aloqa', label: 'Aloqadan chiqib ketgan hisoblagichlar', icon: WifiOff, perm: 'view.aloqa' },
   { k: 'obxod', label: '48 soat obxod', icon: Gauge, perm: 'view.obxod' },
   { k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, perm: 'data.upload' },
+  { k: 'umumiy', label: 'Umumiy sozlamalar', icon: SlidersHorizontal, perm: 'settings.manage' },
 ]
 
 export default function Dynamics() {
@@ -61,6 +63,7 @@ export default function Dynamics() {
     </div>
   )
 
+  if (table === 'umumiy') return <div className="settings">{tabBar}<AppSettings /></div>
   if (table === 'yuklash') return <div className="upl">{tabBar}<DailyUpload /></div>
 
   return (

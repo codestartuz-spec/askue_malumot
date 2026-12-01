@@ -97,7 +97,7 @@ function UserModal({ u, catalog, presets, onClose, onSaved }) {
       </div>
       {u?.is_super ? <small className="hint">Sadmin barcha ruxsatlarga ega — ularni o'zgartirib bo'lmaydi.</small> : (<>
         <PermEditor catalog={catalog} presets={presets} value={f.perms} onChange={(perms) => setF({ ...f, perms })} /></>)}
-      <small className="hint">Bog'liq ruxsatlar avtomatik belgilanadi (masalan, brigadani tahrirlash uchun «Brigadalar sahifasi» kerak). Ruxsat berilmasa — sahifa menyuda ko'rinmaydi va server ham so'rovni rad etadi.</small>
+      <small className="hint">Bog'liq ruxsatlar avtomatik belgilanadi (masalan, UB bo'limini tahrirlash uchun «UB bo'limlari sahifasi» kerak). Ruxsat berilmasa — sahifa menyuda ko'rinmaydi va server ham so'rovni rad etadi.</small>
     </Modal>
   )
 }

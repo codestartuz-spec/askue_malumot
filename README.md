@@ -249,3 +249,8 @@ Migratsiya `0007_akt` (5 ta jadval) `deploy.sh` da avtomatik bajariladi.
 - Alohida «Ma'lumot yuklash» menyu bandi olib tashlandi (`/yuklash` → `/ag?t=yuklash`).
 - Qashqadaryo AG: tumanlar kesimida (Yakkabog' TETK, Ko'kdala TETK, …); jadvalda oxirgi **«Billingda откл.Status»** ustuni ham o'qiladi va ko'rsatiladi (PDF/Excel yuklab olishda dizayn Respublika AG bilan bir xil — 9 guruh). Kunlik/Boshidan rejimlari, Telegramga yuborish, asl PDF — Respublika AG kabi.
 - Backend: `/api/agq/*` (jadval `agq_reports`, migratsiya `0008_agq`), ruxsatlar `agq.view`, `agq.upload`, `agq.original` (mavjud `ag.*` ruxsati bor xodimlarga bir marta avtomatik beriladi). Parser PDF ichidagi ortiqcha raqamni (46357) hudud nomidan chiqarib tashlaydi.
+
+## v20 — UB bo'limlari va Umumiy sozlamalar
+- «Brigadalar» → **UB bo'limlari** (menyu, sahifa matnlari, ruxsatlar nomi) va u «ASKUE ma'lumoti» bo'limiga (Xarita ostiga) ko'chirildi. Ruxsat kodlari (`brigade.*`) o'zgarmadi.
+- **Umumiy sozlamalar** tabi Sozlamalar sahifasidan **CAS Dinamika → «Umumiy sozlamalar»** tabiga ko'chirildi (ruxsat: `settings.manage`).
+- Qashqadaryo AG yuklashi navbatda qolib ketishi tuzatildi (worker `agq` turini yuklamagan edi); navbatdagi/osilib qolgan yuklashni «×» bilan bekor qilish mumkin.
