@@ -1,12 +1,13 @@
 // «Kunlik topshiriq» — alohida bo'lim: 5 ta Excel fayl → jadvallar va nomma-nom topshiriq fayli.
 // Tablar: Fayl yuklash · Arxiv · Sozlamalar (boshqa bo'limlardan mustaqil).
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Archive, ArrowDown, ArrowUp, CheckCircle2, ClipboardList, Clock, Download, Eye, FileArchive, FileSpreadsheet, Image as ImageIcon, Loader2, Megaphone, Package, RefreshCw, Save, Send, Settings2, Trash2, UploadCloud, X, AlertTriangle, MailCheck } from 'lucide-react'
 import { api, download, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Confirm, Empty, Modal, Spinner, useToast } from '../ui'
 import { dmy, dt, num } from '../fmt'
+import { SortMark, headCols, sortAttrs, sortRows, useColSort } from '../kit'
 
 const KINDS = [
   { k: 'area', label: 'AreaInformationReport', hint: 'area' },
@@ -25,6 +26,14 @@ const mb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max
 
 /* ------------------------------------------------------------------ jadval (skrinshotdagi dizayn) */
 function DailyTable({ tb, region, date }) {
+  const sort = useColSort()
+  const sc = useMemo(() => headCols(tb.head), [tb])
+  const rows = useMemo(() => {
+    const k = sort.s?.k
+    if (k === undefined) return tb.rows
+    const key = k > 0 ? tb.cols[k - 1]?.k : null
+    return sortRows(tb.rows, sort.s, (r) => (key ? r.v[key] || 0 : r.name))
+  }, [tb, sort.s])
   const cls = (h) => [...(h.c || '').split(' ').filter(Boolean).map((x) => 'h-' + x), h.rot && 'rot', h.it && 'it'].filter(Boolean).join(' ')
   return (
     <div className="card tcard daily-card">
@@ -32,10 +41,10 @@ function DailyTable({ tb, region, date }) {
       <div className="tbl-scroll">
         <table className={`dyn-table daily-table dt-${tb.key}`}>
           <thead>{tb.head.map((hr, i) => (
-            <tr key={i}>{hr.map((h, j) => <th key={j} rowSpan={h.rs} colSpan={h.cs} className={cls(h)}><span>{h.l}</span></th>)}</tr>))}</thead>
+            <tr key={i}>{hr.map((h, j) => <th key={j} rowSpan={h.rs} colSpan={h.cs} {...sortAttrs(sort, sc[i][j])} className={cls(h)}><span>{h.l}</span><SortMark sort={sort} k={sc[i][j]} /></th>)}</tr>))}</thead>
           <tbody>
             <tr className="total"><td className="name">Jami</td>{tb.cols.map((c) => <td key={c.k} className={`n ${c.c ? 'c-' + c.c : ''}`}>{num(tb.total[c.k]) === '0' ? '' : num(tb.total[c.k])}</td>)}</tr>
-            {tb.rows.map((r) => (
+            {rows.map((r) => (
               <tr key={r.name}><td className="name">{r.name}</td>
                 {tb.cols.map((c) => <td key={c.k} className={`n ${c.c ? 'c-' + c.c : ''} ${c.cream ? 'cream' : ''}`}>{r.v[c.k] ? num(r.v[c.k]) : ''}</td>)}</tr>))}
           </tbody>

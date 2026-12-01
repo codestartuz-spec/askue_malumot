@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Globe2, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, ArrowUpDown, ArrowDown, ArrowUp, Trophy } from 'lucide-react'
+import { Globe2, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Modal, Spinner, useToast } from '../ui'
 import { dmy } from '../fmt'
 import { Cell } from './DynPage'
+import { SortMark, colValue, headCols, sortAttrs, sortRows, useColSort } from '../kit'
 import { PdfUpload } from './Upload'
 import { PdfEmpty, PdfFilters, isBlocked, usePdfDyn } from './pdfDyn'
 
@@ -70,24 +71,7 @@ export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qa
 }
 
 // Qashqadaryo (tumanlar) va Respublika (viloyatlar) dinamikasi — bir xil jadval sahifasi.
-// rank: viloyatlar reytingi (ustun bo'yicha saralash va o'rin 1…14) va Qashqadaryo qatorini ajratish.
-const NUM_KEY = (m) => (m.startsWith('c') ? +m.slice(1) : null)
-const sortOptions = (page) => {
-  const lab = page.labels || []
-  const out = []
-  const seen = new Set()
-  page.cols.forEach((c) => {
-    if (c.t === 'n' && !seen.has(c.m)) { seen.add(c.m); out.push({ k: `n:${c.m}`, label: lab[NUM_KEY(c.m)] || c.m, val: (r) => r.cur[c.m] || 0 }) }
-    if (c.t === 't' && !seen.has(c.m)) {
-      seen.add(c.m)
-      const i = NUM_KEY(c.m.replace('t', 'c'))
-      out.push({ k: `t:${c.m}`, label: `${lab[i - 1] || c.m} — %`, val: (r) => parseFloat(String(r.cur[c.m] || '0').replace(',', '.')) || 0 })
-    }
-    if (c.t === 'p') out.push({ k: `p:${c.num}`, label: `${lab[NUM_KEY(c.num)] || c.num} — %`, val: (r) => (r.cur[c.den] > 0 ? (r.cur[c.num] || 0) / r.cur[c.den] : 0) })
-  })
-  return out
-}
-
+// Har qanday ustun sarlavhasiga bosib saralash mumkin. rank: saralanganda o'rin raqami (1…14) chiqadi va Qashqadaryo qatori ajratiladi.
 const PAGE_ICONS = [['konsentrator', Radio], ['aloqaga', WifiOff], ['tarmoqdan', Unplug], ['balans va yuk', Scale], ['obxod', Gauge], ['tafovut', ArrowLeftRight], ['billing', Receipt]]
 const pageIcon = (name = '') => (PAGE_ICONS.find(([k]) => name.toLowerCase().includes(k)) || [0, FileText])[1]
 
@@ -98,21 +82,20 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
   const st = usePdfDyn(base, fileLabel)
   const { data, mode } = st
   const [pn, setPn] = useState(null)
-  const [sk, setSk] = useState('')
-  const [dir, setDir] = useState(-1)
+  const sort = useColSort()
   const cur = data ? (data.pages.find((p) => p.n === pn) || data.pages[0]) : null
-  const opts = useMemo(() => (rank && cur ? sortOptions(cur) : []), [rank, cur])
-  const so = opts.find((o) => o.k === sk)
+  const sc = useMemo(() => (cur ? headCols(cur.head) : []), [cur])
   const rows = useMemo(() => {
     const r = (cur?.rows || []).map((x, i) => ({ ...x, _i: i }))
-    if (!so) return r.map((x) => ({ ...x, rk: 0 }))
-    const sorted = [...r].sort((a, b) => dir * (so.val(a) - so.val(b)) || a._i - b._i)
-    return sorted.map((x, i) => ({ ...x, rk: i + 1 }))
-  }, [cur, so, dir])
+    const k = sort.s?.k
+    if (!cur || k === undefined) return r.map((x) => ({ ...x, rk: 0 }))
+    const col = k > 0 ? cur.cols[k - 1] : null
+    return sortRows(r, sort.s, (x) => (col ? colValue(col, x) : x.name)).map((x, i) => ({ ...x, rk: rank ? i + 1 : 0 }))
+  }, [cur, sort.s, rank])
   const canView = !uploadKind || can(`${perm}.view`)
   const canUp = !!uploadKind && can(`${perm}.upload`)
   const onUp = canUp && (sp.get('t') === 'yuklash' || !canView)
-  const items = [...(canView && data && cur ? data.pages.map((p) => ({ k: `p${p.n}`, label: p.short, icon: pageIcon(p.short), on: !onUp && p.n === cur.n, go: () => { setSp({}, { replace: true }); setPn(p.n); setSk(''); if (onUp) st.load() } })) : []),
+  const items = [...(canView && data && cur ? data.pages.map((p) => ({ k: `p${p.n}`, label: p.short, icon: pageIcon(p.short), on: !onUp && p.n === cur.n, go: () => { setSp({}, { replace: true }); setPn(p.n); sort.clear(); if (onUp) st.load() } })) : []),
     ...(canUp ? [{ k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, on: onUp, go: () => setSp({ t: 'yuklash' }, { replace: true }) }] : [])]
   const tabBar = items.length > 0 && (
     <div className="tabs" role="tablist">
@@ -139,27 +122,13 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         <PdfFilters st={st} region={region} perm={perm} firstLabel="Oy boshidan" origHint={origHint} images={images} />
       </div>
       {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} uploadTo={uploadKind ? `?t=yuklash` : undefined} /> : (<>
-        {rank && opts.length > 0 && (
-          <div className="card rank-bar">
-            <Trophy size={17} />
-            <label><span>Viloyatlar reytingi:</span>
-              <select value={sk} onChange={(e) => { setSk(e.target.value); setDir(-1) }}>
-                <option value="">Ro'yxat tartibida (reytingsiz)</option>
-                {opts.map((o) => <option key={o.k} value={o.k}>{o.label}</option>)}
-              </select></label>
-            {so && <div className="seg">
-              <button className={dir === -1 ? 'on' : ''} onClick={() => setDir(-1)}><ArrowDown size={15} />Eng ko'pdan</button>
-              <button className={dir === 1 ? 'on' : ''} onClick={() => setDir(1)}><ArrowUp size={15} />Eng kamdan</button></div>}
-            {so && <button className="btn ghost sm" onClick={() => setSk('')}><ArrowUpDown size={14} />Tozalash</button>}
-            <small className="mut">{so ? `«${so.label}» bo'yicha 1 dan ${rows.length} gacha o'rin` : "Ustunni tanlang — viloyatlar o'rin raqami bilan saralanadi. Qashqadaryo qatori ajratib ko'rsatiladi."}</small>
-          </div>)}
         <div className="card tcard">
           <div className="tbl-scroll">
             <table className={`dyn-table t-${cur.key}`}>
               <thead>
                 {cur.head.map((hr, i) => (
                   <tr key={i}>{hr.map((h, j) => (
-                    <th key={j} rowSpan={h.rs} colSpan={h.cs} className={((i === 0 && j === 0 ? 'h-name ' : '') + (h.c || '')).split(' ').filter(Boolean).map((c) => (c === 'h-name' ? 'h-name' : 'h-' + c)).join(' ').replace('h-name', 'h-h-name')}><span>{h.l}</span></th>))}</tr>))}
+                    <th key={j} rowSpan={h.rs} colSpan={h.cs} {...sortAttrs(sort, sc[i]?.[j])} className={((i === 0 && j === 0 ? 'h-name ' : '') + (h.c || '')).split(' ').filter(Boolean).map((c) => (c === 'h-name' ? 'h-name' : 'h-' + c)).join(' ').replace('h-name', 'h-h-name')}><span>{h.l}</span><SortMark sort={sort} k={sc[i]?.[j]} /></th>))}</tr>))}
               </thead>
               <tbody>
                 <tr className="total">

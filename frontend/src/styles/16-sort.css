@@ -1,0 +1,7 @@
+/* Ustun sarlavhasiga bosib saralash (ASKUE ma'lumoti jadvallari) */
+th[data-srt]{cursor:pointer;user-select:none;position:relative}
+th[data-srt]:hover{filter:brightness(.94)}
+th[data-srt] .sm{position:absolute;top:3px;right:3px;opacity:.32;color:#6b7c95;pointer-events:none;transition:opacity .15s}
+th[data-srt]:hover .sm{opacity:.8}
+th[data-srt="on"] .sm{opacity:1;color:#1d6fff}
+th[data-srt="on"]{box-shadow:inset 0 -3px 0 #1d6fff}

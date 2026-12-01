@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { TABLES, METRIC_TITLES } from '../tables'
 import { Empty, Modal, Pager, Spinner, useCountUp, useDebounced, useToast } from '../ui'
 import { dmy, num, pct } from '../fmt'
+import { SortMark, colValue, headCols, sortAttrs, sortRows, useColSort } from '../kit'
 
 // Asl PDF'dagi och sariq «soni» ustunlari (1-asosli tartib raqami)
 const CREAM = { konsentrator: new Set([7, 9, 11, 13, 15]), aloqa: new Set([1, 10, 12, 14, 16]) }
@@ -133,7 +134,16 @@ export default function DynPage({ table, esp, setEsp, from, setFrom, to, setTo, 
   const espName = data?.esp?.label || boot?.region_name || ''
   const dates = data?.dates || []
   const byBrigade = !!esp
-  const rows = data?.rows || []
+  const sort = useColSort()
+  const sc = useMemo(() => headCols(cfg.head), [cfg])
+  useEffect(() => { sort.clear() }, [table, esp, sort.clear])
+  const rows = useMemo(() => {
+    const r = data?.rows || []
+    const k = sort.s?.k
+    if (k === undefined) return r
+    const col = k > 0 ? cfg.cols[k - 1] : null
+    return sortRows(r, sort.s, (x) => (col ? colValue(col, x) : x.name))
+  }, [data, sort.s, cfg])
   const canDrill = can('drill.view')
 
   const openDrill = (col, row) => {
@@ -190,7 +200,7 @@ export default function DynPage({ table, esp, setEsp, from, setFrom, to, setTo, 
               <thead>
                 {cfg.head.map((hr, i) => (
                   <tr key={i}>{hr.map((h, j) => (
-                    <th key={j} rowSpan={h.rs} colSpan={h.cs} className={(h.c || '').split(' ').map((c) => 'h-' + c).join(' ')}><span>{h.l}</span></th>))}</tr>))}
+                    <th key={j} rowSpan={h.rs} colSpan={h.cs} {...sortAttrs(sort, sc[i][j])} className={(h.c || '').split(' ').map((c) => 'h-' + c).join(' ')}><span>{h.l}</span><SortMark sort={sort} k={sc[i][j]} /></th>))}</tr>))}
               </thead>
               <tbody>
                 <tr className="total">

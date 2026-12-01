@@ -4,6 +4,7 @@ import { FileBarChart2, MapPinned, UploadCloud } from 'lucide-react'
 import { useAuth } from '../auth'
 import { Spinner } from '../ui'
 import { dmy, num } from '../fmt'
+import { SortMark, sortAttrs, sortRows, useColSort } from '../kit'
 import { SendModal } from './Republic'
 import { PdfEmpty, PdfFilters, isBlocked, usePdfDyn } from './pdfDyn'
 import { PdfUpload } from './Upload'
@@ -20,30 +21,34 @@ const Dl = ({ cur, base, g }) => {
 }
 
 function AgTable({ d }) {
+  const sort = useColSort()
+  const rows = useMemo(() => sortRows(d.rows, sort.s, (r) => (sort.s.k === 'name' ? r.name : r.cur[`c${sort.s.k.slice(1)}`] || 0)), [d, sort.s])
+  const S = (k) => sortAttrs(sort, k)
+  const M = (k) => <SortMark sort={sort} k={k} />
   const bill = d.cur.c9 !== undefined && (d.cur.c9 > 0 || d.rows.some((r) => r.cur.c9 > 0))      // Qashqadaryo AG: «Billingda откл.Status» ustuni
   const mx = useMemo(() => Object.fromEntries(Object.keys(BAR).map((g) => [g, Math.max(0, ...d.rows.map((r) => r.cur[`c${g}`] || 0))])), [d])
   return (
     <table className="ag-table">
       <thead>
         <tr>
-          <th rowSpan={3} className="agh ag-nm">Hudud</th>
+          <th rowSpan={3} className="agh ag-nm" {...S('name')}>Hudud{M('name')}</th>
           <th colSpan={8} rowSpan={2} className="agh ag-big">CAS dasturidagi hodisalar</th>
           <th colSpan={6} className="agh ag-red ag-s">Aloqadan chiqib ketgan hisoblagichlar</th>
-          <th colSpan={2} rowSpan={3} className="agh ag-red ag-m">Kirish va chiqish simlari tutashtirilgan <i className="ag-sky">(перемичка)</i></th>
-          <th colSpan={2} rowSpan={3} className="agh ag-red ag-m">Aloqaga chiqmagan hisoblagichlar</th>
-          {bill && <th rowSpan={3} className="agh ag-red ag-m">Billingda откл.Status</th>}
+          <th colSpan={2} rowSpan={3} className="agh ag-red ag-m" {...S('g7')}>Kirish va chiqish simlari tutashtirilgan <i className="ag-sky">(перемичка)</i>{M('g7')}</th>
+          <th colSpan={2} rowSpan={3} className="agh ag-red ag-m" {...S('g8')}>Aloqaga chiqmagan hisoblagichlar{M('g8')}</th>
+          {bill && <th rowSpan={3} className="agh ag-red ag-m" {...S('g9')}>Billingda откл.Status{M('g9')}</th>}
         </tr>
         <tr>
-          <th colSpan={2} rowSpan={2} className="agh ag-s">Jami Soni</th>
+          <th colSpan={2} rowSpan={2} className="agh ag-s" {...S('g4')}>Jami Soni{M('g4')}</th>
           <th colSpan={4} className="agh ag-pk ag-it ag-s">shundan</th>
         </tr>
         <tr>
-          <th colSpan={2} className="agh ag-xs">Kirish va chiqish <b className="ag-rd">quvvati</b> orasidagi nomutanosiblik</th>
-          <th colSpan={2} className="agh ag-s">Hisoblagich qutisi ochilgan</th>
-          <th colSpan={2} className="agh ag-s">Klemmasi ochilgan</th>
-          <th colSpan={2} className="agh ag-s">Kuchlanishsiz tok oqib o'tayotgan</th>
-          <th colSpan={2} className="agh ag-pk ag-it ag-s">1-3 oy</th>
-          <th colSpan={2} className="agh ag-pk ag-it ag-s">3 oydan ortiq</th>
+          <th colSpan={2} className="agh ag-xs" {...S('g0')}>Kirish va chiqish <b className="ag-rd">quvvati</b> orasidagi nomutanosiblik{M('g0')}</th>
+          <th colSpan={2} className="agh ag-s" {...S('g1')}>Hisoblagich qutisi ochilgan{M('g1')}</th>
+          <th colSpan={2} className="agh ag-s" {...S('g2')}>Klemmasi ochilgan{M('g2')}</th>
+          <th colSpan={2} className="agh ag-s" {...S('g3')}>Kuchlanishsiz tok oqib o'tayotgan{M('g3')}</th>
+          <th colSpan={2} className="agh ag-pk ag-it ag-s" {...S('g5')}>1-3 oy{M('g5')}</th>
+          <th colSpan={2} className="agh ag-pk ag-it ag-s" {...S('g6')}>3 oydan ortiq{M('g6')}</th>
         </tr>
       </thead>
       <tbody>
@@ -54,7 +59,7 @@ function AgTable({ d }) {
             <td key={`d${g}`} className="ag-dl"><Dl cur={d.cur} base={d.base} g={g} /></td>])}
           {bill && <td className="ag-v ag-red">{d.cur.c9 ? num(d.cur.c9) : '-'}</td>}
         </tr>
-        {d.rows.map((r) => (
+        {rows.map((r) => (
           <tr key={r.id}>
             <td className="ag-name">{r.name}</td>
             {Array.from({ length: G9 }, (_, g) => {

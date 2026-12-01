@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ArrowUp, ArrowDown, ArrowUpDown, Download } from 'lucide-react'
 
 // Umumiy jadval/dashboard bo'laklari (Yo'qotishlar va Elektron aktlar bo'limlari uchun)
@@ -32,6 +32,55 @@ export function SortTh({ sort, k, children, className = '', ...rest }) {
       <span className="srt-i">{children}<Ic size={12} className="srt-ic" /></span>
     </th>
   )
+}
+
+
+// ---------------------------------------------------------------- ustun sarlavhasi bo'yicha saralash (ko'p qatorli sarlavhali jadvallar)
+// Birinchi bosish: raqamli ustunda «eng ko'pdan», nomda «A→Z»; ikkinchisi — teskari; uchinchisi — dastlabki tartib.
+export function useColSort() {
+  const [s, setS] = useState(null)
+  const toggle = (k, desc = true) => setS((c) => { const f = desc ? -1 : 1; return !c || c.k !== k ? { k, dir: f } : c.dir === f ? { k, dir: -f } : null })
+  const clear = useCallback(() => setS(null), [])
+  return { s, toggle, clear }
+}
+export function sortRows(rows, s, get) {
+  if (!s) return rows
+  return [...rows].sort((a, b) => {
+    const x = get(a), y = get(b)
+    const c = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y), 'ru', { numeric: true }) : x - y
+    return c * s.dir
+  })
+}
+/** Sarlavha katagining ustun raqami (0 — nom ustuni, 1… — ma'lumot ustunlari). Faqat eng pastki qatordagi (bargli) kataklar saralanadi, qolganlari null. */
+export function headCols(head) {
+  const R = head.length, occ = head.map(() => []), out = head.map(() => [])
+  head.forEach((row, i) => {
+    let c = 0
+    row.forEach((h, j) => {
+      while (occ[i][c]) c++
+      const rs = h.rs || 1, cs = h.cs || 1
+      for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) if (occ[i + a]) occ[i + a][c + b] = true
+      out[i][j] = i + rs >= R ? c : null
+      c += cs
+    })
+  })
+  return out
+}
+/** Ma'lumot ustuni qiymati (n — son, t — foiz matni, p — nisbat, d — oldingi sanaga nisbatan o'zgarish). */
+export function colValue(c, r) {
+  const cur = r.cur || {}
+  if (c.t === 'n') return cur[c.m] || 0
+  if (c.t === 't') return parseFloat(String(cur[c.m] || '0').replace(',', '.')) || 0
+  if (c.t === 'p') return cur[c.den] > 0 ? (cur[c.num] || 0) / cur[c.den] : 0
+  return r.base ? (cur[c.m] || 0) - (r.base[c.m] || 0) : 0
+}
+export const sortAttrs = (sort, k) => k === null || k === undefined ? {}
+  : { 'data-srt': sort.s?.k === k ? 'on' : '1', onClick: () => sort.toggle(k, k !== 0 && k !== 'name'), 'aria-sort': sort.s?.k !== k ? 'none' : sort.s.dir === 1 ? 'ascending' : 'descending', title: 'Saralash uchun bosing' }
+export function SortMark({ sort, k }) {
+  if (k === null || k === undefined) return null
+  const on = sort.s?.k === k
+  const Ic = !on ? ArrowUpDown : sort.s.dir === 1 ? ArrowUp : ArrowDown
+  return <Ic size={12} className="sm" aria-hidden="true" />
 }
 
 // Yuklab olish: bitta tanlanadigan ro'yxat
