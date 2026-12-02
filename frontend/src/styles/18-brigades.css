@@ -1,0 +1,33 @@
+/* Brigadalar (UB bo'limlari): tuman bo'yicha jadval ko'rinishi */
+.bt-sec{background:#fff;border-radius:14px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:20px}
+.bt-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 18px;background:linear-gradient(135deg,#0b3f94,#1d6fff);color:#fff}
+.bt-head h3{display:flex;align-items:center;gap:8px;margin:0;font-size:17px;color:#fff}
+.bt-head h3 svg{color:#ffc400}
+.bt-badges{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.bt-badges span{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);border-radius:99px;padding:3px 12px;font-size:12.5px;font-weight:600}
+.bt-badges b{font-weight:800}
+.bt-sec .tbl-scroll{overflow-x:auto}
+.bt-tbl{width:100%;min-width:860px;table-layout:fixed;border-collapse:collapse;font-size:13.5px}
+.bt-tbl th:nth-child(2){width:210px}.bt-tbl th:nth-child(4){width:90px}.bt-tbl th:nth-child(5){width:120px}.bt-tbl th.bt-act{width:250px}
+.bt-tbl th{background:#dbe7f9;color:#143a78;text-align:left;font-weight:800;padding:9px 12px;border-bottom:2px solid #b9cdee;white-space:nowrap}
+.bt-tbl td{padding:9px 12px;border-bottom:1px solid #e3eaf6;vertical-align:middle;color:#1b2b46}
+.bt-tbl tbody tr:nth-child(even) td{background:#f8fbff}
+.bt-tbl tbody tr:hover td{background:#eaf2ff}
+.bt-tbl .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bt-tbl .bt-n{width:46px;text-align:center;color:#5b6b82;font-weight:700}
+.bt-tbl th.bt-n{color:#143a78}
+.bt-name{display:flex;align-items:center;gap:10px}
+.bt-name b{display:block;font-size:14.5px;color:#0b2a55}
+.bt-name small{display:block;color:var(--mut);font-size:12px}
+.bt-ic{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,#0b3f94,#1d6fff);color:#fff}
+.bt-tbl .members{max-width:520px}
+.bt-act{white-space:nowrap;text-align:right}
+.bt-btns{display:flex;gap:6px;justify-content:flex-end}
+.bt-tbl tr.bt-un td{background:#fff6dc!important;border-bottom:1px solid #f0d78c}
+.bt-tbl tr.bt-un:hover td{background:#ffefc0!important}
+.bt-tbl tr.bt-un .bt-n{color:#b87400}
+.bt-tbl tr.bt-un .bt-name b{color:#8a5a00}
+.bt-note{color:#8a5a00;font-size:12.5px}
+.bt-tbl tfoot td{background:#fff2cc;font-weight:800;color:#3a2a00;border-top:2px solid #e6c766;border-bottom:0}
+@media (max-width:760px){.bt-badges{margin-left:0}.bt-btns{flex-direction:column}}
+.bt-tbl th.bt-act{text-align:right}

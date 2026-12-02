@@ -137,7 +137,6 @@ export default function Brigades() {
   unassigned.forEach((u) => { grp(u.esp_id, u.esp).un = u })
   showItems.forEach((b) => grp(b.esp_id, b.esp).items.push(b))
   groups.sort((a, b) => boot.esps.findIndex((e) => e.id === a.id) - boot.esps.findIndex((e) => e.id === b.id))
-  let n = 0
 
   return (
     <div className="brig">
@@ -161,31 +160,51 @@ export default function Brigades() {
 
       {!data ? <Spinner /> : (
         <>
-          {groups.map((g) => (
-            <section key={g.id} className="b-sec">
-              {!esp && <h3 className="b-sec-title"><MapPin size={17} />{g.label}<span>{g.items.length} ta UB bo'limi</span></h3>}
-              <div className="b-grid">
-                {g.un && (
-                  <div className="b-card unassigned" style={{ animationDelay: '0ms' }}>
-                    <div className="b-top"><div className="b-icon warn"><AlertTriangle size={22} /></div><div><h3>Biriktirilmagan</h3><small>{g.label}</small></div></div>
-                    <div className="b-stats"><div><Cpu size={15} /><b>{num(g.un.tp_count)}</b> TP</div><div><Gauge size={15} /><b>{num(g.un.meter_count)}</b> hisoblagich</div></div>
-                    <p className="b-note">Mas'ul xodimi ko'rsatilmagan TP'lar. Ularni UB bo'limiga biriktirish mumkin.</p>
-                    <div className="b-actions"><button className="btn amber" onClick={() => setTrs({ brigade: null, espId: g.id })}><Link2 size={16} />{can('brigade.assign') ? 'Biriktirish' : "Ko'rish"}</button></div>
-                  </div>)}
-                {g.items.map((b) => (
-                  <div className="b-card" key={b.id} style={{ animationDelay: `${Math.min(++n, 20) * 35}ms` }}>
-                    <div className="b-top"><div className="b-icon"><HardHat size={22} /></div><div><h3>{b.name}</h3><small>{b.esp}</small></div><span className="b-num">{b.number}</span></div>
-                    <div className="b-stats"><div><Cpu size={15} /><b>{num(b.tp_count)}</b> TP</div><div><Gauge size={15} /><b>{num(b.meter_count)}</b> hisoblagich</div></div>
-                    <div className="members">
-                      {b.members.length ? b.members.map((m, j) => <span key={j} className="chip-m" title={m.position || ''}><Users size={13} />{m.full_name}{m.position ? <i> • {m.position}</i> : null}</span>) : <em className="mut">Xodim kiritilmagan</em>}
-                    </div>
-                    <div className="b-actions">
-                      {can('brigade.edit') && <button className="btn ghost sm" onClick={() => setEdit(b)}><Pencil size={15} />Tahrirlash</button>}
-                      <button className="btn ghost sm" onClick={() => setTrs({ brigade: b, espId: b.esp_id })}><Cpu size={15} />TP'lar</button>
-                    </div>
-                  </div>))}
-              </div>
-            </section>))}
+          {groups.map((g) => {
+            const sumTp = g.items.reduce((t, b) => t + (b.tp_count || 0), 0) + (g.un ? g.un.tp_count : 0)
+            const sumMt = g.items.reduce((t, b) => t + (b.meter_count || 0), 0) + (g.un ? g.un.meter_count : 0)
+            let k = 0
+            return (
+              <section key={g.id} className="b-sec bt-sec">
+                <div className="bt-head">
+                  <h3><MapPin size={18} />{g.label}</h3>
+                  <div className="bt-badges">
+                    <span><HardHat size={14} /><b>{g.items.length}</b> ta UB bo'limi</span>
+                    <span><Cpu size={14} /><b>{num(sumTp)}</b> TP</span>
+                    <span><Gauge size={14} /><b>{num(sumMt)}</b> hisoblagich</span>
+                  </div>
+                </div>
+                <div className="tbl-scroll">
+                  <table className="bt-tbl">
+                    <thead><tr><th className="bt-n">№</th><th>UB bo'limi</th><th>Mas'ul xodimlar</th><th className="r">TP soni</th><th className="r">Hisoblagich</th><th className="bt-act">Amallar</th></tr></thead>
+                    <tbody>
+                      {g.un && (
+                        <tr className="bt-un">
+                          <td className="bt-n"><AlertTriangle size={16} /></td>
+                          <td><div className="bt-name"><b>Biriktirilmagan</b></div></td>
+                          <td><span className="bt-note">Mas'ul xodimi ko'rsatilmagan TP'lar. Ularni UB bo'limiga biriktirish mumkin.</span></td>
+                          <td className="r b">{num(g.un.tp_count)}</td><td className="r b">{num(g.un.meter_count)}</td>
+                          <td className="bt-act"><button className="btn amber sm" onClick={() => setTrs({ brigade: null, espId: g.id })}><Link2 size={15} />{can('brigade.assign') ? 'Biriktirish' : "Ko'rish"}</button></td>
+                        </tr>)}
+                      {g.items.map((b) => (
+                        <tr key={b.id}>
+                          <td className="bt-n">{b.number || ++k}</td>
+                          <td><div className="bt-name"><span className="bt-ic"><HardHat size={16} /></span><div><b>{b.name}</b>{!esp && <small>{b.esp}</small>}</div></div></td>
+                          <td><div className="members">
+                            {b.members.length ? b.members.map((m, j) => <span key={j} className="chip-m" title={m.position || ''}><Users size={13} />{m.full_name}{m.position ? <i> • {m.position}</i> : null}</span>) : <em className="mut">Xodim kiritilmagan</em>}
+                          </div></td>
+                          <td className="r b">{num(b.tp_count)}</td><td className="r b">{num(b.meter_count)}</td>
+                          <td className="bt-act"><div className="bt-btns">
+                            {can('brigade.edit') && <button className="btn ghost sm" onClick={() => setEdit(b)}><Pencil size={15} />Tahrirlash</button>}
+                            <button className="btn ghost sm" onClick={() => setTrs({ brigade: b, espId: b.esp_id })}><Cpu size={15} />TP'lar</button>
+                          </div></td>
+                        </tr>))}
+                    </tbody>
+                    <tfoot><tr><td></td><td colSpan={2}>Jami — {g.label}</td><td className="r">{num(sumTp)}</td><td className="r">{num(sumMt)}</td><td></td></tr></tfoot>
+                  </table>
+                </div>
+              </section>)
+          })}
           {groups.length === 0 && <div className="card"><Empty icon={HardHat}>UB bo'limi topilmadi. Ma'lumot yuklangach avtomatik yaratiladi.</Empty></div>}
         </>)}
       {edit && <EditModal brigade={edit === 'new' ? null : edit} espId={edit !== 'new' ? edit.esp_id : (esp ? Number(esp) : 0)} onClose={() => setEdit(null)} onSaved={afterSave} />}
