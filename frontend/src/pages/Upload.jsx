@@ -282,7 +282,7 @@ export function DailyUpload() {
   if (g && f) {
     return (
       <>
-        <div className="seg" role="tablist">
+        <div className="gp-seg" role="tablist">
           <button role="tab" aria-selected={mode === 'gen'} className={mode === 'gen' ? 'on' : ''} onClick={() => setMode('gen')}>Generatsiya (3 bosqich)</button>
           <button role="tab" aria-selected={mode === 'file'} className={mode === 'file' ? 'on' : ''} onClick={() => setMode('file')}>Tayyor fayl yuklash</button>
         </div>

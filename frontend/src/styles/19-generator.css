@@ -1,7 +1,11 @@
 /* Generatsiya (3 bosqich) */
-.seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg2,rgba(127,127,127,.12));margin-bottom:14px}
-.seg button{border:0;background:transparent;padding:8px 16px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;color:inherit;opacity:.7}
-.seg button.on{background:var(--card,#fff);opacity:1;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.gp-seg{display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:#eef2f8;border:1px solid #d6e0ee;margin-bottom:14px}
+.gp-seg button{border:0;background:transparent;padding:8px 16px;border-radius:8px;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;color:#4a5c78}
+.gp-seg button:hover{color:#143a78}
+.gp-seg button.on{background:#fff;color:var(--brand,#143a78);box-shadow:0 1px 4px rgba(15,35,70,.18)}
+.gp-speed{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:8px 0 4px;font-size:.88rem}
+.gp-speed b{font-weight:700}
+.gp-wait{opacity:.7;font-size:.8rem}
 .gp{display:flex;flex-direction:column;gap:14px}
 .gp-top{display:flex;flex-direction:column;gap:12px}
 .gp-new{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}

@@ -7,6 +7,7 @@ import { dmy, dt } from '../fmt'
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+const eta = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)} soat ${Math.round((sec % 3600) / 60)} daq` : sec >= 60 ? `${Math.round(sec / 60)} daq` : `${Math.round(sec)} s`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const PAR = 3, RETRY = 5
 
@@ -61,6 +62,8 @@ function Slot({ slot, files, up, can, run, onPick, onRetry, onRemove, onRecheck 
             {(f.status === 'uploading' || u?.busy) && (
               <div className="gp-bar"><i style={{ width: `${pct}%` }} /><em>{done}/{f.chunks} bo‘lak · {pct}%</em></div>
             )}
+            {u?.wait && <div className="gp-wait">Navbatda — avvalgi fayllar yuborilgach boshlanadi</div>}
+            {u?.note && <div className="gp-warn"><AlertTriangle size={13} />{u.note}</div>}
             {f.status === 'checking' && <div className="gp-note"><Loader2 size={13} className="spin" /> Fayl tekshirilmoqda…</div>}
             {(u?.err || f.error) && <div className="gp-err">{u?.err || f.error}</div>}
             {f.warn && <div className="gp-warn"><AlertTriangle size={13} />{f.warn}</div>}
@@ -131,42 +134,88 @@ export default function GenPanel() {
     } catch (e) { toast(e.message, 'err') }
   }
 
-  const sendFile = async (rid, fid, file, chunkSize, chunks, have) => {
-    const ac = new AbortController(); ctl.current[fid] = ac
-    const st = { done: have.length, busy: true, err: null }
-    const upd = (p) => setUp((s) => ({ ...s, [fid]: { ...(s[fid] || st), ...p } }))
-    upd(st)
-    const todo = []
-    for (let i = 0; i < chunks; i += 1) if (!have.includes(i)) todo.push(i)
-    let failed = null
-    const worker = async () => {
-      while (todo.length && !failed) {
-        const i = todo.shift()
-        const blob = file.slice(i * chunkSize, (i + 1) * chunkSize)
-        const sha = await sha256(await blob.arrayBuffer())
-        let ok = false
-        for (let a = 0; a < RETRY && !ok; a += 1) {
-          try { await putChunk(`/generator/runs/${rid}/files/${fid}/chunks/${i}`, blob, sha, ac.signal); ok = true }
-          catch (e) {
-            if (e.name === 'AbortError') { failed = e; return }
-            if (e.retry === false || a === RETRY - 1) { failed = e; return }
-            await sleep(1000 * 2 ** a)
+  // Fayllar ketma-ket yuboriladi (har birida PAR ta parallel bo'lak): sekin tarmoqda hammasi birdan to'xtab qolmasin
+  const queue = useRef(Promise.resolve())
+  const sent = useRef({})                      // fileId -> yuborilgan bayt (jami hisob uchun)
+  const picked = useRef({})                    // fileId -> File (sahifa yangilanmaguncha qayta tanlash shart emas)
+  const speed = useRef({ t0: 0, pts: [] })
+  const [stat, setStat] = useState(null)       // {sent,total,bps}
+  const totals = useRef({})
+
+  const tick = useCallback(() => {
+    const now = Date.now()
+    const done = Object.values(sent.current).reduce((a, b) => a + b, 0)
+    const total = Object.values(totals.current).reduce((a, b) => a + b, 0)
+    const pts = speed.current.pts
+    pts.push([now, done])
+    while (pts.length > 2 && now - pts[0][0] > 15000) pts.shift()
+    const bps = pts.length > 1 ? Math.max(0, (done - pts[0][1]) / ((now - pts[0][0]) / 1000)) : 0
+    setStat(total > 0 && done < total ? { sent: done, total, bps } : null)
+  }, [])
+  useEffect(() => {
+    const t = setInterval(tick, 1000)
+    return () => clearInterval(t)
+  }, [tick])
+
+  const sendFile = (rid, fid, file, chunkSize, chunks, have) => {
+    picked.current[fid] = file
+    totals.current[fid] = file.size
+    sent.current[fid] = have.reduce((a, i) => a + Math.min(chunkSize, file.size - i * chunkSize), 0)
+    setUp((s) => ({ ...s, [fid]: { done: have.length, busy: true, wait: true, err: null } }))
+    const job = async () => {
+      const ac = new AbortController(); ctl.current[fid] = ac
+      const st = { done: have.length, busy: true, wait: false, err: null }
+      const upd = (p) => setUp((s) => (s[fid] ? { ...s, [fid]: { ...s[fid], ...p } } : s))
+      upd({ wait: false })
+      const todo = []
+      for (let i = 0; i < chunks; i += 1) if (!have.includes(i)) todo.push(i)
+      const live = {}                            // bo'lak -> hozir yuborilgan bayt
+      const base = sent.current[fid]
+      let failed = null
+      const worker = async () => {
+        while (todo.length && !failed && !ac.signal.aborted) {
+          const i = todo.shift()
+          const blob = file.slice(i * chunkSize, (i + 1) * chunkSize)
+          const sha = await sha256(await blob.arrayBuffer())
+          let ok = false
+          for (let a = 0; a < RETRY && !ok; a += 1) {
+            try {
+              live[i] = 0
+              await putChunk(`/generator/runs/${rid}/files/${fid}/chunks/${i}`, blob, sha, ac.signal, (n) => {
+                live[i] = n
+                sent.current[fid] = base + Object.values(live).reduce((x, y) => x + y, 0)
+              })
+              ok = true
+            } catch (e) {
+              live[i] = 0
+              if (e.name === 'AbortError') { failed = e; return }
+              if (e.retry === false || a === RETRY - 1) { failed = e; return }
+              upd({ note: `${e.message} — qayta uriniladi (${a + 1}/${RETRY - 1})` })
+              await sleep(1000 * 2 ** a)
+            }
           }
+          st.done += 1
+          live[i] = blob.size
+          sent.current[fid] = base + Object.values(live).reduce((x, y) => x + y, 0)
+          upd({ done: st.done, note: null })
         }
-        st.done += 1; upd({ done: st.done })
       }
+      await Promise.all(Array.from({ length: Math.min(PAR, todo.length || 1) }, worker))
+      delete ctl.current[fid]
+      if (failed) {
+        if (failed.name !== 'AbortError') upd({ busy: false, err: `Yuklashda xatolik: ${failed.message}` })
+        delete totals.current[fid]
+        return
+      }
+      try {
+        await api.post(`/generator/runs/${rid}/files/${fid}/complete`, {})
+        setUp((s) => { const n = { ...s }; delete n[fid]; return n })
+        delete picked.current[fid]
+      } catch (e) { upd({ busy: false, err: e.message }) }
+      delete totals.current[fid]
+      load()
     }
-    await Promise.all(Array.from({ length: Math.min(PAR, todo.length || 1) }, worker))
-    if (failed) {
-      if (failed.name !== 'AbortError') upd({ busy: false, err: `Yuklashda xatolik: ${failed.message}` })
-      return
-    }
-    try {
-      await api.post(`/generator/runs/${rid}/files/${fid}/complete`, {})
-      setUp((s) => { const n = { ...s }; delete n[fid]; return n })
-    } catch (e) { upd({ busy: false, err: e.message }) }
-    delete ctl.current[fid]
-    load()
+    queue.current = queue.current.then(job, job)
   }
 
   const onPick = async (slot, files) => {
@@ -178,20 +227,23 @@ export default function GenPanel() {
       } catch (e) { toast(`${file.name}: ${e.message}`, 'err') }
     }
   }
-  // "Qayta urinish" / "Davom ettirish": brauzer faylni eslab qolmaydi — xuddi shu faylni qayta tanlash kerak
+  // "Qayta urinish" / "Davom ettirish": fayl shu sahifada hali xotirada bo'lsa — darrov; aks holda uni qayta tanlash kerak
   const [retry, setRetry] = useState(null)
-  const onRetry = (f) => setRetry(f)
   const retryRef = useRef()
+  const resend = async (f, file) => {
+    try {
+      const r = await api.post(`/generator/runs/${run.id}/files`, { slot: f.slot, name: file.name, size: file.size })
+      sendFile(run.id, r.id, file, r.chunk_size, r.chunks, r.received)
+    } catch (er) { toast(er.message, 'err') }
+  }
+  const onRetry = (f) => { if (picked.current[f.id]) resend(f, picked.current[f.id]); else setRetry(f) }
   useEffect(() => { if (retry) retryRef.current?.click() }, [retry])
   const onRetryFile = async (e) => {
     const file = e.target.files[0]; e.target.value = ''
     const f = retry; setRetry(null)
     if (!file || !f) return
     if (file.name !== f.name || file.size !== f.size) { toast('Boshqa fayl tanlandi — avval shu faylni o‘chirib, yangisini qo‘shing', 'err'); return }
-    try {
-      const r = await api.post(`/generator/runs/${run.id}/files`, { slot: f.slot, name: file.name, size: file.size })
-      sendFile(run.id, r.id, file, r.chunk_size, r.chunks, r.received)
-    } catch (er) { toast(er.message, 'err') }
+    resend(f, file)
   }
   const onRemove = async (f) => {
     ctl.current[f.id]?.abort()
@@ -256,6 +308,12 @@ export default function GenPanel() {
               </div>))}
             <input ref={retryRef} type="file" accept=".xlsx" hidden onChange={onRetryFile} />
             {retry && <div className="gp-note">«{retry.name}» faylini qayta tanlang…</div>}
+            {stat && (
+              <div className="gp-speed">
+                <b>Yuborilmoqda: {mb(stat.sent)} / {mb(stat.total)}</b>
+                <span>Tezlik: {stat.bps > 0 ? `${(stat.bps / 1048576).toFixed(2)} MB/s` : 'aniqlanmoqda…'}</span>
+                {stat.bps > 0 && <span>Qolgan vaqt: ~{eta((stat.total - stat.sent) / stat.bps)}</span>}
+              </div>)}
             {run.upload.missing.length > 0 && <div className="gp-note">Yetishmayapti: {run.upload.missing.join(', ')}</div>}
           </section>
 

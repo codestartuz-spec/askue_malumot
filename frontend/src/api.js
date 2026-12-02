@@ -95,24 +95,32 @@ export function uploadForm(path, form, onProgress) {
   })
 }
 
-// Bitta bo'lakni xom (binar) holda yuborish; sha — ixtiyoriy yaxlitlik tekshiruvi
-export async function putChunk(path, blob, sha, signal) {
-  const headers = { 'Content-Type': 'application/octet-stream' }
-  const t = getToken()
-  if (t) headers.Authorization = `Bearer ${t}`
-  if (sha) headers['X-Chunk-Sha256'] = sha
-  let res
-  try { res = await fetch(BASE + path, { method: 'PUT', headers, body: blob, signal }) }
-  catch (e) { if (e.name === 'AbortError') throw e; const er = new Error("Serverga ulanib bo'lmadi"); er.retry = true; throw er }
-  if (!res.ok) {
-    let msg = `Xatolik (${res.status})`
-    try { const j = await res.json(); if (j.detail) msg = typeof j.detail === 'string' ? j.detail : msg } catch { /* */ }
-    const er = new Error(msg)
-    er.retry = res.status >= 500 || res.status === 408 || res.status === 422 || res.status === 429
-    if (res.status === 401) window.dispatchEvent(new Event('askue-logout'))
-    throw er
-  }
-  return res.json()
+// Bitta bo'lakni xom (binar) holda yuborish (bayt bo'yicha jarayon bilan); sha — ixtiyoriy yaxlitlik tekshiruvi
+export function putChunk(path, blob, sha, signal, onBytes) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', BASE + path)
+    xhr.timeout = 10 * 60 * 1000
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    const t = getToken()
+    if (t) xhr.setRequestHeader('Authorization', `Bearer ${t}`)
+    if (sha) xhr.setRequestHeader('X-Chunk-Sha256', sha)
+    xhr.upload.onprogress = (e) => e.lengthComputable && onBytes?.(e.loaded)
+    const fail = (msg, retry) => { const er = new Error(msg); er.retry = retry; reject(er) }
+    xhr.onload = () => {
+      let j = {}
+      try { j = JSON.parse(xhr.responseText) } catch { /* */ }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(j)
+      if (xhr.status === 401) window.dispatchEvent(new Event('askue-logout'))
+      const msg = typeof j.detail === 'string' ? j.detail : `Xatolik (${xhr.status})`
+      return fail(msg, xhr.status >= 500 || [408, 422, 429].includes(xhr.status))
+    }
+    xhr.onerror = () => fail("Serverga ulanib bo'lmadi", true)
+    xhr.ontimeout = () => fail('Javob kutish vaqti tugadi', true)
+    xhr.onabort = () => { const er = new Error('abort'); er.name = 'AbortError'; reject(er) }
+    signal?.addEventListener('abort', () => xhr.abort())
+    xhr.send(blob)
+  })
 }
 
 export const qs = (o) => {
