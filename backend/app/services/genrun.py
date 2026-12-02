@@ -551,16 +551,16 @@ def run_generation(rid: int) -> None:
             files = {p.name: p.stat().st_size for p in od.iterdir() if p.is_file()}
             stats["files"] = files
             now_dt = datetime.now()
-            _rm(in_dir(rid))                                  # xom fayllar o'chiriladi
             with engine.begin() as c:
                 c.execute(text("UPDATE gen_runs SET gen_state='done', progress=100, stage='Tayyor', message=NULL, "
                                "gen_finished_at=:t, expires_at=:e, out_ready=1, raw_deleted=1, stats=:s WHERE id=:i"),
                           {"t": now_dt, "e": now_dt + timedelta(days=KEEP_DAYS), "s": json.dumps(stats), "i": rid})
-                c.execute(text("UPDATE gen_files SET status='deleted', stored=NULL WHERE run_id=:i"), {"i": rid})
+                c.execute(text("UPDATE gen_files SET status='deleted', `stored`=NULL WHERE run_id=:i"), {"i": rid})
                 c.execute(text("INSERT INTO audit (username, action, detail, created_at) VALUES "
                                "(:u,'generatsiya',:d,:t)"),
                           {"u": "worker", "t": now_dt, "d": f"Generatsiya #{rid} ({row['snap_date']}) tayyor, "
                                                           f"{stats.get('seconds', '?')} soniya"})
+            _rm(in_dir(rid))                                  # xom fayllar faqat natija bazaga yozilgach o'chiriladi
             lf.write(f"[{datetime.now():%H:%M:%S}] Xom fayllar o'chirildi, natija {KEEP_DAYS} kun saqlanadi\n")
         else:
             _rm(od)
@@ -573,11 +573,29 @@ def run_generation(rid: int) -> None:
 
 
 def recover() -> None:
-    """Worker ishga tushganda: yarim qolgan generatsiyani xatoga o'tkazadi."""
+    """Worker ishga tushganda: yarim qolgan generatsiyani xatoga o'tkazadi; natijasi tayyor bo'lib, lekin holati
+    noto'g'ri yozilib qolgan (summary.json bor, xom fayllar yo'q) ishlarni «tayyor» qiladi."""
     with engine.begin() as c:
         c.execute(text("UPDATE gen_runs SET gen_state='error', stage='Xatolik', cancel=0, "
                        "message='Jarayon to''xtatilgan (worker qayta ishga tushdi). Qayta ishga tushiring' "
                        "WHERE gen_state='running'"))
+        ids = [r[0] for r in c.execute(text("SELECT id FROM gen_runs WHERE gen_state='error' AND out_ready=0")).all()]
+    for rid in ids:
+        summ = out_dir(rid) / "summary.json"
+        if not summ.exists() or in_dir(rid).exists():
+            continue
+        try:
+            stats = json.loads(summ.read_text(encoding="utf-8"))
+            stats["files"] = {p.name: p.stat().st_size for p in out_dir(rid).iterdir() if p.is_file()}
+        except (OSError, ValueError):
+            continue
+        now = datetime.now()
+        with engine.begin() as c:
+            c.execute(text("UPDATE gen_runs SET gen_state='done', progress=100, stage='Tayyor', message=NULL, "
+                           "gen_finished_at=COALESCE(gen_finished_at,:t), expires_at=:e, out_ready=1, raw_deleted=1, "
+                           "stats=:s WHERE id=:i"),
+                      {"t": now, "e": now + timedelta(days=KEEP_DAYS), "s": json.dumps(stats), "i": rid})
+            c.execute(text("UPDATE gen_files SET status='deleted', `stored`=NULL WHERE run_id=:i"), {"i": rid})
 
 
 # ---------------------------------------------------------------- bazaga qo'llash
