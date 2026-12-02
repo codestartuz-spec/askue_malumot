@@ -13,3 +13,47 @@
 .op-lst th,.op-lst td{padding:6px 8px;font-size:12.5px;white-space:nowrap}
 .op-lst th{white-space:normal}
 .op-fn{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---- Jadval ranglari: Online — yashil, Offline — to'q sariq/qizil, aloqa operatorlari — ko'k, operator belgisi nuqta bilan ---- */
+.op .op-tbl th{color:#143a78;border-color:#c9d7ee}
+.op .op-tbl th.akt-h0,.op .op-tbl th.c-j{background:#d3e0f7}
+.op .op-tbl th.akt-grp:not(.c-off):not(.c-op){background:#c3d4f1;font-size:13px;letter-spacing:.3px}
+.op .op-tbl th.c-on{background:#c9ecd3;color:#0f5a27}
+.op .op-tbl th.c-off{background:#fbd9c8;color:#8a2a05}
+.op .op-tbl th.akt-grp.c-off{background:#f6bfa4}
+.op .op-tbl th.c-op{background:#d9e8ff}
+.op .op-tbl th.akt-grp.c-op{background:#bcd5fb}
+.op .op-tbl th.c-op::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#1d6fff;vertical-align:baseline}
+.op .op-tbl th.akt-grp.c-op::before{display:none}
+.op .op-tbl th.o-uc::before{background:#8b3fd9}.op .op-tbl th.o-bl::before{background:#f2b400}.op .op-tbl th.o-mo::before{background:#0ea5e9}
+.op .op-tbl th.o-uz::before{background:#16a34a}.op .op-tbl th.o-nm::before{background:#94a3b8}
+.op .op-tbl td{color:#1b2b46;font-variant-numeric:tabular-nums;border-color:#e3eaf6}
+.op .op-tbl tbody tr:nth-child(even) td{background:#f9fbfe}
+.op .op-tbl tbody tr:hover td{background:#eef4ff}
+.op .op-tbl td.c-on{background:#f1faf4;color:#14702f}
+.op .op-tbl td.c-off{background:#fff6f1}
+.op .op-tbl td.c-off.jm{color:#a13306;background:#ffeee5}
+.op .op-tbl td.c-j{background:#eaf1fd;font-weight:700}
+.op .op-tbl tbody tr:nth-child(even) td.c-on{background:#e9f6ee}.op .op-tbl tbody tr:nth-child(even) td.c-off{background:#fff0e8}
+.op .op-tbl tbody tr:nth-child(even) td.c-j{background:#e1ebfb}
+.op .op-tbl tr.tot td{background:#fff2cc;font-weight:800;border-top:2px solid #e6c766;border-bottom:2px solid #e6c766}
+.op .op-tbl tr.tot td.c-on{background:#d8f0e0}.op .op-tbl tr.tot td.c-off{background:#fde0cf}.op .op-tbl tr.tot td.c-j{background:#ffe9a8}
+.op .op-tbl td:first-child{font-weight:600}
+.op .op-tbl .cell-link{color:inherit;text-decoration:none;padding:2px 8px;border-radius:7px;font-weight:inherit}
+.op .op-tbl .cell-link:hover{background:#1d6fff;color:#fff;text-decoration:none}
+.op-blk{padding:0;overflow:hidden}
+.op-scope{margin:10px 0}
+
+/* ---- Ruxsatlar ---- */
+.op-chips{display:inline-flex;flex-wrap:wrap;gap:4px}
+.op-chips i{font-style:normal;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef1f6;color:#9aa8bd;text-decoration:line-through}
+.op-chips i.on{background:#e1edff;color:#0b4fc4;text-decoration:none}
+.op-role{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#e8f0ff;color:#0b3f94}
+.op-role.r-sadmin{background:#fde8e8;color:#b42318}.op-role.r-rahbar{background:#fff3cd;color:#8a5b00}.op-role.r-tuman{background:#dcf5e3;color:#14702f}
+.op-edit{display:flex;flex-direction:column;gap:10px}
+.op-sets{display:flex;gap:6px;flex-wrap:wrap}
+.op-perm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 12px}
+.op-perm-grid label{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid #e1ebf8;background:#fff;cursor:pointer;font-weight:600;color:#173a73}
+.op-perm-grid label.on{background:#eaf2ff;border-color:#9cc0f5}
+.op-acc-t tr.off{opacity:.55}
+.op .tabs{flex-wrap:wrap}

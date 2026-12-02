@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RadioTower, Layers, Cpu, Gauge, UploadCloud, Archive, Download, Search, X, Trash2, GitCompare, Clock, Database, AlertTriangle,
-  ArrowUp, ArrowDown, ArrowUpDown, Eye, FileSpreadsheet, History } from 'lucide-react'
+  ArrowUp, ArrowDown, ArrowUpDown, Eye, FileSpreadsheet, History, ShieldCheck, Save, MapPinned, Info } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
@@ -15,6 +15,7 @@ const TABS = {
   dcu: { kind: 'dcu', label: 'Konsentrator', icon: Cpu, title: 'Konsentratorlar (DCU)', sub: "Konsentratorlarning aloqa holati, offline muddati va aloqa operatorlari bo'yicha jadvali." },
   meter: { kind: 'meter', label: 'Hisoblagichlar', icon: Gauge, title: 'Hisoblagichlar', sub: "Hisoblagichlarning aloqa holati, offline muddati va aloqa operatorlari bo'yicha jadvali." },
   yuklash: { label: "Ma'lumot yuklash", icon: UploadCloud, title: "Ma'lumot yuklash", sub: "CAS'dan olingan «Online Device Monitoring» Excel faylini yuklash: qurilmalar sinxronlanadi." },
+  ruxsat: { label: 'Ruxsatlar', icon: ShieldCheck, title: 'Ruxsatlar', sub: "Kim bu bo'limda nimalarni qila oladi: xodimlar ruxsatlari va tuman rahbarlariga biriktirilgan hududlar." },
   arxiv: { label: 'Arxiv', icon: Archive, title: 'Arxiv', sub: "Yuklash tarixi: har bir sana bo'yicha jadvalni ko'rish yoki joriy holat bilan solishtirish." },
 }
 // Raqam ustiga bosganda ro'yxat filtri
@@ -25,6 +26,7 @@ const SPEC = {
   uc: { oper: 'Ucell', t: 'Ucell' }, bl: { oper: 'Beeline', t: 'Beeline' }, mo: { oper: 'Mobi UZ', t: 'Mobi UZ' },
   uz: { oper: 'Uzmobile', t: 'Uzmobile' }, nm: { oper: 'Nomolum', t: 'Aloqa operatori noma\'lum' },
 }
+const CLS = { j: 'c-j', on: 'c-on', off: 'c-off', b1: 'c-off', b2: 'c-off', b3: 'c-off', uc: 'c-op o-uc', bl: 'c-op o-bl', mo: 'c-op o-mo', uz: 'c-op o-uz', nm: 'c-op o-nm' }
 const BAD_UP = new Set(['off', 'b1', 'b2', 'b3', 'nm'])        // ko'payishi yomon
 const GOOD_UP = new Set(['on'])                                // ko'payishi yaxshi
 
@@ -133,13 +135,13 @@ function OpTable({ tab, date, cmp, can, onList }) {
   if (d.empty) return <div className="card pad"><Empty icon={FileSpreadsheet}>{date ? "Tanlangan sanagacha yuklangan fayl yo'q." : "Hali fayl yuklanmagan."} {can('op.upload') && !date ? "«Ma'lumot yuklash» bo'limidan Online Device Monitoring faylini yuklang." : ''}</Empty></div>
   const canList = can('op.list') && !date && !cmp
   const cell = (k, v, key, p, name) => (
-    <td key={k} className={k === 'j' || k === 'off' ? 'jm' : ''}>
+    <td key={k} className={`${CLS[k]} ${k === 'j' || k === 'off' ? 'jm' : ''}`}>
       {canList && v > 0
-        ? <button type="button" className="cell-link" onClick={() => onList({ kind: T.kind, esp: key, ...SPEC[k], title: [T.label.replace('Jami SIM kartalar', 'Jami'), name, SPEC[k].t].filter(Boolean).join(' • ') })}>{f0(v)}</button>
+        ? <button type="button" className="cell-link" title="Nomma-nom ro'yxatni ochish" onClick={() => onList({ kind: T.kind, esp: key, ...SPEC[k], title: [T.label.replace('Jami SIM kartalar', 'Jami'), name, SPEC[k].t].filter(Boolean).join(' • ') })}>{f0(v)}</button>
         : (v ? f0(v) : '')}
       {p && <Delta k={k} v={v} p={p[k] || 0} />}
     </td>)
-  const th = (k, label, extra = {}) => <th {...extra} {...sortAttrs(sort, k)}>{label}<SortMark sort={sort} k={k} /></th>
+  const th = (k, label, extra = {}) => <th {...extra} {...sortAttrs(sort, k)} className={`${CLS[k] || ''} ${extra.className || ''}`}>{label}<SortMark sort={sort} k={k} /></th>
   const P = c ? { ...Object.fromEntries(Object.keys(d.total).map((k) => [k, c.total[k] || 0])) } : null
   const dl = async () => { try { await download(`/operators/table/download${qs({ kind: T.kind, date })}`, 'Aloqa_operatorlari.xlsx') } catch (e) { toast(e.message, 'err') } }
   const asof = Object.entries(d.asof).filter(([, a]) => a)
@@ -155,8 +157,8 @@ function OpTable({ tab, date, cmp, can, onList }) {
             </tr>
             <tr>
               {th('on', 'Online', { rowSpan: 2 })}
-              <th colSpan={4} className="akt-grp">Offline</th>
-              <th colSpan={5} className="akt-grp">Aloqa operatori kesimida</th>
+              <th colSpan={4} className="akt-grp c-off">Offline</th>
+              <th colSpan={5} className="akt-grp c-op">Aloqa operatori kesimida</th>
             </tr>
             <tr>
               {th('off', 'Jami')}{th('b1', '1-30')}{th('b2', '30-90')}{th('b3', '90+')}
@@ -232,6 +234,102 @@ function Upload({ meta, onDone }) {
   )
 }
 
+
+// ---------------------------------------------------------------- ruxsatlar
+const PCODES = [['op.view', "Jadvallarni ko'rish", "Ko'rish"], ['op.list', "Nomma-nom ro'yxat", "Ro'yxat"], ['op.compare', 'Sanalarni solishtirish', 'Solishtirish'],
+  ['op.download', 'Excelga yuklab olish', 'Excel'], ['op.upload', 'Fayl yuklash', 'Yuklash'], ['op.delete', "Arxivdan o'chirish", "O'chirish"]]
+const PSETS = [['Hech biri', []], ["Ko'ruvchi", ['op.view', 'op.list', 'op.compare']], ['Yuklovchi', ['op.view', 'op.list', 'op.compare', 'op.download', 'op.upload']],
+  ["To'liq", PCODES.map(([c]) => c)]]
+const ROLE_NAME = { sadmin: 'Sadmin', admin: 'Admin', rahbar: 'Rahbar', tuman: 'Tuman rahbari' }
+
+function Chips({ codes }) {
+  return <span className="op-chips">{PCODES.map(([c, t, sh]) => <i key={c} className={codes.includes(c) ? 'on' : ''} title={t}>{sh}</i>)}</span>
+}
+
+function Access() {
+  const { user: me } = useAuth()
+  const toast = useToast()
+  const [users, setUsers] = useState(null)
+  const [dists, setDists] = useState([])
+  const [err, setErr] = useState('')
+  const [open, setOpen] = useState(null)
+  const [f, setF] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const load = useCallback(async () => {
+    try {
+      const [u, d] = await Promise.all([api.get('/users'), api.get('/districts').catch(() => ({ items: [] }))])
+      setUsers(u); setDists(d.items || [])
+    } catch (e) { setErr(e.message) }
+  }, [])
+  useEffect(() => { load() }, [load])
+  const edit = (u) => {
+    if (open === u.id) { setOpen(null); return }
+    setOpen(u.id)
+    setF({ ops: u.own_perms.filter((c) => c.startsWith('op.')), mode: u.district_mode, ds: u.districts })
+  }
+  const togOp = (c) => setF((x) => {
+    let ops = x.ops.includes(c) ? x.ops.filter((o) => o !== c) : [...x.ops, c]
+    if (c === 'op.view' && !ops.includes('op.view')) ops = ops.filter((o) => o === 'op.upload')
+    else if (c !== 'op.view' && ops.includes(c) && c !== 'op.upload' && !ops.includes('op.view')) ops = [...ops, 'op.view']
+    return { ...x, ops }
+  })
+  const save = async (u) => {
+    setBusy(true)
+    try {
+      const body = u.role === 'admin' ? { perms: [...u.own_perms.filter((c) => !c.startsWith('op.')), ...f.ops] } : { district_mode: f.mode, districts: f.ds }
+      await api.patch(`/users/${u.id}`, body)
+      toast('Saqlandi'); setOpen(null); await load()
+    } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
+  if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
+  if (!users) return <Spinner />
+  return (
+    <section className="card tcard op-acc">
+      <h3 className="akt-h3"><ShieldCheck size={18} />Xodimlar va ruxsatlar</h3>
+      <div className="alert info"><Info size={16} /><span>Bu yerda faqat «Aloqa operatorlari» bo'limi ruxsatlari ko'rsatiladi. <b>Admin</b> ruxsatlarini faqat sadmin belgilaydi. <b>Rahbar</b> roli hamma hududni ko'radi (yuklash yo'q). <b>Tuman rahbari</b> faqat o'ziga biriktirilgan hududlardan foydalanadi — hududlar barcha bo'limlar uchun umumiy.</span></div>
+      <div className="tbl-scroll"><table className="loss-tbl akt-tbl op-acc-t">
+        <thead><tr><th className="l">Xodim</th><th>Rol</th><th className="l">Aloqa operatorlari ruxsatlari</th><th>Hudud</th><th /></tr></thead>
+        <tbody>
+          {users.map((u) => {
+            const own = u.perms.filter((c) => c.startsWith('op.'))
+            const none = !own.length
+            return (
+              <>
+                <tr key={u.id} className={`${open === u.id ? 'sel' : ''} ${u.is_active ? '' : 'off'}`}>
+                  <td className="l"><b>{u.full_name || u.username}</b><small className="mut"> {u.username}</small></td>
+                  <td><span className={`op-role r-${u.role}`}>{ROLE_NAME[u.role] || u.role}</span></td>
+                  <td className="l">{none ? <span className="mut">Ruxsat yo'q</span> : <Chips codes={own} />}</td>
+                  <td>{u.role === 'tuman' ? (u.district_mode === 'selected' ? `${u.districts.length} ta` : 'Hammasi') : 'Hammasi'}</td>
+                  <td className="op-acts">{u.role !== 'sadmin' && (u.role === 'admin' ? me.is_super && u.id !== me.id : true) && <button className="btn ghost sm" onClick={() => edit(u)}>{open === u.id ? 'Yopish' : "O'zgartirish"}</button>}</td>
+                </tr>
+                {open === u.id && f && (
+                  <tr key={`${u.id}-e`} className="akt-det"><td colSpan={5}>
+                    {u.role === 'admin' && (
+                      <div className="op-edit">
+                        <div className="op-sets">{PSETS.map(([n, c]) => <button key={n} type="button" className="btn ghost sm" onClick={() => setF({ ...f, ops: c })}>{n}</button>)}</div>
+                        <div className="op-perm-grid">{PCODES.map(([c, t]) => (
+                          <label key={c} className={f.ops.includes(c) ? 'on' : ''}><input type="checkbox" checked={f.ops.includes(c)} onChange={() => togOp(c)} />{t}</label>))}</div>
+                      </div>)}
+                    {u.role === 'rahbar' && <div className="mut">Rahbar roli: jadvallar, nomma-nom ro'yxat, solishtirish va Excel — barcha hududlar bo'yicha. Fayl yuklash va arxivdan o'chirish rolda yo'q.</div>}
+                    {u.role === 'tuman' && (
+                      <div className="op-edit">
+                        <div className="rl-seg"><button type="button" className={f.mode === 'all' ? 'on' : ''} onClick={() => setF({ ...f, mode: 'all' })}>Barcha hududlar</button>
+                          <button type="button" className={f.mode === 'selected' ? 'on' : ''} onClick={() => setF({ ...f, mode: 'selected' })}>Tanlangan hududlar</button></div>
+                        {f.mode === 'selected' && (
+                          <div className="op-perm-grid">{dists.map((d) => (
+                            <label key={d.id} className={f.ds.includes(d.id) ? 'on' : ''}><input type="checkbox" checked={f.ds.includes(d.id)}
+                              onChange={() => setF({ ...f, ds: f.ds.includes(d.id) ? f.ds.filter((x) => x !== d.id) : [...f.ds, d.id] })} />{d.name}</label>))}</div>)}
+                        <small className="hint">Tuman rahbari ruxsatlari rol bilan belgilangan: ko'rish, nomma-nom ro'yxat, solishtirish va Excel — faqat tanlangan hududlar uchun.</small>
+                      </div>)}
+                    {u.role !== 'rahbar' && <div className="uf-bar"><button className="btn ghost" onClick={() => setOpen(null)}>Bekor qilish</button><button className="btn primary" disabled={busy} onClick={() => save(u)}><Save size={16} />Saqlash</button></div>}
+                  </td></tr>)}
+              </>)
+          })}
+        </tbody></table></div>
+    </section>
+  )
+}
+
 // ---------------------------------------------------------------- arxiv
 function ArchiveTab({ meta, can, reload, onView, onCompare }) {
   const toast = useToast()
@@ -291,7 +389,7 @@ export default function Operators() {
   const [lst, setLst] = useState(null)
   const reload = useCallback(async () => { try { setMeta(await api.get('/operators/meta')) } catch (e) { setErr(e.message) } }, [])
   useEffect(() => { reload() }, [reload])
-  const tabs = ['jami', 'dcu', 'meter'].filter(() => can('op.view')).concat(can('op.upload') ? ['yuklash'] : [], can('op.view') ? ['arxiv'] : [])
+  const tabs = ['jami', 'dcu', 'meter'].filter(() => can('op.view')).concat(can('op.upload') ? ['yuklash'] : [], can('op.view') ? ['arxiv'] : [], can('users.manage') ? ['ruxsat'] : [])
   const cur = tabs.includes(tab) ? tab : tabs[0]
   const T = TABS[cur]
   const isTable = cur === 'jami' || cur === 'dcu' || cur === 'meter'
@@ -303,10 +401,11 @@ export default function Operators() {
   return (
     <div className="loss akt op">
       <div className="card head-card"><i className="loss-ic akt-ic"><RadioTower size={26} /></i><div className="titles"><h2 className="ttl">Aloqa operatorlari</h2><p className="sub">{T.sub}</p></div></div>
-      <div className="tabs scroll" role="tablist">{tabs.map((t) => {
+      <div className="tabs" role="tablist">{tabs.map((t) => {
         const I = TABS[t].icon
         return <button key={t} role="tab" aria-selected={t === cur} className={`tab ${t === cur ? 'on' : ''}`} onClick={() => go(t)}><I size={18} /><span>{TABS[t].label}</span></button>
       })}</div>
+      {meta.scope && <div className="alert info op-scope"><MapPinned size={16} />Sizga biriktirilgan hudud: <b>{meta.esps.map((e) => e.name).join(', ') || "hech qaysi hudud biriktirilmagan"}</b>. Jadval, ro'yxat va Excel faqat shu hudud bo'yicha.</div>}
       {isTable && (
         <div className="home-bar akt-bar">
           <Updated last={meta.last} kinds={T.kind === 'all' ? ['dcu', 'meter'] : [T.kind]} />
@@ -324,6 +423,7 @@ export default function Operators() {
         </div>)}
       {isTable && <OpTable tab={cur} date={date} cmp={cmp} can={can} onList={setLst} />}
       {cur === 'yuklash' && <Upload meta={meta} onDone={reload} />}
+      {cur === 'ruxsat' && <Access />}
       {cur === 'arxiv' && <ArchiveTab meta={meta} can={can} reload={reload} onView={(d) => { setTab('jami'); setDate(d); setCmp('') }} onCompare={(d) => { setTab('jami'); setDate(''); setCmp(d) }} />}
       {lst && <DevList params={{ kind: lst.kind, esp: lst.esp, status: lst.status, bucket: lst.bucket, oper: lst.oper }} title={lst.title} can={can} onClose={() => setLst(null)} />}
     </div>
