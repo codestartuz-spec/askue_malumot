@@ -1,0 +1,49 @@
+/* Generatsiya (3 bosqich) */
+.seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg2,rgba(127,127,127,.12));margin-bottom:14px}
+.seg button{border:0;background:transparent;padding:8px 16px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;color:inherit;opacity:.7}
+.seg button.on{background:var(--card,#fff);opacity:1;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.gp{display:flex;flex-direction:column;gap:14px}
+.gp-top{display:flex;flex-direction:column;gap:12px}
+.gp-new{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.gp-new label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:600}
+.gp-chk{flex-direction:row!important;align-items:center;gap:8px!important;padding-bottom:8px}
+.gp-runs{display:flex;flex-wrap:wrap;gap:8px}
+.gp-run{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border-radius:10px;border:1px solid rgba(127,127,127,.3);background:transparent;cursor:pointer;color:inherit;font:inherit}
+.gp-run small{opacity:.7}
+.gp-run.on{border-color:var(--accent,#2563eb);box-shadow:0 0 0 2px rgba(37,99,235,.18)}
+.gp-run.error small{color:#dc2626}.gp-run.done small{color:#16a34a}
+.gp-hint{opacity:.75}
+.gp-step h3{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.gp-step h3 small{margin-left:auto;font-weight:400;opacity:.65;font-size:.78rem}
+.gp-n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent,#2563eb);color:#fff;font-size:.8rem}
+.gp-sub{margin:0 0 10px;opacity:.75;font-size:.88rem}
+.gp-group h4{margin:12px 0 8px;font-size:.85rem;opacity:.7;text-transform:uppercase;letter-spacing:.04em}
+.gp-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.gp-slot{border:1px dashed rgba(127,127,127,.4);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.gp-slot.ok{border-style:solid;border-color:rgba(22,163,74,.55)}
+.gp-slot-h{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.gp-slot-h>div{display:flex;flex-direction:column}.gp-slot-h small{opacity:.65}
+.gp-empty{opacity:.55;font-size:.85rem}
+.gp-file{display:flex;flex-direction:column;gap:5px;padding:7px 9px;border-radius:9px;background:rgba(127,127,127,.08)}
+.gp-file-top{display:flex;align-items:center;gap:8px}
+.gp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem}
+.gp-size{opacity:.65;font-size:.8rem;white-space:nowrap}
+.gp-file.ok .gp-ic{color:#16a34a}.gp-file.error .gp-ic{color:#dc2626}
+.gp-bar{position:relative;height:18px;border-radius:9px;background:rgba(127,127,127,.2);overflow:hidden}
+.gp-bar.big{height:26px;margin-bottom:10px}
+.gp-bar i{position:absolute;inset:0 auto 0 0;background:var(--accent,#2563eb);transition:width .3s}
+.gp-bar em{position:relative;display:block;text-align:center;font-style:normal;font-size:.76rem;line-height:18px;color:#fff;mix-blend-mode:normal;text-shadow:0 0 3px rgba(0,0,0,.6)}
+.gp-bar.big em{line-height:26px;font-size:.84rem}
+.gp-note{display:flex;align-items:center;gap:6px;font-size:.8rem;opacity:.75}
+.gp-err{display:flex;align-items:center;gap:6px;color:#dc2626;font-size:.85rem;margin-bottom:8px}
+.gp-warn{display:flex;align-items:flex-start;gap:6px;color:#b45309;font-size:.82rem}
+.gp-done{display:flex;align-items:center;gap:8px;color:#16a34a;font-weight:600;flex-wrap:wrap}
+.gp-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.gp-row .gp-sub{flex:1;margin:0}
+.gp-stats{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0;font-size:.88rem}
+.gp-stats span{display:inline-flex;align-items:center;gap:4px}
+.gp-log{max-height:220px;overflow:auto;margin:10px 0;padding:10px;border-radius:10px;background:rgba(127,127,127,.12);font-size:.76rem;line-height:1.4;white-space:pre-wrap}
+.gp-files{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.gp-dl{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:9px;border:1px solid rgba(127,127,127,.35);background:transparent;cursor:pointer;color:inherit;font:inherit;font-size:.84rem}
+.gp-dl small{opacity:.65}
+.gp-foot{display:flex;justify-content:flex-end}
+.spin{animation:gpspin 1s linear infinite}@keyframes gpspin{to{transform:rotate(360deg)}}

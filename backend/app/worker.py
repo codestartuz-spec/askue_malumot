@@ -8,6 +8,7 @@ from sqlalchemy import text
 from .db import engine
 from .init_db import init_db
 from .services.backup import start_scheduler
+from .services import genrun
 from .services.jobs import run_job, start_heartbeat
 from .services.telegram import start_polling
 from . import tasks
@@ -41,6 +42,7 @@ def main() -> None:
                 print("TP koordinatalari hisoblanmoqda:", geo.compute_tr_geo(c), flush=True)
     except Exception as e:  # noqa: BLE001
         print("TP koordinatalarini hisoblashda xato:", e, flush=True)
+    genrun.recover()          # yarim qolgan generatsiya bo'lsa xatoga o'tkaziladi
     start_heartbeat()
     start_polling()
     start_scheduler()
@@ -51,14 +53,37 @@ def main() -> None:
         import threading
         threading.Thread(target=tasks.consume_forever, daemon=True, name="tasks").start()
     print("Worker ishga tushdi. Navbat kutilmoqda...", flush=True)
+    last_clean = 0.0
     while True:
         job_id = claim()
         if job_id:
             print(f"Ish #{job_id} boshlandi", flush=True)
             run_job(job_id)
             print(f"Ish #{job_id} tugadi", flush=True)
-        else:
-            time.sleep(2)
+            continue
+        gid = genrun.claim_gen()
+        if gid:
+            print(f"Generatsiya #{gid} boshlandi", flush=True)
+            try:
+                genrun.run_generation(gid)
+            except Exception as e:  # noqa: BLE001
+                import traceback
+                traceback.print_exc()
+                with engine.begin() as c:
+                    c.execute(text("UPDATE gen_runs SET gen_state='error', stage='Xatolik', message=:m, "
+                                   "gen_finished_at=:t WHERE id=:i"),
+                              {"m": f"{type(e).__name__}: {e}"[:1500], "t": datetime.now(), "i": gid})
+            print(f"Generatsiya #{gid} tugadi", flush=True)
+            continue
+        if time.time() - last_clean > 3600:       # soatiga bir marta: eski natijalar va tashlab ketilgan qoralamalar
+            last_clean = time.time()
+            try:
+                r = genrun.cleanup()
+                if r["outputs_removed"] or r["drafts_removed"]:
+                    print("Generatsiya tozalandi:", r, flush=True)
+            except Exception as e:  # noqa: BLE001
+                print("Generatsiya tozalashda xato:", e, flush=True)
+        time.sleep(2)
 
 
 if __name__ == "__main__":

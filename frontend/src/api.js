@@ -46,6 +46,7 @@ export const api = {
   patch: (p, body) => json(p, { method: 'PATCH', body }),
   put: (p, body) => json(p, { method: 'PUT', body }),
   del: (p) => json(p, { method: 'DELETE' }),
+  text: async (p) => (await request(p)).text(),
 }
 
 export async function download(path, filename) {
@@ -92,6 +93,26 @@ export function uploadForm(path, form, onProgress) {
     xhr.onerror = () => reject(new Error("Serverga ulanib bo'lmadi"))
     xhr.send(form)
   })
+}
+
+// Bitta bo'lakni xom (binar) holda yuborish; sha — ixtiyoriy yaxlitlik tekshiruvi
+export async function putChunk(path, blob, sha, signal) {
+  const headers = { 'Content-Type': 'application/octet-stream' }
+  const t = getToken()
+  if (t) headers.Authorization = `Bearer ${t}`
+  if (sha) headers['X-Chunk-Sha256'] = sha
+  let res
+  try { res = await fetch(BASE + path, { method: 'PUT', headers, body: blob, signal }) }
+  catch (e) { if (e.name === 'AbortError') throw e; const er = new Error("Serverga ulanib bo'lmadi"); er.retry = true; throw er }
+  if (!res.ok) {
+    let msg = `Xatolik (${res.status})`
+    try { const j = await res.json(); if (j.detail) msg = typeof j.detail === 'string' ? j.detail : msg } catch { /* */ }
+    const er = new Error(msg)
+    er.retry = res.status >= 500 || res.status === 408 || res.status === 422 || res.status === 429
+    if (res.status === 401) window.dispatchEvent(new Event('askue-logout'))
+    throw er
+  }
+  return res.json()
 }
 
 export const qs = (o) => {

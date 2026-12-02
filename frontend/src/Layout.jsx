@@ -13,7 +13,7 @@ const NAV = [
   { to: '/respublika-dinamikasi', icon: Globe2, label: 'R-Dinamika', any: ['nation.view', 'nation.upload'] },
   { to: '/respublika', icon: Globe2, label: 'Dinamika', any: ['republic.view', 'republic.upload'] },
   { to: '/ag', icon: FileBarChart2, label: 'R-AG', any: ['ag.view', 'ag.upload', 'agq.view', 'agq.upload'] },
-  { to: '/dinamika', icon: Table2, label: 'CAS Dinamika', any: ['view.konsentrator', 'view.aloqa', 'view.obxod', 'data.upload', 'settings.manage'] },
+  { to: '/dinamika', icon: Table2, label: 'CAS Dinamika', any: ['view.konsentrator', 'view.aloqa', 'view.obxod', 'data.upload', 'gen.view', 'settings.manage'] },
   { to: '/brigadalar', icon: HardHat, label: "UB bo'limlari", perm: 'brigade.view' },
   { to: '/kunlik-topshiriq', icon: ClipboardList, label: 'Kunlik topshiriq', perm: 'daily.view' },
   { to: '/aloqa-operatorlari', icon: RadioTower, label: 'Aloqa operatorlari', any: ['op.view', 'op.upload'] },

@@ -4,6 +4,7 @@ import { api, download, openFile, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, useToast } from '../ui'
 import { dmy, dt, num } from '../fmt'
+import GenPanel from './GenPanel'
 
 const dateFromName = (n = '') => {
   const m = n.match(/(\d{2})-(\d{2})-(\d{4})/)
@@ -194,7 +195,7 @@ export function PdfUpload({ kind }) {
   </>)
 }
 
-export function DailyUpload() {
+function FileUpload() {
   const { reload, can } = useAuth()
   const [ask, setAsk] = useState(null)
   const delJob = async () => {
@@ -271,4 +272,23 @@ export function DailyUpload() {
         <small className="hint">Hozirgi hisoblagich va TP ro'yxatlari o'zgarmaydi — ular keyingi yuklash bilan yangilanadi. Qaytarib bo'lmaydi.</small></Confirm>}
     </>
   )
+}
+
+// «Ma'lumot yuklash»: Generatsiya (xom hisobotlardan, 3 bosqich) yoki tayyor fayl yuklash
+export function DailyUpload() {
+  const { can } = useAuth()
+  const g = can('gen.view'), f = can('data.upload')
+  const [mode, setMode] = useState(g ? 'gen' : 'file')
+  if (g && f) {
+    return (
+      <>
+        <div className="seg" role="tablist">
+          <button role="tab" aria-selected={mode === 'gen'} className={mode === 'gen' ? 'on' : ''} onClick={() => setMode('gen')}>Generatsiya (3 bosqich)</button>
+          <button role="tab" aria-selected={mode === 'file'} className={mode === 'file' ? 'on' : ''} onClick={() => setMode('file')}>Tayyor fayl yuklash</button>
+        </div>
+        {mode === 'gen' ? <GenPanel /> : <FileUpload />}
+      </>
+    )
+  }
+  return g ? <GenPanel /> : <FileUpload />
 }

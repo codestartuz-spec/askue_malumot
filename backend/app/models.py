@@ -600,3 +600,45 @@ class OpSnapshot(Base):
     mo: Mapped[int] = mapped_column(Integer, default=0)      # Mobi UZ (UMS)
     uz: Mapped[int] = mapped_column(Integer, default=0)      # Uzmobile
     nm: Mapped[int] = mapped_column(Integer, default=0)      # nomalum
+
+
+# ----------------------------------------------------------------------------- Generatsiya (xom CAS hisobotlaridan Area/Details tayyorlash)
+class GenRun(Base):
+    """Bitta sana uchun generatsiya «ishi»: 1) fayllar yuklanadi, 2) generatsiya, 3) bazaga qo'llash (Job orqali)."""
+    __tablename__ = "gen_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snap_date: Mapped[date] = mapped_column(Date, index=True)
+    opts: Mapped[dict] = mapped_column(JSON, default=dict)                  # {only: None|details|area, excel: bool}
+    created_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    gen_state: Mapped[str] = mapped_column(String(10), default="none", index=True)   # none|queued|running|done|error
+    progress: Mapped[float] = mapped_column(Float, default=0)
+    stage: Mapped[str] = mapped_column(String(200), default="")
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel: Mapped[bool] = mapped_column(Boolean, default=False)
+    gen_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    gen_finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)     # natija shu vaqtdan keyin o'chiriladi
+    out_ready: Mapped[bool] = mapped_column(Boolean, default=False)         # natija fayllari serverda bor
+    raw_deleted: Mapped[bool] = mapped_column(Boolean, default=False)       # xom fayllar o'chirilgan
+    stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    apply_job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class GenFile(Base):
+    """Ishga yuklangan xom hisobot fayli (bo'laklab yuklanadi, yig'ilgach tekshiriladi)."""
+    __tablename__ = "gen_files"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("gen_runs.id", ondelete="CASCADE"), index=True)
+    slot: Mapped[str] = mapped_column(String(12))                           # archive|metering|direct|nometer|area|comm|online
+    name: Mapped[str] = mapped_column(String(200))
+    size: Mapped[int] = mapped_column(BigInteger, default=0)
+    chunk_size: Mapped[int] = mapped_column(Integer, default=0)
+    chunks: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(10), default="uploading")    # uploading|checking|ok|error|deleted
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    warn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    info: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    stored: Mapped[str | None] = mapped_column(String(300), nullable=True)  # data_dir ga nisbatan yo'l
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)

@@ -13,7 +13,7 @@ const TABS = [
   { k: 'konsentrator', label: 'Konsentratorlar', icon: Radio, perm: 'view.konsentrator' },
   { k: 'aloqa', label: 'Aloqadan chiqib ketgan hisoblagichlar', icon: WifiOff, perm: 'view.aloqa' },
   { k: 'obxod', label: '48 soat obxod', icon: Gauge, perm: 'view.obxod' },
-  { k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, perm: 'data.upload' },
+  { k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, perm: 'data.upload', any: ['data.upload', 'gen.view'] },
   { k: 'umumiy', label: 'Umumiy sozlamalar', icon: SlidersHorizontal, perm: 'settings.manage' },
 ]
 
@@ -24,7 +24,7 @@ export default function Dynamics() {
   const [open, setOpen] = useState(false)
   const [send, setSend] = useState(null)
   const [busy, setBusy] = useState('')
-  const tabs = TABS.filter((t) => can(t.perm))
+  const tabs = TABS.filter((t) => (t.any ? t.any.some(can) : can(t.perm)))
   const table = tabs.find((t) => t.k === sp.get('t'))?.k || tabs[0]?.k
   const esp = sp.get('esp') || '', from = sp.get('from') || '', to = sp.get('to') || ''
   const set = (k, v) => setSp((o) => { const p = new URLSearchParams(o); if (v) p.set(k, v); else p.delete(k); return p }, { replace: true })
