@@ -539,3 +539,64 @@ class AktUserScope(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     mode: Mapped[str] = mapped_column(String(10), default="all")
     codes: Mapped[list] = mapped_column(JSON, default=list)
+
+
+# ----------------------------------------------------------------------------- Aloqa operatorlari (Online Device Monitoring)
+class OpUpload(Base):
+    """Yuklangan fayl (bitta fayldagi har bir qurilma turi — alohida yozuv): hisobot vaqti, o'zgarishlar hisoboti."""
+    __tablename__ = "op_uploads"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), index=True)                 # dcu | meter
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    username: Mapped[str] = mapped_column(String(64), default="")
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    stamp: Mapped[datetime] = mapped_column(DateTime)                       # hisobot vaqti (fayl nomidan)
+    snap_day: Mapped[date] = mapped_column(Date, index=True)
+    n_rows: Mapped[int] = mapped_column(Integer, default=0)
+    n_new: Mapped[int] = mapped_column(Integer, default=0)
+    n_changed: Mapped[int] = mapped_column(Integer, default=0)
+    n_removed: Mapped[int] = mapped_column(Integer, default=0)
+    changes: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class OpDevice(Base):
+    """Joriy holatdagi qurilma (konsentrator yoki hisoblagich), raqami bo'yicha yagona. Har yuklashda yangilanadi."""
+    __tablename__ = "op_devices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    devno: Mapped[str] = mapped_column(String(40))
+    esp: Mapped[str] = mapped_column(String(80), default="")
+    esp_key: Mapped[str] = mapped_column(String(80), default="")
+    sub: Mapped[str] = mapped_column(String(150), default="")
+    feeder: Mapped[str] = mapped_column(String(150), default="")
+    tr: Mapped[str] = mapped_column(String(60), default="")
+    online: Mapped[bool] = mapped_column(Boolean, default=False)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # oxirgi online/offline vaqti
+    oper: Mapped[str] = mapped_column(String(12), default="Nomolum")
+    ip: Mapped[str] = mapped_column(String(60), default="")
+    port: Mapped[str] = mapped_column(String(12), default="")
+    sim: Mapped[str] = mapped_column(String(60), default="")
+    mgr: Mapped[str] = mapped_column(String(300), default="")
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=now)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    __table_args__ = (UniqueConstraint("kind", "devno", name="uq_op_dev"), Index("ix_op_dev_esp", "kind", "esp_key"))
+
+
+class OpSnapshot(Base):
+    """Har yuklashdan keyingi yig'indi (hudud bo'yicha): arxiv va sanalar bo'yicha solishtirish uchun."""
+    __tablename__ = "op_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    upload_id: Mapped[int] = mapped_column(ForeignKey("op_uploads.id", ondelete="CASCADE"), index=True)
+    esp_key: Mapped[str] = mapped_column(String(80))
+    esp: Mapped[str] = mapped_column(String(80), default="")
+    j: Mapped[int] = mapped_column(Integer, default=0)       # jami
+    on: Mapped[int] = mapped_column(Integer, default=0)      # online
+    off: Mapped[int] = mapped_column(Integer, default=0)     # offline jami (bugun offline bo'lganlar ham)
+    b1: Mapped[int] = mapped_column(Integer, default=0)      # 1-30 kun
+    b2: Mapped[int] = mapped_column(Integer, default=0)      # 31-90 kun
+    b3: Mapped[int] = mapped_column(Integer, default=0)      # 90 kundan ortiq
+    uc: Mapped[int] = mapped_column(Integer, default=0)      # Ucell
+    bl: Mapped[int] = mapped_column(Integer, default=0)      # Beeline
+    mo: Mapped[int] = mapped_column(Integer, default=0)      # Mobi UZ (UMS)
+    uz: Mapped[int] = mapped_column(Integer, default=0)      # Uzmobile
+    nm: Mapped[int] = mapped_column(Integer, default=0)      # nomalum

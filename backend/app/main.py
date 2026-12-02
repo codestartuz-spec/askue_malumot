@@ -10,7 +10,7 @@ from .config import settings
 from .init_db import init_db
 from .services.devices import client_ip, req_ip
 from .routers import (audit, auth, brigades, drill, dynamics, home, map as map_router, meta, posts, republic, nation, reports, system,
-                      telegram, uploads, users, devices, ag, agq, appsettings, daily, loss, akt, districts)
+                      telegram, uploads, users, devices, ag, agq, appsettings, daily, loss, akt, districts, operators)
 
 
 @asynccontextmanager
@@ -44,7 +44,7 @@ async def _ip_ctx(request, call_next):
     return resp
 
 
-for r in (auth, users, meta, dynamics, drill, brigades, uploads, audit, map_router, telegram, reports, republic, nation, ag, agq, system, posts, home, devices, appsettings, daily, loss, akt, districts):
+for r in (auth, users, meta, dynamics, drill, brigades, uploads, audit, map_router, telegram, reports, republic, nation, ag, agq, system, posts, home, devices, appsettings, daily, loss, akt, districts, operators):
     app.include_router(r.router, prefix="/api")
 
 

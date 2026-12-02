@@ -19,6 +19,7 @@ const Users = lazy(() => import('./pages/Users'))
 const Daily = lazy(() => import('./pages/Daily'))
 const Loss = lazy(() => import('./pages/Loss'))
 const Akt = lazy(() => import('./pages/Akt'))
+const Operators = lazy(() => import('./pages/Operators'))
 const UserDetail = lazy(() => import('./pages/UserDetail'))
 
 function Guard({ perm, any, sadmin, children }) {
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/aloqa" element={<Navigate to="/dinamika?t=aloqa" replace />} />
           <Route path="/obxod" element={<Navigate to="/dinamika?t=obxod" replace />} />
           <Route path="/kunlik-topshiriq" element={<Guard perm="daily.view"><Daily /></Guard>} />
+          <Route path="/aloqa-operatorlari" element={<Guard any={['op.view', 'op.upload']}><Operators /></Guard>} />
           <Route path="/yoqotishlar" element={<Navigate to="/yoqotishlar/jadval" replace />} />
           <Route path="/yoqotishlar/jadval" element={<Guard perm="loss.view"><Loss section="jadval" /></Guard>} />
           <Route path="/yoqotishlar/dashboard" element={<Guard perm="loss.analysis"><Loss section="dashboard" /></Guard>} />

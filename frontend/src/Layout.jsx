@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight } from 'lucide-react'
+import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, RadioTower } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -16,6 +16,7 @@ const NAV = [
   { to: '/dinamika', icon: Table2, label: 'CAS Dinamika', any: ['view.konsentrator', 'view.aloqa', 'view.obxod', 'data.upload', 'settings.manage'] },
   { to: '/brigadalar', icon: HardHat, label: "UB bo'limlari", perm: 'brigade.view' },
   { to: '/kunlik-topshiriq', icon: ClipboardList, label: 'Kunlik topshiriq', perm: 'daily.view' },
+  { to: '/aloqa-operatorlari', icon: RadioTower, label: 'Aloqa operatorlari', any: ['op.view', 'op.upload'] },
   { to: '/xarita', icon: MapPinned, label: 'Xarita', perm: 'map.view' },
   { group: "Yo'qotishlar" },
   { to: '/yoqotishlar/jadval', icon: TrendingDown, label: "Yo'qotishlar", perm: 'loss.view' },

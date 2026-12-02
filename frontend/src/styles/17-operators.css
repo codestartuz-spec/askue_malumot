@@ -1,0 +1,15 @@
+/* Aloqa operatorlari: jadval o'zgarishlari, holat belgisi, amallar. Boshqa uslublar Elektron aktlar bilan umumiy (14-akt.css). */
+.op-tbl th{vertical-align:middle}
+.op-tbl td small.op-dlt{display:block;font-size:11px;font-weight:700;line-height:1.2}
+.op-dlt.good{color:#16a34a}.op-dlt.bad{color:#c81e1e}.op-dlt.neu{color:#5b6b8c}
+.op-foot{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:10px 2px 0}
+.op-foot .hint{flex:1 1 420px;line-height:1.5}
+.op-foot .grow{flex:0 0 0}
+.op-st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.op-st.on{background:#dcf5e3;color:#14702f}.op-st.off{background:#ffe3e3;color:#b42318}
+.op-acts{white-space:nowrap}.op-acts .btn+.btn{margin-left:6px}
+.op-acts .btn.danger{color:#c81e1e}
+.op .akt-bar label select{max-width:170px}
+.op-lst th,.op-lst td{padding:6px 8px;font-size:12.5px;white-space:nowrap}
+.op-lst th{white-space:normal}
+.op-fn{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
