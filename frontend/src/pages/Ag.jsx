@@ -14,7 +14,8 @@ const BAR = { 4: 'ag-b4', 7: 'ag-b7', 8: 'ag-b7' }                      // foizl
 const VAL_T = ['ag-grn', 'ag-grn', 'ag-grn', 'ag-grn', 'ag-red', 'ag-dkr', 'ag-dkr', 'ag-red', 'ag-red', 'ag-red']
 const VAL_D = ['', '', '', '', 'ag-red', 'ag-big', 'ag-big', 'ag-red', 'ag-red', '']
 
-const Dl = ({ cur, base, g }) => {
+const Dl = ({ cur, base, g, nob }) => {
+  if (nob?.includes(g)) return <span className="agd" title="Oldingi sanada bu ustun yo'q — solishtirib bo'lmaydi">—</span>
   const dv = (cur[`c${g}`] || 0) - (base[`c${g}`] || 0)
   if (!dv) return null
   return <span className={`agd ${dv > 0 ? 'up' : 'dn'}`}><b>{dv > 0 ? '↑' : '↓'}</b>{dv > 0 ? num(dv) : `-${num(Math.abs(dv))}`}</span>
@@ -25,7 +26,8 @@ function AgTable({ d }) {
   const rows = useMemo(() => sortRows(d.rows, sort.s, (r) => (sort.s.k === 'name' ? r.name : r.cur[`c${sort.s.k.slice(1)}`] || 0)), [d, sort.s])
   const S = (k) => sortAttrs(sort, k)
   const M = (k) => <SortMark sort={sort} k={k} />
-  const bill = d.cur.c9 !== undefined && (d.cur.c9 > 0 || d.rows.some((r) => r.cur.c9 > 0))      // Qashqadaryo AG: «Billingda откл.Status» ustuni
+  const bill = d.bill ?? (d.cur.c9 !== undefined && (d.cur.c9 > 0 || d.rows.some((r) => r.cur.c9 > 0)))   // «Billingda откл.Status» ustuni (Respublika va Qashqadaryo AG)
+  const billD = bill && !!d.bill_d                                     // Billing ↑↓ — faqat kunlik rejimda (PDF'da o'zgarish yo'q)
   const mx = useMemo(() => Object.fromEntries(Object.keys(BAR).map((g) => [g, Math.max(0, ...d.rows.map((r) => r.cur[`c${g}`] || 0))])), [d])
   return (
     <table className="ag-table">
@@ -36,7 +38,7 @@ function AgTable({ d }) {
           <th colSpan={6} className="agh ag-red ag-s">Aloqadan chiqib ketgan hisoblagichlar</th>
           <th colSpan={2} rowSpan={3} className="agh ag-red ag-m" {...S('g7')}>Kirish va chiqish simlari tutashtirilgan <i className="ag-sky">(перемичка)</i>{M('g7')}</th>
           <th colSpan={2} rowSpan={3} className="agh ag-red ag-m" {...S('g8')}>Aloqaga chiqmagan hisoblagichlar{M('g8')}</th>
-          {bill && <th rowSpan={3} className="agh ag-red ag-m" {...S('g9')}>Billingda откл.Status{M('g9')}</th>}
+          {bill && <th colSpan={billD ? 2 : 1} rowSpan={3} className="agh ag-red ag-m" {...S('g9')}>Billingda откл.Status{M('g9')}</th>}
         </tr>
         <tr>
           <th colSpan={2} rowSpan={2} className="agh ag-s" {...S('g4')}>Jami Soni{M('g4')}</th>
@@ -58,6 +60,7 @@ function AgTable({ d }) {
             <td key={`v${g}`} className={`ag-v ${VAL_T[g]}`}>{d.cur[`c${g}`] ? num(d.cur[`c${g}`]) : '-'}</td>,
             <td key={`d${g}`} className="ag-dl"><Dl cur={d.cur} base={d.base} g={g} /></td>])}
           {bill && <td className="ag-v ag-red">{d.cur.c9 ? num(d.cur.c9) : '-'}</td>}
+          {billD && <td className="ag-dl"><Dl cur={d.cur} base={d.base} g={9} nob={d.nob} /></td>}
         </tr>
         {rows.map((r) => (
           <tr key={r.id}>
@@ -70,6 +73,7 @@ function AgTable({ d }) {
                 <td key={`d${g}`} className="ag-dl"><Dl cur={r.cur} base={r.base} g={g} /></td>]
             })}
             {bill && <td className="ag-v ag-red"><span>{r.cur.c9 ? num(r.cur.c9) : ''}</span></td>}
+            {billD && <td className="ag-dl"><Dl cur={r.cur} base={r.base} g={9} nob={d.nob} /></td>}
           </tr>))}
       </tbody>
     </table>
@@ -103,7 +107,7 @@ function AgView({ tabBar, base, perm, fileLabel, scope, hint, upTo }) {
 }
 
 const UPLOADS = {
-  ag: { label: 'Respublika AG', icon: FileBarChart2, perm: 'ag.upload', sub: "Respublika markazi tayyorlagan AG PDF'ini (barcha HETK, «Farq: 20.02.2023 - …») yuklang." },
+  ag: { label: 'Respublika AG', icon: FileBarChart2, perm: 'ag.upload', sub: "Respublika markazi tayyorlagan AG PDF'ini (barcha HETK, «Farq: 20.02.2023 - …», «Billingda откл.Status» ustuni bilan) yuklang." },
   agq: { label: 'Qashqadaryo AG', icon: MapPinned, perm: 'agq.upload', sub: "Qashqadaryo HETK AG PDF'ini (tumanlar kesimida, «Billingda откл.Status» ustuni bilan) yuklang." },
 }
 

@@ -11,9 +11,12 @@ from ..settings_store import app_cfg
 from .pdf_reports import Kind, Parsed, make_router
 
 
-def _parse(rep: dict, _filename: str) -> Parsed:
+def _parse(rep: dict, filename: str) -> Parsed:
+    if not rep.get("end") or not rep.get("start"):      # «Farq» sanasi yo'q PDF: sanalarni fayl nomidan olamiz
+        fs, fe = A.dates_from_name(filename)
+        rep["start"], rep["end"] = rep.get("start") or (fs if fe and fe == (rep.get("end") or fe) else None), rep.get("end") or fe
     if not rep.get("end"):
-        raise HTTPException(400, "PDF ichidan sana aniqlanmadi")
+        raise HTTPException(400, "PDF ichida «Farq: …» yoki «Hisobot Sanasi» topilmadi, fayl nomida ham sana yo'q")
     return Parsed(rep["end"], rep["start"], {k: rep[k] for k in ("title", "region", "total", "rows")}, len(rep["rows"]))
 
 

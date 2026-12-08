@@ -1,5 +1,6 @@
 """PDF yuklash: xavfsizlik tekshiruvi, parser, Respublika/AG to'liq jarayoni."""
 
+from datetime import date
 import pytest
 from fastapi import HTTPException
 
@@ -316,3 +317,68 @@ def test_cancel_stuck_queued_job(client, make_user, admin):
         db.commit()
         rid = fresh.id
     assert client.delete(f"/api/agq/jobs/{rid}", headers=h).status_code == 400      # yangi ishlayotgan — kutish kerak
+
+
+AGR = FIX / "agr_2026-12-07.pdf"          # Respublika AG: endi «Billingda откл.Status» ustuni bilan
+AGQ2 = FIX / "agq_2026-12-07.pdf"
+
+
+def _pdf_text(blob: bytes) -> str:
+    import io
+
+    import pdfplumber
+    with pdfplumber.open(io.BytesIO(blob)) as pdf:
+        return pdf.pages[0].extract_text() or ""
+
+
+def test_ag_republic_billing_parse():
+    rep = pdfcheck.parse_isolated("ag", AGR.read_bytes())
+    assert len(rep["total"]) == 10 and len(rep["rows"]) == 14
+    assert rep["region"] == ag.REPUBLIC_REGION                 # «Hisobot Sanasi: 07.12.2026» hudud nomi bo'lib qolmaydi
+    assert str(rep["end"]) == "2026-12-07" and rep["total"][9]["v"] == 24551 and rep["total"][9]["d"] is None
+    for g in range(10):
+        assert sum(r["cells"][g]["v"] or 0 for r in rep["rows"]) == rep["total"][g]["v"], g
+    q = pdfcheck.parse_isolated("agq", AGQ2.read_bytes())
+    assert q["region"] == "Qashqadaryo HETK" and q["total"][9]["v"] == 3928 and len(q["rows"]) == 17
+    old = pdfcheck.parse_isolated("ag", AG1.read_bytes())    # yashirin sana hudud nomiga qo'shilmaydi
+    assert old["region"] == "Qashqadaryo HETK"
+
+
+def test_ag_dates_fallback_from_filename():
+    from app.routers import ag as RA
+    assert ag.dates_from_name("R-Dynamic_01.12.2026--07.12.2026.pdf") == (date(2026, 12, 1), date(2026, 12, 7))
+    assert ag.dates_from_name("x.pdf") == (None, None)
+    p = RA._parse({"start": None, "end": None, "title": "", "region": "", "total": [], "rows": [{}]},
+                  "R-Dynamic_01.12.2026--07.12.2026.pdf")
+    assert p.end == date(2026, 12, 7) and p.start == date(2026, 12, 1)
+    p = RA._parse({"start": None, "end": date(2026, 12, 7), "title": "", "region": "", "total": [], "rows": [{}]}, "a.pdf")
+    assert p.end == date(2026, 12, 7) and p.start is None
+    with pytest.raises(HTTPException):
+        RA._parse({"start": None, "end": None, "title": "", "region": "", "total": [], "rows": []}, "a.pdf")
+
+
+def test_ag_billing_compare_and_reports(client, make_user):
+    _, h = make_user(["ag.upload", "ag.view", "report.download", "agq.upload", "agq.view"])
+    for p in (AG2, AGR):
+        assert client.post("/api/ag/upload", files=_files(p), headers=h).status_code == 200
+    oy = client.get("/api/ag/compare?mode=oy&b=2026-12-07", headers=h).json()
+    assert oy["bill"] and not oy["bill_d"] and oy["nob"] == [] and oy["region"] == "Respublika"
+    day = client.get("/api/ag/compare?mode=kunlik&b=2026-12-07", headers=h).json()
+    assert day["bill"] and day["bill_d"] and day["nob"] == [9]        # oldingi sanada Billing yo'q → «—»
+    for mode in ("oy", "kunlik"):
+        res = client.get(f"/api/ag/compare?mode={mode}&b=2026-12-07", headers=h).json()
+        txt = _pdf_text(ag_report.build_pdf(res))
+        assert "Billingda" in txt and "24 551" in txt and "Hisobot Sanasi" in txt, mode
+        assert ("—" in txt) == (mode == "kunlik")
+        x = client.get(f"/api/ag/download?fmt=xlsx&mode={mode}&b=2026-12-07", headers=h)
+        assert x.status_code == 200 and x.content[:2] == b"PK"
+    # Qashqadaryo: ikki sanada ham Billing bor → kunlik ↑↓ hisoblanadi
+    for p in (AGQ, AGQ2):
+        assert client.post("/api/agq/upload", files=_files(p), headers=h).status_code == 200
+    q = client.get("/api/agq/compare?mode=kunlik&b=2026-12-07", headers=h).json()
+    assert q["bill_d"] and q["nob"] == [] and q["base"]["c9"] == 3928 and q["cur"]["c9"] == 3928
+    txt = _pdf_text(ag_report.build_pdf(q))
+    assert "Billingda" in txt and "Hudud Nomi" in txt and "Qashqadaryo HETK" in txt
+    # eski (Billing'siz) sana hisobotlari avvalgidek 9 guruh bilan chiqadi
+    old = client.get("/api/ag/compare?mode=oy&b=2026-11-17", headers=h).json()
+    assert not old["bill"] and "Billingda" not in _pdf_text(ag_report.build_pdf(old))

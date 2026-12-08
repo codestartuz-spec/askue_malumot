@@ -13,6 +13,10 @@ from .republic import JAMI, _cell, _d, _join
 FARQ_RE = re.compile(r"Farq:\s*(\d{2}\.\d{2}\.\d{4})\s*[-–—]\s*(\d{2}\.\d{2}\.\d{4})")
 DEFAULT_TITLE = "24.02.2023 dagi № 01-04-42-22 sonli topshiriq ijrosi bo'yicha"
 DEFAULT_REGION = "Qashqadaryo HETK"
+REPUBLIC_REGION = "Respublika"                # Respublika AG PDF'ida «Hudud Nomi» yo'q, o'rnida «Hisobot Sanasi»
+HISOBOT_RE = re.compile(r"Hisobot\s+Sanasi:?\s*(\d{2}\.\d{2}\.\d{4})", re.I)
+FILE_RE = re.compile(r"(\d{2}\.\d{2}\.\d{4})\D{1,3}(\d{2}\.\d{2}\.\d{4})")    # «..._01.12.2026--07.12.2026.pdf»
+DATE_RE = re.compile(r"\d{2}\.\d{2}\.\d{4}")
 NG = 9                                        # guruhlar soni (Respublika AG; Excel/PDF hisobot shu 9 tadan)
 NG_MAX = 10                                   # Qashqadaryo AG: oxirgi «Billingda откл.Status» ustuni ham bo'lishi mumkin
 
@@ -47,13 +51,19 @@ def _lines_xy(pg):
 
 
 def looks_like_ag(data: bytes) -> bool:
-    """PDF AG hisobotimi (sarlavhasida «Farq: …» va «topshiriq» bor)?"""
+    """PDF AG hisobotimi (sarlavhasida «topshiriq» va «Farq: …» yoki «Hisobot Sanasi» bor)?"""
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             txt = " ".join((pg.extract_text() or "") for pg in pdf.pages[:2])
     except Exception:  # noqa: BLE001
         return False
-    return bool(FARQ_RE.search(txt)) and "topshiriq" in txt
+    return bool(FARQ_RE.search(txt) or HISOBOT_RE.search(txt)) and "topshiriq" in txt
+
+
+def dates_from_name(filename: str) -> tuple:
+    """Fayl nomidan (boshlanish, oxirgi) sanalar: «R-Dynamic_01.12.2026--07.12.2026.pdf» → (01.12.2026, 07.12.2026)."""
+    m = FILE_RE.search(filename or "")
+    return (_d(m.group(1)), _d(m.group(2))) if m else (None, None)
 
 
 def parse_pdf(data: bytes) -> dict:
@@ -64,9 +74,11 @@ def parse_pdf(data: bytes) -> dict:
         ws = pg.extract_words(x_tolerance=1.2)
         txt = " ".join(w["text"] for w in sorted(ws, key=lambda w: (round(w["top"]), w["x0"])))
         m = FARQ_RE.search(txt)
-        if not m:
-            raise ValueError("«Farq: …» sanasi topilmadi")
-        start, end = _d(m.group(1)), _d(m.group(2))
+        if m:
+            start, end = _d(m.group(1)), _d(m.group(2))
+        else:                                    # «Farq» yo'q: «Hisobot Sanasi: 07.12.2026» yoki fayl nomidagi sana (routerda)
+            h = HISOBOT_RE.search(txt)
+            start, end = None, (_d(h.group(1)) if h else None)
         ys, xs = _lines_xy(pg)
         bill = any(w["text"].lower().startswith("billing") for w in ws)
         ng = NG_MAX if bill and len(xs) >= 1 + 2 * NG_MAX else NG       # oxirgi «Billing» ustuni — faqat son (↑↓ katagi yo'q)
@@ -96,9 +108,13 @@ def parse_pdf(data: bytes) -> dict:
         title_w = [w for w in ws if 25 < w["top"] < 46]
         title = _join(title_w) if title_w else DEFAULT_TITLE
         bx = [w for w in ws if w["text"] == "Nomi:" and 60 < w["top"] < 82]
-        x_from = (bx[0]["x1"] + 8) if bx else xs[1] + 30
-        region_w = [w for w in ws if 62 < w["top"] < 80 and w["x0"] > x_from and w["x1"] < x_from + 150 and w["text"].lower() != "farq:" and not w["text"].isdigit()]
-        region = _join(region_w) if region_w else DEFAULT_REGION
+        if bx:                                   # «Hudud Nomi: Qashqadaryo HETK» — faqat shu qatordagi so'zlar
+            x_from, ty = bx[0]["x1"] + 8, bx[0]["top"]
+            region_w = [w for w in ws if abs(w["top"] - ty) < 4 and w["x0"] > x_from and w["x1"] < x_from + 150
+                        and w["text"].lower() != "farq:" and not w["text"].isdigit() and not DATE_RE.fullmatch(w["text"])]
+            region = clean_region(_join(region_w)) or DEFAULT_REGION
+        else:                                    # Respublika AG: «Hisobot Sanasi: 07.12.2026»
+            region = REPUBLIC_REGION
     out = []
     for r in rows:
         if not r or not r[0].strip():
@@ -117,6 +133,11 @@ def parse_pdf(data: bytes) -> dict:
             "total": out[0]["cells"], "rows": out[1:]}
 
 
+def clean_region(name: str | None) -> str:
+    """Hudud nomidan PDF'dagi yashirin sanalarni olib tashlaydi («Qashqadaryo HETK 05.01.2026» → «Qashqadaryo HETK»)."""
+    return " ".join(DATE_RE.sub(" ", name or "").split())
+
+
 def _vals(cells: list[dict], other: list[dict] | None) -> tuple[dict, dict]:
     """Katak ro'yxatidan (cur, base): base — PDF'dagi o'zgarish (v - d) yoki boshqa sana qiymati."""
     cur, base = {}, {}
@@ -128,13 +149,22 @@ def _vals(cells: list[dict], other: list[dict] | None) -> tuple[dict, dict]:
 
 
 def compare(a: dict | None, b: dict, base_iso: str, to_iso: str) -> dict:
-    """b — joriy (oxirgi sana) ma'lumoti, a — solishtiriladigan oldingi PDF (kunlik rejim) yoki None (boshidan)."""
+    """b — joriy (oxirgi sana) ma'lumoti, a — solishtiriladigan oldingi PDF (kunlik rejim) yoki None (boshidan).
+
+    «Billingda откл.Status» (c9) — PDF'da faqat son, ↑↓ yo'q. Shu sababli uning o'zgarishi faqat kunlik rejimda
+    (ikki yuklangan sana orasida) hisoblanadi: ``bill_d``. Oldingi sanada bu ustun bo'lmasa — ``nob`` (taqqoslab
+    bo'lmaydi, jadvalda «—»)."""
     cur, base = _vals(b["total"], a["total"] if a else None)
     old = {r["name"]: r["cells"] for r in (a or {}).get("rows", [])}
     rows = []
     for i, r in enumerate(b["rows"]):
         rc, rb = _vals(r["cells"], old.get(r["name"]) if a else None)
         rows.append({"id": i + 1, "name": r["name"], "cur": rc, "base": rb})
+    bill = len(b["total"]) > NG
+    bill_d = bill and a is not None
+    nob = [NG] if bill_d and len(a["total"]) <= NG else []
     from ..settings_store import app_cfg
-    return {"title": b.get("title") or app_cfg("ag_title"), "region": b.get("region") or app_cfg("ag_region"),
-            "cur": cur, "base": base, "rows": rows, "from": base_iso, "to": to_iso}
+    region = clean_region(b.get("region")) or (REPUBLIC_REGION if b.get("region") else app_cfg("ag_region"))
+    return {"title": b.get("title") or app_cfg("ag_title"), "region": region,
+            "cur": cur, "base": base, "rows": rows, "from": base_iso, "to": to_iso,
+            "bill": bill, "bill_d": bill_d, "nob": nob}
