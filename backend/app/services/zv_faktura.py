@@ -1,22 +1,25 @@
 """Zayavkalar: bo'lim sozlamalari, imzo rasmlari va hisob varaq faktura (PDF).
 
-Fayllar data_dir/zayavka ichida: signs/u<id>.png (xodim imzosi), signs/head.png (rahbar imzosi), faktura/<no>.pdf
-(berishda avtomatik shakllangan faktura — keyin o'zgarmaydi), signed/<zayavka id>.pdf (tuman imzolab yuklagan nusxa)."""
+Fayllar data_dir/zayavka ichida: signs/u<id>.png (xodim imzosi), signs/head.png (rahbar imzosi),
+faktura/<no>_<id>.pdf (berishda shakllanadi, imzolanganda qayta yoziladi), rsign/<zayavka id>.png (zayavka bergan
+xodim ekranda chizgan imzo — fakturaning «Oldim» va «...zimmamga olaman ____» joylariga qo'yiladi)."""
 import io
+import shutil
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..config import BASE, settings
-from ..models import User, ZvEvent, ZvRequest, ZvSetting, ZvSim
-from .zayavka import OPERS, dnames
+from ..models import User, ZvEvent, ZvReceipt, ZvReqLine, ZvRequest, ZvSetting, ZvSim
+from .zayavka import OPERS, REQ_STATUS, _req_event, dnames
 
 ROOT = "zayavka"
 MAX_SIGN = 2 * 1048576            # imzo rasmi (yuklashda)
-MAX_SIGNED = 2 * 1048576          # imzolangan faktura PDF — 2 MB gacha
+FILE_DIRS = ("faktura", "signed", "rsign")       # arxivni tozalashda o'chiriladigan papkalar (signs — saqlanadi)
+FAK_OPS = ("ucell", "beeline", "mobiuz", "uzmobile")   # faktura «Shundan» qatorlari tartibi (qog'oz namunadagidek)
 
 DEFAULTS = {
     "supplier": "\"Qashqadaryo HET\" AJ",
@@ -98,15 +101,6 @@ def del_sign(uid: int | None) -> None:
     _sign_file(uid).unlink(missing_ok=True)
 
 
-def save_signed_pdf(rid: int, blob: bytes) -> str:
-    if len(blob) > MAX_SIGNED:
-        raise HTTPException(413, "PDF fayl 2 MB dan oshmasin (skanerda sifatni pasaytiring)")
-    if not blob.startswith(b"%PDF"):
-        raise HTTPException(400, "Faqat PDF fayl qabul qilinadi")
-    (_dir("signed") / f"{int(rid)}.pdf").write_bytes(blob)
-    return f"{ROOT}/signed/{int(rid)}.pdf"
-
-
 # ----------------------------------------------------------------------------- sozlamalar
 def get_settings(db: Session) -> dict:
     cur = {k: v for k, v in db.execute(select(ZvSetting.k, ZvSetting.v))}
@@ -175,87 +169,196 @@ def _fonts() -> None:
         d = BASE / "assets" / "fonts"
         pdfmetrics.registerFont(TTFont("ZV", str(d / "DejaVuSans.ttf")))
         pdfmetrics.registerFont(TTFont("ZV-B", str(d / "DejaVuSans-Bold.ttf")))
+        pdfmetrics.registerFont(TTFont("ZVS", str(d / "LiberationSerif-Regular.ttf")))       # Times New Roman o'lchamida
+        pdfmetrics.registerFont(TTFont("ZVS-B", str(d / "LiberationSerif-Bold.ttf")))
         _fonts_ok = True
 
 
 def build_pdf(d: dict) -> bytes:
-    """d: no, date, district, receiver, cfg, items [(operator, iccid)], counts {oper: n}, giver, giver_sign, taker,
-    taker_phone, head_sign, rid."""
+    """Qog'oz namunadagi «Hisob varaq faktura». d: no, date, district, receiver, cfg, items [(operator, iccid)],
+    counts {oper: n}, giver, giver_sign, head_sign, taker (imzolagan F.I.Sh.), taker_sign, taker_phone, sign_date, year, rid.
+    SIMlar ko'p bo'lsa — bir necha varaq: jadval sarlavhasi har varaqda takrorlanadi, pastida «Varaq x/y»;
+    jami, imzolar va yakuniy matn oxirgi varaqda (bo'linmaydi)."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.platypus import Flowable, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     from xml.sax.saxutils import escape as esc
     _fonts()
     cfg = d["cfg"]
-    st = ParagraphStyle("n", fontName="ZV", fontSize=9, leading=11.5)
+    F, FB = "ZVS", "ZVS-B"
+    st = ParagraphStyle("n", fontName=F, fontSize=11, leading=13.5)
     stc = ParagraphStyle("c", parent=st, alignment=1)
-    stb = ParagraphStyle("b", parent=stc, fontName="ZV-B")
-    sts = ParagraphStyle("s", parent=st, fontSize=7.8, leading=9.6, textColor=colors.HexColor("#333333"))
-    W = A4[0] - 30 * mm
-    grid = colors.HexColor("#555555")
-    stl = ParagraphStyle("bl", parent=st, fontName="ZV-B")
+    stb = ParagraphStyle("b", parent=stc, fontName=FB)
+    W = A4[0] - 28 * mm
+    grid = colors.black
+    green = colors.HexColor("#2e7d32")
     P = lambda t, s=st: Paragraph(esc("" if t is None else str(t)), s)  # noqa: E731
 
-    def sign_img(blob, w=34 * mm, h=13 * mm):
-        if not blob:
-            return ""
+    def img_size(blob, w, h):
         from PIL import Image as PI
         im = PI.open(io.BytesIO(blob))
         k = min(w / im.width, h / im.height)
-        return Image(io.BytesIO(blob), width=im.width * k, height=im.height * k)
+        return im.width * k, im.height * k
 
-    story = []
-    title = Table([[Paragraph(f"HISOB VARAQ FAKTURA № {d['no']}", ParagraphStyle("t", parent=stb, fontSize=13, leading=16)),
-                    P(d["date"], ParagraphStyle("r", parent=st, alignment=2, fontName="ZV-B"))]], colWidths=[W * .8, W * .2])
-    title.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                               ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-    story += [title, Spacer(1, 3 * mm)]
+    class SignLine(Flowable):
+        """Imzo chizig'i: pastda chiziq, ustida (chiziqni kesib o'tib) imzo rasmi yoki matn (F.I.Sh. / sana)."""
+        def __init__(self, w, sign=None, text="", h=11 * mm, bold=False, line=True):
+            super().__init__()
+            self.w, self.sign, self.text, self.h, self.bold, self.line = w, sign, text, h, bold, line
+
+        def wrap(self, *_a):
+            return self.w, 6 * mm
+
+        def draw(self):
+            c = self.canv
+            if self.line:
+                c.setLineWidth(.6)
+                c.line(1, 1.2 * mm, self.w - 1, 1.2 * mm)
+            if self.sign:
+                iw, ih = img_size(self.sign, self.w - 2, self.h)
+                from reportlab.lib.utils import ImageReader
+                c.drawImage(ImageReader(io.BytesIO(self.sign)), (self.w - iw) / 2, -1.5 * mm, iw, ih, mask="auto")
+            if self.text:
+                c.setFont(FB if self.bold else F, 11)
+                c.drawCentredString(self.w / 2, 2.2 * mm, self.text)
+
+    class VText(Flowable):
+        """Vertikal (90° burilgan) yozuv — «Shundan:» katagi."""
+        def __init__(self, text, h):
+            super().__init__()
+            self.text, self.h = text, h
+
+        def wrap(self, *_a):
+            return 5 * mm, self.h
+
+        def draw(self):
+            c = self.canv
+            c.saveState()
+            c.setFont(F, 10.5)
+            c.translate(3.6 * mm, self.h / 2)
+            c.rotate(90)
+            c.drawCentredString(0, 0, self.text)
+            c.restoreState()
+
+    story = [P(f"HISOB VARAQ FAKTURA № {d['no']}", ParagraphStyle("t", parent=stb, fontSize=12.5, leading=15)),
+             P(d["date"], ParagraphStyle("r", parent=st, alignment=2)), Spacer(1, 1 * mm)]
     head = Table([[P("«TA'MINOTCHI»", stb), P("«QABUL QILUVCHI»", stb)],
                   [P(cfg["supplier"], stb), P(d["receiver"], stb)],
                   [P(cfg["dept"], stc), P(cfg["purpose"], stc)]], colWidths=[W / 2, W / 2])
-    head.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .6, grid), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                              ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef3fb"))]))
-    story += [head, Spacer(1, 2 * mm)]
+    head.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .7, grid), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                              ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+    story += [head, Spacer(1, 4 * mm)]
+    cw = [W * .055, W * .445, W * .5]
     rows = [[P("№", stb), P("Aloqa operatori nomi", stb), P("ICC (SIM karta raqami)", stb)]]
     rows += [[P(i, stc), P(op), P(ic, stc)] for i, (op, ic) in enumerate(d["items"], 1)]
-    t = Table(rows, colWidths=[W * .1, W * .42, W * .48], repeatRows=1)
-    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .5, grid), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef3fb")),
-                           ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 1.6),
-                           ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6)]))
-    story += [t, Spacer(1, 2 * mm)]
-    cnt = [[P("Jami:", stb), "", P(len(d["items"]), stb)]]
-    cnt += [[P("Shundan:", stc) if i == 0 else "", P(OPERS[op]), P(d["counts"].get(op, 0), stc)] for i, op in enumerate(OPERS)]
-    ct = Table(cnt, colWidths=[W * .16, W * .36, W * .48])
-    ct.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .5, grid), ("SPAN", (0, 0), (1, 0)), ("SPAN", (0, 1), (0, len(OPERS))),
-                            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fff6d6"))]))
-    story += [ct, Spacer(1, 6 * mm)]
-    line = "_" * 18
-    left = Table([[P(cfg["head_post"], st)], [Table([[sign_img(d["head_sign"]), P(cfg["head_name"], stl)]], colWidths=[40 * mm, None])],
-                  [P(line + " (imzo)", sts)], [Spacer(1, 3 * mm)], [P("Berib yubordim:", stl)],
-                  [Table([[sign_img(d["giver_sign"]), P(d["giver"], stl)]], colWidths=[40 * mm, None])],
-                  [P(line + " (F.I.Sh.)", sts)]], colWidths=[W / 2 - 4 * mm])
-    right = Table([[P(d["receiver"], stb)], [Spacer(1, 6 * mm)], [P("Oldim: " + line, st)], [P(d["taker"], stl)],
-                   [P("(F.I.Sh.)", sts)], [Spacer(1, 3 * mm)],
-                   [P(f"«____» __________ {d['year']} y.    Tel: {d['taker_phone'] or '______________'}", st)]],
-                  colWidths=[W / 2 - 4 * mm])
-    for x in (left, right):
-        x.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1),
-                               ("BOTTOMPADDING", (0, 0), (-1, -1), 1), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
-    sig = Table([[left, right]], colWidths=[W / 2, W / 2])
-    sig.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-    story += [sig, Spacer(1, 5 * mm), P(cfg["footer"], sts), Spacer(1, 3 * mm),
-              P(f"Zayavka №{d['rid']} · {d['district']} · ASKUE ma'lumot", ParagraphStyle("f", parent=sts, textColor=colors.grey))]
-    bio = io.BytesIO()
-    doc = SimpleDocTemplate(bio, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=12 * mm, bottomMargin=12 * mm,
-                            title=f"Hisob varaq faktura №{d['no']}", author="ASKUE ma'lumot")
+    t = Table(rows, colWidths=cw, repeatRows=1)
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .6, grid), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                           ("TOPPADDING", (0, 0), (-1, -1), .6), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 3)]))
+    story += [t, Spacer(1, 6 * mm)]
+    stn = ParagraphStyle("nr", parent=st, alignment=2)
+    ops = [op for op in FAK_OPS if op in OPERS]
+    cnt = [[P("Jami:", stb), "", P(len(d["items"]), ParagraphStyle("nb", parent=stn, fontName=FB))]]
+    cnt += [["", P(OPERS[op]), P(d["counts"].get(op, 0), stn)] for op in ops]
+    rh = 5.6 * mm
+    cnt[1][0] = VText("Shundan:", rh * len(ops))
+    ct = Table(cnt, colWidths=cw, rowHeights=[rh] * len(cnt))
+    ct.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .6, grid), ("SPAN", (0, 0), (1, 0)), ("SPAN", (0, 1), (0, len(ops))),
+                            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                            ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5), ("LEFTPADDING", (0, 1), (0, -1), 0),
+                            ("RIGHTPADDING", (0, 1), (0, -1), 0), ("LEFTPADDING", (1, 0), (-1, -1), 3)]))
+    half = W / 2
+    lw = 34 * mm
 
-    def page_no(c, dc):
-        c.setFont("ZV", 7.5)
-        c.drawRightString(A4[0] - 15 * mm, 7 * mm, f"Faktura №{d['no']} · {dc.page}-bet")
-    doc.build(story, onFirstPage=page_no, onLaterPages=page_no)
+    def pair(a, b, wa=lw, wb=48 * mm):
+        x = Table([[a, b]], colWidths=[wa + 4 * mm, wb])
+        x.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                               ("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("ALIGN", (0, 0), (-1, -1), "CENTER")]))
+        return x
+
+    left = [P(cfg["head_post"], stc), Spacer(1, 4 * mm),
+            pair(SignLine(lw, d.get("head_sign")), SignLine(48 * mm, None, cfg["head_name"], line=False)),
+            Spacer(1, 8 * mm), P("Berib yubordim:", stc), Spacer(1, 4 * mm),
+            pair(SignLine(lw, d.get("giver_sign")), SignLine(48 * mm, None, d["giver"], line=False))]
+    sd = d.get("sign_date")
+    phone = d.get("taker_phone") or ""
+    oldim = Table([[P("Oldim:", st), SignLine(26 * mm, d.get("taker_sign")),
+                    SignLine(40 * mm, None, d.get("taker") or "")]], colWidths=[14 * mm, 30 * mm, 42 * mm])
+    oldim.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                               ("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
+    when = f"{sd} y." if sd else f"«____» __________ {d['year']} y."
+    right = [P(d["receiver"], stb), Spacer(1, 4 * mm), oldim, Spacer(1, 8 * mm),
+             P(f"{when}  Tel: {phone or '________________'}", stc)]
+    sig = Table([[left, right]], colWidths=[half, half])
+    sig.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                             ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    foot_st = ParagraphStyle("ft", parent=st, alignment=4, leading=15)
+    tmp = None
+    if d.get("taker_sign"):                    # imzo «...zimmamga olaman. ______» chizig'i ustiga (matn ichida)
+        import tempfile
+        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+        tmp.write(_on_line(d["taker_sign"]))
+        tmp.close()
+        tail = f' <img src="{tmp.name}" width="{28 * mm:.1f}" height="{9.3 * mm:.1f}" valign="{-3.2 * mm:.1f}"/>'
+    else:
+        tail = "  " + "_" * 16
+    box = Table([[Paragraph(esc(cfg["footer"]) + tail, foot_st)]], colWidths=[W])
+    box.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1.4, green), ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
+                             ("RIGHTPADDING", (0, 0), (-1, -1), 4 * mm), ("TOPPADDING", (0, 0), (-1, -1), 2.5 * mm),
+                             ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm)]))
+    story.append(KeepTogether([ct, Spacer(1, 8 * mm), sig, Spacer(1, 7 * mm), box]))
+
+    no = d["no"]
+
+    class NumCanvas(rl_canvas.Canvas):
+        """Har varaq pastida «Varaq x/y» (jami varaqlar soni oxirida ma'lum bo'ladi)."""
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self._pages = []
+
+        def showPage(self):
+            self._pages.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            n = len(self._pages)
+            for i, p in enumerate(self._pages, 1):
+                self.__dict__.update(p)
+                self.setFont(F, 9)
+                self.setFillColor(colors.HexColor("#444444"))
+                self.drawCentredString(A4[0] / 2, 8 * mm, f"Varaq {i}/{n}")
+                if i > 1:
+                    self.drawRightString(A4[0] - 14 * mm, A4[1] - 9 * mm, f"Hisob varaq faktura № {no} (davomi)")
+                super().showPage()
+            super().save()
+
+    bio = io.BytesIO()
+    doc = SimpleDocTemplate(bio, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=13 * mm, bottomMargin=15 * mm,
+                            title=f"Hisob varaq faktura №{no}", author="ASKUE ma'lumot")
+    try:
+        doc.build(story, canvasmaker=NumCanvas)
+    finally:
+        if tmp:
+            Path(tmp.name).unlink(missing_ok=True)
     return bio.getvalue()
+
+
+def _on_line(blob: bytes) -> bytes:
+    """Imzo rasmi + uning ostidan o'tgan chiziq (qog'ozdagi «______» ustiga qo'yilgandek), 3:1 nisbatda."""
+    from PIL import Image as PI, ImageDraw
+    W, H = 600, 200
+    sig = PI.open(io.BytesIO(blob)).convert("RGBA")
+    k = min((W - 20) / sig.width, (H - 10) / sig.height)
+    sig = sig.resize((max(1, int(sig.width * k)), max(1, int(sig.height * k))))
+    im = PI.new("RGBA", (W, H), (255, 255, 255, 0))
+    ImageDraw.Draw(im).line([(0, int(H * .78)), (W, int(H * .78))], fill=(0, 0, 0, 255), width=3)
+    im.alpha_composite(sig, ((W - sig.width) // 2, (H - sig.height) // 2))
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
 
 
 def _user(db: Session, username: str | None) -> User | None:
@@ -266,24 +369,27 @@ def faktura_data(db: Session, r: ZvRequest) -> dict:
     cfg = get_settings(db)
     dist = dnames(db).get(r.district_id, r.district_name)
     sims = db.scalars(select(ZvSim).where(ZvSim.request_id == r.id)).all()
-    order = {op: i for i, op in enumerate(OPERS)}
+    order = {op: i for i, op in enumerate(FAK_OPS)}
     items = sorted(((s.oper, s.iccid) for s in sims), key=lambda x: (order.get(x[0], 9), x[0], x[1]))
     if not items:          # SIM omborga qaytarilgan bo'lsa ham faktura berilgan holatni ko'rsatadi
-        evs = db.execute(select(ZvEvent.iccid, ZvSim.oper).join(ZvSim, ZvSim.id == ZvEvent.sim_id)
+        evs = db.execute(select(ZvEvent.iccid, ZvSim.oper).join(ZvSim, ZvSim.iccid == ZvEvent.iccid)
                          .where(ZvEvent.request_id == r.id, ZvEvent.action == "issue")).all()
         items = sorted(((op, ic) for ic, op in evs), key=lambda x: (order.get(x[0], 9), x[1]))
     counts = {op: 0 for op in OPERS}
     for op, _ in items:
         counts[op] = counts.get(op, 0) + 1
-    giver, taker = _user(db, r.issued_by), _user(db, r.created_by)
+    giver = _user(db, r.issued_by)
+    signer = _user(db, r.signed_by) if r.signed_at else None
     at = r.issued_at or datetime.now()
     return {"no": r.faktura_no, "date": at.strftime("%d.%m.%Y"), "year": at.year, "district": dist,
             "receiver": f"{dist} {cfg['receiver_suffix']}".strip(), "cfg": cfg,
             "items": [(OPERS.get(op, op), ic) for op, ic in items], "counts": counts,
             "giver": r.giver_name or (giver.full_name if giver and giver.full_name else r.issued_by or ""),
-            "giver_sign": get_sign(giver.id) if giver else None,
-            "taker": r.taker_name or (taker.full_name if taker and taker.full_name else r.created_by or ""),
-            "taker_phone": taker.phone if taker else "", "head_sign": get_sign(None), "rid": r.id}
+            "giver_sign": get_sign(giver.id) if giver else None, "head_sign": get_sign(None),
+            "taker": ((signer.full_name or "").strip() or signer.username) if signer else (r.signed_by or "" if r.signed_at else ""),
+            "taker_phone": (signer.phone or "").strip() if signer else "",
+            "taker_sign": req_sign(r), "sign_date": r.signed_at.strftime("%d.%m.%Y") if r.signed_at else None,
+            "rid": r.id}
 
 
 def make_faktura(db: Session, r: ZvRequest) -> str:
@@ -301,10 +407,93 @@ def make_faktura(db: Session, r: ZvRequest) -> str:
 def sample_pdf(db: Session, user: User) -> bytes:
     """Sozlamalarni tekshirish uchun namuna faktura (bazaga yozilmaydi)."""
     cfg = get_settings(db)
-    items = [(OPERS["uzmobile"], f"89998990027815{4325 + i:04d}") for i in range(3)] + [(OPERS["beeline"], "8999801000914503509")]
-    return build_pdf({"no": next_no(db, cfg), "date": datetime.now().strftime("%d.%m.%Y"), "year": datetime.now().year,
+    items = [(OPERS["uzmobile"], f"89998990027815{45608 + i}") for i in range(5)]
+    now = datetime.now()
+    return build_pdf({"no": next_no(db, cfg), "date": now.strftime("%d.%m.%Y"), "year": now.year,
                       "district": "Namuna tuman", "receiver": f"Namuna tuman {cfg['receiver_suffix']}", "cfg": cfg,
-                      "items": items, "counts": {"uzmobile": 3, "beeline": 1}, "giver": user.full_name or user.username,
-                      "giver_sign": get_sign(user.id), "taker": "Tuman rahbari F.I.Sh.", "taker_phone": "",
-                      "head_sign": get_sign(None), "rid": 0})
+                      "items": items, "counts": {"uzmobile": 5}, "giver": user.full_name or user.username,
+                      "giver_sign": get_sign(user.id), "head_sign": get_sign(None), "taker": "", "taker_phone": "",
+                      "taker_sign": None, "sign_date": None, "rid": 0})
 
+
+# ----------------------------------------------------------------------------- imzolash (ekranda chizilgan imzo)
+def _rsign_file(rid: int) -> Path:
+    return _dir("rsign") / f"{int(rid)}.png"
+
+
+def req_sign(r: ZvRequest) -> bytes | None:
+    if not r.signed_at:
+        return None
+    p = abs_path(r.signed_path)
+    return p.read_bytes() if p and p.suffix == ".png" else None
+
+
+def decode_png(data: str) -> bytes:
+    """«data:image/png;base64,...» (canvas.toDataURL) → baytlar."""
+    import base64
+    import binascii
+    raw = (data or "").split(",", 1)[-1].strip()
+    if not raw or len(raw) > MAX_SIGN * 4 // 3 + 16:
+        raise HTTPException(400, "Imzo topilmadi yoki juda katta")
+    try:
+        return base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(400, "Imzo rasmi buzilgan") from None
+
+
+def sign_request(db: Session, user: User, rid: int, blob: bytes) -> ZvRequest:
+    """Fakturani faqat zayavka bergan xodim (o'z logini) yoki sadmin imzolaydi. Imzo fakturaning ikki joyiga qo'yiladi,
+    «Oldim» sanasi — imzolangan kun, F.I.Sh. va telefon — imzolagan login profilidan. Imzolangach faktura qulflanadi."""
+    r = db.scalar(select(ZvRequest).where(ZvRequest.id == rid).with_for_update())
+    if not r:
+        raise HTTPException(404, "Zayavka topilmadi")
+    if not (user.is_super or (r.created_by and r.created_by == user.username)):
+        raise HTTPException(403, "Fakturani faqat zayavka bergan xodim yoki sadmin imzolay oladi")
+    if r.status == "done" and r.signed_at:
+        raise HTTPException(400, "Faktura allaqachon imzolangan. Qayta imzolash uchun sadmin imzoni bekor qilishi kerak")
+    if r.status != "sign":
+        raise HTTPException(400, f"Faktura imzolanmaydi: zayavka holati — {REQ_STATUS.get(r.status, r.status)}")
+    png = clean_sign(blob)
+    _rsign_file(r.id).write_bytes(png)
+    r.signed_path, r.signed_by, r.signed_at, r.status = f"{ROOT}/rsign/{int(r.id)}.png", user.username, datetime.now(), "done"
+    _req_event(db, r, "req_signed", user.username, f"faktura №{r.faktura_no}")
+    make_faktura(db, r)
+    return r
+
+
+def unsign_request(db: Session, user: User, rid: int, reason: str) -> ZvRequest:
+    """Sadmin imzoni bekor qiladi: faktura «Imzo kutilmoqda» holatiga qaytadi va qayta imzolash mumkin bo'ladi."""
+    r = db.scalar(select(ZvRequest).where(ZvRequest.id == rid).with_for_update())
+    if not r:
+        raise HTTPException(404, "Zayavka topilmadi")
+    if r.status != "done" or not r.signed_at:
+        raise HTTPException(400, "Bu faktura imzolanmagan")
+    reason = " ".join((reason or "").split())[:250]
+    if not reason:
+        raise HTTPException(400, "Imzoni bekor qilish sababini yozing")
+    _rsign_file(r.id).unlink(missing_ok=True)
+    who = r.signed_by
+    r.signed_path = r.signed_by = r.signed_at = None
+    r.status = "sign"
+    _req_event(db, r, "req_unsign", user.username, f"{who} imzosi. Sabab: {reason}")
+    make_faktura(db, r)
+    return r
+
+
+# ----------------------------------------------------------------------------- arxivni tozalash
+def clear_archive(db: Session) -> dict:
+    """Barcha zayavkalar, SIMlar (ombordagilar ham), kirimlar va tarix o'chiriladi, faktura raqamlash 1 dan boshlanadi.
+    Sozlamalar va imzo rasmlari saqlanadi. Fayllar — wipe_files() bilan (commit dan keyin)."""
+    out = {}
+    for name, m in (("zayavka", ZvRequest), ("sim", ZvSim), ("kirim", ZvReceipt), ("tarix", ZvEvent), ("qator", ZvReqLine)):
+        out[name] = db.scalar(select(func.count()).select_from(m)) or 0
+        db.execute(delete(m))
+    put_settings(db, {"start_no": "1"})
+    return out
+
+
+def wipe_files() -> None:
+    for sub in FILE_DIRS:
+        d = settings.data_dir / ROOT / sub
+        if d.is_dir():
+            shutil.rmtree(d, ignore_errors=True)

@@ -58,6 +58,7 @@ export default function App() {
           <Route path="/zayavkalar/sim" element={<Guard perm="zv.view"><Zayavka section="sim" /></Guard>} />
           <Route path="/zayavkalar/ombor" element={<Guard perm="zv.stock"><Zayavka section="ombor" /></Guard>} />
           <Route path="/zayavkalar/qidiruv" element={<Guard perm="zv.view"><Zayavka section="qidiruv" /></Guard>} />
+          <Route path="/zayavkalar/statistika" element={<Guard perm="zv.view"><Zayavka section="statistika" /></Guard>} />
           <Route path="/zayavkalar/sozlamalar" element={<Guard perm="zv.settings"><Zayavka section="sozlamalar" /></Guard>} />
           <Route path="/tumanlar" element={<Navigate to="/sozlamalar?t=tumanlar" replace />} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />

@@ -122,3 +122,58 @@ export function Donut({ items, center, sub, size = 190 }) {
     </div>
   )
 }
+
+/** Guruhlangan ustunlar (oylar × bir nechta qator): kirim / chiqim kabi solishtirish uchun. series: [{name, color, values}] */
+export function GroupBars({ labels, series, height = 240, fmt, width = 640 }) {
+  const f = fmt || ((v) => num(v))
+  const W = width, H = height, L = 46, R = 10, T = 14, B = 30
+  const [hi, setHi] = useState(null)
+  const n = labels.length, k = Math.max(1, series.length)
+  const top = niceMax(Math.max(1, ...series.flatMap((s) => s.values.map((v) => v || 0))))
+  const gw = (W - L - R) / Math.max(1, n)
+  const bw = Math.max(3, Math.min(22, (gw * 0.78) / k))
+  const y = (v) => T + (H - T - B) * (1 - (v || 0) / top)
+  const ticks = Array.from({ length: 5 }, (_, i) => (top * i) / 4)
+  return (
+    <div className="chart-wrap" onMouseLeave={() => setHi(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="lchart gbars" role="img">
+        {ticks.map((t, i) => (
+          <g key={i}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="grid" /><text x={L - 8} y={y(t) + 4} className="ax" textAnchor="end">{shortNum(t)}</text></g>))}
+        {labels.map((l, i) => {
+          const x0 = L + gw * i + (gw - bw * k) / 2
+          return (
+            <g key={i} onMouseEnter={() => setHi(i)}>
+              <rect x={L + gw * i} y={T} width={gw} height={H - T - B} className={`gb-hit ${hi === i ? 'on' : ''}`} />
+              {series.map((s, j) => {
+                const v = s.values[i] || 0
+                return <rect key={j} x={x0 + j * bw} y={y(v)} width={bw - 1.5} height={Math.max(0, H - B - y(v))} rx="2.5" fill={s.color}
+                  className="gb" style={{ animationDelay: `${i * 40 + j * 60}ms` }} />
+              })}
+              {(n <= 12 || i % Math.ceil(n / 12) === 0) && <text x={L + gw * i + gw / 2} y={H - 9} className="ax" textAnchor="middle">{l}</text>}
+            </g>)
+        })}
+      </svg>
+      {hi !== null && (
+        <div className="ctip" style={{ left: `${((L + gw * hi + gw / 2) / W) * 100}%`, transform: hi > n * 0.6 ? 'translateX(calc(-100% - 12px))' : 'translateX(12px)' }}>
+          <b>{labels[hi]}</b>
+          {series.map((s, j) => <div key={j}><i style={{ background: s.color }} />{s.name}<strong>{f(s.values[hi] || 0)}</strong></div>)}
+        </div>)}
+      <div className="clegend">{series.map((s, j) => <span key={j}><i style={{ background: s.color }} />{s.name}</span>)}</div>
+    </div>
+  )
+}
+
+/** Kichik trend chizig'i (KPI kartochkasi ichida). */
+export function Spark({ values, color = '#1d6fff', height = 34 }) {
+  const v = values.map((x) => (x === null || x === undefined ? null : +x))
+  const ok = v.filter((x) => x !== null)
+  if (ok.length < 2) return <svg className="spark" viewBox={`0 0 100 ${height}`} />
+  const lo = Math.min(...ok), hi = Math.max(...ok), sp = hi - lo || 1
+  const pts = v.map((x, i) => (x === null ? null : [(i / (v.length - 1)) * 100, height - 3 - ((x - lo) / sp) * (height - 6)])).filter(Boolean)
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
+  return (
+    <svg className="spark" viewBox={`0 0 100 ${height}`} preserveAspectRatio="none">
+      <path d={`${d} L100,${height} L0,${height} Z`} fill={color} opacity=".12" />
+      <path d={d} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" className="ln" pathLength="1" />
+    </svg>)
+}

@@ -2,8 +2,8 @@
 
 Jarayon: tuman zayavka beradi (bir zayavkada 4 ta operatorgacha, har biriga soni) → markaz omborga kirim qiladi (ICCID —
 kartadagi shtrix-kod ostidagi raqam) → zayavkani faqat TO'LIQ beradi (ombordagi SIMlar ro'yxatidan belgilab; qisman berish
-yo'q, markaz faqat sonni kamaytira oladi) → hisob varaq faktura (PDF) avtomatik shakllanadi → tuman imzolangan fakturani
-yuklaydi («Imzo kutilmoqda» → «Yakunlandi») → tuman SIMni 12 xonali qurilma raqamiga bog'laydi (o'rnatish).
+yo'q, markaz faqat sonni kamaytira oladi) → hisob varaq faktura (PDF) avtomatik shakllanadi → zayavka bergan xodim (yoki sadmin)
+fakturani ekranda chizib imzolaydi («Imzo kutilmoqda» → «Yakunlandi») → tuman SIMni 12 xonali qurilma raqamiga bog'laydi.
 Buzilgan / yo'qolgan SIMni tuman xabar qiladi, markaz tasdiqlaydi.
 
 SIM holatlari: stock (omborda) → issued (tumanga berilgan, o'rnatilmagan) → installed (o'rnatilgan);
@@ -28,8 +28,10 @@ ACTIONS = {"receive": "Omborga kirim", "issue": "Tumanga berildi", "install": "O
            "uninstall": "Demontaj (qurilmadan olindi)", "report": "Tuman xabari", "unreport": "Xabar qaytarib olindi",
            "confirm": "Markaz tasdiqladi", "reject": "Markaz rad etdi", "block": "Bloklandi", "return": "Omborga qaytarildi",
            "delete": "Ombordan o'chirildi", "req_new": "Zayavka ochildi", "req_reduce": "Zayavka soni kamaytirildi",
-           "req_cancel": "Zayavka bekor qilindi", "req_issue": "Zayavka berildi (faktura)", "req_signed": "Imzolangan faktura yuklandi"}
+           "req_cancel": "Zayavka bekor qilindi", "req_issue": "Zayavka berildi (faktura)", "req_signed": "Faktura imzolandi",
+           "req_unsign": "Faktura imzosi bekor qilindi"}
 ACTIVE = ("new",)
+VIEW_OPS = ("ucell", "beeline", "uzmobile", "mobiuz")                 # svod jadvalidagi ustunlar tartibi (Excel namunasi)
 GIVEN = ("sign", "done")                                            # berilgan zayavkalar
 OWNED = ("issued", "installed", "broken", "lost", "blocked")      # tumanga berilgan (omborga qaytarilmagan) SIMlar
 AGE = ((7, "a1"), (30, "a2"), (None, "a3"))                         # o'rnatilmaganlar: 0–7, 8–30, 30+ kun
@@ -206,7 +208,8 @@ def req_out(r: ZvRequest, lines: dict[str, ZvReqLine], names: dict[int, str], fn
             "created_at": iso(r.created_at), "closed_by": r.closed_by,
             "closed_at": iso(r.closed_at), "close_reason": r.close_reason, "issued_at": iso(r.issued_at),
             "issued_by": r.issued_by, "giver_name": r.giver_name, "taker_name": r.taker_name, "faktura_no": r.faktura_no,
-            "signed": bool(r.signed_path), "signed_by": r.signed_by, "signed_at": iso(r.signed_at)}
+            "signed": bool(r.signed_at), "signed_by": r.signed_by, "signed_at": iso(r.signed_at),
+            "signed_name": (fn or {}).get(r.signed_by, r.signed_by) if r.signed_by else None}
 
 
 def list_requests(db: Session, allowed: set[int] | None, status: str = "", district_id: int | None = None,
@@ -220,13 +223,44 @@ def list_requests(db: Session, allowed: set[int] | None, status: str = "", distr
         q = q.where(ZvRequest.id.in_(select(ZvReqLine.request_id).where(ZvReqLine.oper == oper_key(oper), ZvReqLine.qty > 0)))
     if status == "active":
         q = q.where(ZvRequest.status.in_(("new", "sign")))
+    elif status == "live":                       # svoddagi «Zayavka» — bekor qilinganidan boshqa barchasi
+        q = q.where(ZvRequest.status != "cancel")
     elif status:
         q = q.where(ZvRequest.status == status)
     names = dnames(db)
     reqs = db.scalars(q.order_by(ZvRequest.id.desc()).limit(5000)).all()
     lines = _lines(db, [r.id for r in reqs])
-    fn = _fnames(db, {r.created_by for r in reqs})
+    fn = _fnames(db, {r.created_by for r in reqs} | {r.signed_by for r in reqs})
     return [req_out(r, lines.get(r.id, {}), names, fn) for r in reqs]
+
+
+def req_stats(db: Session, allowed: set[int] | None) -> dict:
+    """Zayavkalar statistikasi (kartochkalar): holatlar bo'yicha soni, operatorlar bo'yicha so'ralgan va hali beriladigan SIMlar."""
+    q = select(ZvRequest.id, ZvRequest.status)
+    if allowed is not None:
+        q = q.where(ZvRequest.district_id.in_(allowed or {-1}))
+    st = {k: 0 for k in REQ_STATUS}
+    ids: dict[int, str] = {}
+    for rid, s in db.execute(q):
+        st[s] = st.get(s, 0) + 1
+        ids[rid] = s
+    need = {op: 0 for op in OPERS}           # so'ralgan (bekor qilinganidan tashqari)
+    wait = {op: 0 for op in OPERS}           # faol (yangi) zayavkalarda hali beriladigan
+    given = {op: 0 for op in OPERS}
+    for rid, lines in _lines(db, ids).items():
+        s = ids[rid]
+        if s == "cancel":
+            continue
+        for op, ln in lines.items():
+            if op not in OPERS:
+                continue
+            need[op] += ln.qty
+            if s in ACTIVE:
+                wait[op] += ln.qty
+            else:
+                given[op] += ln.issued
+    return {"count": sum(v for k, v in st.items() if k != "cancel"), "status": st, "need": need, "need_all": sum(need.values()),
+            "wait": wait, "wait_all": sum(wait.values()), "given": given, "given_all": sum(given.values())}
 
 
 def _qtys(raw, need_one: bool = True) -> dict[str, int]:
@@ -280,7 +314,7 @@ def _req(db: Session, rid: int, allowed: set[int] | None) -> ZvRequest:
 
 
 def one_request(db: Session, r: ZvRequest) -> dict:
-    return req_out(r, _lines(db, [r.id]).get(r.id, {}), dnames(db), _fnames(db, {r.created_by}))
+    return req_out(r, _lines(db, [r.id]).get(r.id, {}), dnames(db), _fnames(db, {r.created_by, r.signed_by}))
 
 
 def cancel_request(db: Session, user: str, allowed: set[int] | None, rid: int, reason: str) -> ZvRequest:
@@ -328,9 +362,10 @@ def request_detail(db: Session, allowed: set[int] | None, rid: int) -> dict:
         raise HTTPException(404, "Zayavka topilmadi")
     names = dnames(db)
     sims = db.scalars(select(ZvSim).where(ZvSim.request_id == rid).order_by(ZvSim.oper, ZvSim.iccid)).all()
+    fak = {r.id: r.faktura_no} if r.faktura_no else {}
     evs = db.scalars(select(ZvEvent).where(ZvEvent.request_id == rid, ZvEvent.sim_id.is_(None), ZvEvent.iccid == "")
                      .order_by(ZvEvent.at, ZvEvent.id)).all()
-    return {**one_request(db, r), "sims": [sim_out(s, names) for s in sims], "events": [ev_out(e, names) for e in evs]}
+    return {**one_request(db, r), "sims": [sim_out(s, names, fak) for s in sims], "events": [ev_out(e, names) for e in evs]}
 
 
 def full_name(db: Session, username: str | None) -> str:
@@ -401,16 +436,6 @@ def issue(db: Session, user: str, rid: int, picks) -> dict:
     r.giver_name, r.taker_name = full_name(db, user), full_name(db, r.created_by)
     _req_event(db, r, "req_issue", user, ", ".join(f"{OPERS[op]}: {len(v)}" for op, v in chosen.items()))
     return {"ok": True, "issued": r.issued, "request": r}
-
-
-def attach_signed(db: Session, user: str, allowed: set[int] | None, rid: int, rel: str) -> ZvRequest:
-    r = _req(db, rid, allowed)
-    if r.status not in GIVEN:
-        raise HTTPException(400, "Imzolangan faktura faqat berilgan zayavkaga yuklanadi")
-    replaced = bool(r.signed_path)
-    r.signed_path, r.signed_by, r.signed_at, r.status = rel, user, datetime.now(), "done"
-    _req_event(db, r, "req_signed", user, "almashtirildi" if replaced else "")
-    return r
 
 
 # ----------------------------------------------------------------------------- ombor (kirim)
@@ -524,11 +549,12 @@ def parse_xlsx(blob: bytes) -> list[str]:
 
 
 # ----------------------------------------------------------------------------- SIM kartalar
-def sim_out(s: ZvSim, names: dict[int, str]) -> dict:
+def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None) -> dict:
     iso = lambda v: v.isoformat() if v else None  # noqa: E731
     return {"id": s.id, "iccid": s.iccid, "oper": s.oper, "oper_name": OPERS.get(s.oper, s.oper), "status": s.status,
             "status_name": STATUS.get(s.status, s.status), "district_id": s.district_id,
             "district": names.get(s.district_id, "") if s.district_id else "", "request_id": s.request_id,
+            "faktura_no": (fak or {}).get(s.request_id) if s.request_id else None,
             "issued_at": iso(s.issued_at), "issued_by": s.issued_by, "device_no": s.device_no, "last_device": s.last_device,
             "installed_at": iso(s.installed_at), "installed_by": s.installed_by, "report_kind": s.report_kind,
             "report_note": s.report_note, "report_by": s.report_by, "report_at": iso(s.report_at),
@@ -570,13 +596,26 @@ def list_sims(db: Session, allowed, page: int = 1, size: int = 100, **flt) -> di
     size = max(10, min(size, 500))
     page = max(1, page)
     names = dnames(db)
-    items = db.scalars(qq.order_by(ZvSim.updated_at.desc(), ZvSim.id.desc()).offset((page - 1) * size).limit(size))
-    return {"total": total, "page": page, "size": size, "items": [sim_out(s, names) for s in items]}
+    items = db.scalars(qq.order_by(ZvSim.updated_at.desc(), ZvSim.id.desc()).offset((page - 1) * size).limit(size)).all()
+    fak = fakturas(db, {s.request_id for s in items})
+    return {"total": total, "page": page, "size": size, "items": [sim_out(s, names, fak) for s in items]}
+
+
+def fakturas(db: Session, rids) -> dict[int, int]:
+    """zayavka id → faktura raqami."""
+    rids = [r for r in rids if r]
+    out: dict[int, int] = {}
+    for i in range(0, len(rids), 1000):
+        out.update({a: b for a, b in db.execute(select(ZvRequest.id, ZvRequest.faktura_no)
+                                                .where(ZvRequest.id.in_(rids[i:i + 1000]), ZvRequest.faktura_no.is_not(None)))})
+    return out
 
 
 def all_sims(db: Session, allowed, **flt) -> list[dict]:
     names = dnames(db)
-    return [sim_out(s, names) for s in db.scalars(_sim_query(allowed, **flt).order_by(ZvSim.district_id, ZvSim.oper, ZvSim.iccid))]
+    items = db.scalars(_sim_query(allowed, **flt).order_by(ZvSim.district_id, ZvSim.oper, ZvSim.iccid)).all()
+    fak = fakturas(db, {s.request_id for s in items})
+    return [sim_out(s, names, fak) for s in items]
 
 
 def install(db: Session, user: str, allowed, sid: int, device) -> dict:
@@ -717,6 +756,118 @@ def events(db: Session, allowed, date_from: date | None = None, date_to: date | 
     return [ev_out(e, names) for e in db.scalars(q.order_by(ZvEvent.at.desc(), ZvEvent.id.desc()).limit(100000))]
 
 
+# ----------------------------------------------------------------------------- statistika (oylar kesimida)
+SERIES = {"kirim": "Omborga kirim", "berilgan": "Tumanlarga berilgan", "qaytarilgan": "Omborga qaytarilgan",
+          "ornatilgan": "O'rnatilgan", "buzilgan": "Buzilgan / yo'qolgan", "bloklangan": "Bloklangan",
+          "ochirilgan": "Ombordan o'chirilgan", "zayavka": "Zayavka (so'ralgan)"}
+BAL = {"stock": "Ombor qoldig'i", "issued": "Tumanda o'rnatilmagan", "installed": "O'rnatilgan (jami)"}
+
+
+def _series_key(action: str, to: str | None) -> str | None:
+    if action == "receive":
+        return "kirim"
+    if action == "issue":
+        return "berilgan"
+    if action == "return":
+        return "qaytarilgan"
+    if action == "install":
+        return "ornatilgan"
+    if action == "confirm" and to in ("broken", "lost"):
+        return "buzilgan"
+    if action == "block":
+        return "bloklangan"
+    if action == "delete":
+        return "ochirilgan"
+    return None
+
+
+def _ym_add(y: int, m: int, k: int) -> tuple[int, int]:
+    t = y * 12 + (m - 1) + k
+    return t // 12, t % 12 + 1
+
+
+def stats(db: Session, allowed: set[int] | None, months: int = 12, oper: str = "", district_id: int | None = None) -> dict:
+    """Oxirgi N oy (joriy oy bilan) bo'yicha: kirim, berilgan, qaytarilgan, o'rnatilgan, buzilgan/yo'qolgan, bloklangan,
+    o'chirilgan va so'ralgan (zayavka) SIMlar soni; har oy oxiridagi qoldiqlar (ombor, tumanda o'rnatilmagan, o'rnatilgan).
+    Qoldiq = hozirgi son − shu oydan keyingi amallar ta'siri (zv_events dagi from/to holatlar bo'yicha).
+    Tuman foydalanuvchisi (allowed) va tuman filtri — faqat shu tuman amallari (kirim va ombor ko'rinmaydi)."""
+    months = max(3, min(int(months or 12), 24))
+    op = oper_key(oper) if oper else ""
+    if district_id:
+        check_district(allowed, district_id)
+    dset = {district_id} if district_id else allowed
+    t = date.today()
+    keys = [_ym_add(t.year, t.month, -i) for i in range(months - 1, -1, -1)]
+    labels = [f"{y}-{m:02d}" for y, m in keys]
+    idx = {k: i for i, k in enumerate(keys)}
+    start = datetime(keys[0][0], keys[0][1], 1)
+    ends = [datetime(*_ym_add(y, m, 1), 1) for y, m in keys]          # oy oxiri (keyingi oyning 1-kuni 00:00)
+    ser = {k: [0] * months for k in SERIES}
+    by_d: dict[int, dict[str, int]] = {}
+    by_op = {o: {"berilgan": 0, "ornatilgan": 0, "kirim": 0} for o in OPERS}
+    q = (select(ZvEvent.action, ZvEvent.from_status, ZvEvent.to_status, ZvEvent.at, ZvEvent.district_id, ZvSim.oper)
+         .outerjoin(ZvSim, ZvSim.iccid == ZvEvent.iccid).where(ZvEvent.iccid != ""))
+    if dset is not None:
+        q = q.where(ZvEvent.district_id.in_(dset or {-1}))
+    if op:
+        q = q.where(ZvSim.oper == op)
+    cur_q = select(ZvSim.status, func.count()).group_by(ZvSim.status)
+    if dset is not None:
+        cur_q = cur_q.where(ZvSim.district_id.in_(dset or {-1}))
+    if op:
+        cur_q = cur_q.where(ZvSim.oper == op)
+    cur = {k: 0 for k in BAL}
+    for st, n in db.execute(cur_q):
+        if st in cur:
+            cur[st] = n
+    after = {k: [0] * months for k in BAL}           # har oy oxiridan keyingi sof o'zgarish
+    for action, frm, to, at, did, sop in db.execute(q):
+        if at is None:
+            continue
+        for k in BAL:
+            dlt = (1 if to == k else 0) - (1 if frm == k else 0)
+            if dlt:
+                for i, e in enumerate(ends):
+                    if at >= e:
+                        after[k][i] += dlt
+        if at < start:
+            continue
+        sk = _series_key(action, to)
+        if not sk:
+            continue
+        i = idx.get((at.year, at.month))
+        if i is None:
+            continue
+        ser[sk][i] += 1
+        if sk in ("berilgan", "ornatilgan", "qaytarilgan", "buzilgan") and did:
+            dd = by_d.setdefault(did, {"berilgan": 0, "ornatilgan": 0, "qaytarilgan": 0, "buzilgan": 0})
+            dd[sk] += 1
+        if sop in by_op and sk in by_op[sop]:
+            by_op[sop][sk] += 1
+    rq = (select(ZvRequest.created_at, ZvReqLine.qty).join(ZvRequest, ZvRequest.id == ZvReqLine.request_id)
+          .where(ZvRequest.status != "cancel", ZvRequest.created_at >= start, ZvReqLine.qty > 0))
+    if dset is not None:
+        rq = rq.where(ZvRequest.district_id.in_(dset or {-1}))
+    if op:
+        rq = rq.where(ZvReqLine.oper == op)
+    for at, qty in db.execute(rq):
+        i = idx.get((at.year, at.month))
+        if i is not None:
+            ser["zayavka"][i] += qty
+    bal = {k: [cur[k] - after[k][i] for i in range(months)] for k in BAL}
+    names = dnames(db)
+    show_stock = dset is None
+    if not show_stock:
+        for k in ("kirim", "ochirilgan"):
+            ser[k] = [0] * months
+        bal.pop("stock")
+    return {"months": labels, "series": ser, "names": SERIES, "balance": bal, "bal_names": {k: BAL[k] for k in bal},
+            "totals": {k: sum(v) for k, v in ser.items()}, "current": cur if show_stock else {k: cur[k] for k in bal},
+            "by_district": sorted(({"id": i, "name": names.get(i, str(i)), **v} for i, v in by_d.items()),
+                                  key=lambda x: -x["berilgan"]),
+            "by_oper": by_op, "opers": OPERS, "show_stock": show_stock, "at": datetime.now().isoformat(timespec="seconds")}
+
+
 # ----------------------------------------------------------------------------- Excel
 def _dtx(v):
     if not v:
@@ -756,66 +907,75 @@ def table_xlsx(title: str, head: list[tuple[str, int]], rows: list[list]) -> byt
 
 
 def svod_xlsx(d: dict) -> bytes:
+    """Svod — foydalanuvchining Excel namunasi ko'rinishida: T(SH)ET | Zayavka (Jami + 4 operator) | Berilgan |
+    shundan: O'rnatilgan | O'rnatilmagan (Jami + 4 operator + 0–7 / 8–30 / 30+ kun)."""
     import xlsxwriter
     bio = io.BytesIO()
     wb = xlsxwriter.Workbook(bio, {"in_memory": True})
     ws = wb.add_worksheet("Svod")
-    base = {"font_name": "Arial", "font_size": 10, "border": 1, "valign": "vcenter"}
-    hd = wb.add_format({**base, "bold": True, "align": "center", "text_wrap": True, "bg_color": "#dbe7ff"})
-    nm = wb.add_format({**base})
-    nb = wb.add_format({**base, "bold": True, "bg_color": "#fff2cc"})
-    nu = wb.add_format({**base, "num_format": "#,##0;-#,##0;\"\"", "align": "center"})
-    tu = wb.add_format({**base, "num_format": "#,##0;-#,##0;\"\"", "align": "center", "bold": True, "bg_color": "#fff2cc"})
-    red = wb.add_format({**base, "num_format": "#,##0;-#,##0;\"\"", "align": "center", "bold": True, "font_color": "#c00000"})
-    cols = [("req", "Zayavka"), ("wait", "Berilishi kutilmoqda"), ("given", "Berilgan"), ("inst", "O'rnatilgan"),
-            ("notinst", "O'rnatilmagan")]
-    ws.write(0, 0, f"SIM kartalar svodi — {_dtx(d['at'])} holatiga", wb.add_format({"font_name": "Arial", "bold": True, "font_size": 12}))
-    ws.merge_range(2, 0, 3, 0, "Tuman", hd)
-    groups = [("all", "Jami")] + list(OPERS.items())
-    c = 1
-    for _k, name in groups:
-        ws.merge_range(2, c, 2, c + len(cols) - 1, name, hd)
-        for j, (_ck, cn) in enumerate(cols):
-            ws.write(3, c + j, cn, hd)
-        c += len(cols)
-    ws.merge_range(2, c, 2, c + 3, "O'rnatilmaganlar (jami) necha kundan beri", hd)
-    for j, cn in enumerate(["0–7 kun", "8–30 kun", "30+ kun", "Tasdiq kutilmoqda"]):
-        ws.write(3, c + j, cn, hd)
+    base = {"font_name": "Times New Roman", "font_size": 11, "border": 1, "valign": "vcenter", "align": "center"}
+    num = '#,##0;-#,##0;""'
+
+    def hd(bg, **kw):
+        return wb.add_format({**base, "bold": True, "text_wrap": True, "font_size": 10, "bg_color": bg, **kw})
+    h_name, h_zv, h_ber = hd("#dce6f1", font_size=14), hd("#ddd9c4"), hd("#dce6f1")
+    h_sh, h_orn, h_no = hd("#d8e4bc"), hd("#d8e4bc"), hd("#e6b8b7")
+    h_830, h_30 = hd("#da9694"), hd("#ff0000", font_color="#ffffff")
+    nm = wb.add_format({**base, "align": "left"})
+    nb = wb.add_format({**base, "align": "left", "bold": True, "bg_color": "#fff2cc", "font_size": 12})
+    nu = wb.add_format({**base, "num_format": num})
+    tu = wb.add_format({**base, "num_format": num, "bold": True, "bg_color": "#fff2cc"})
+    red = wb.add_format({**base, "num_format": num, "bold": True, "font_color": "#c00000"})
+    ops = [(k, OPERS[k] if k != "mobiuz" else "MobiUz") for k in VIEW_OPS]
+    ws.write(0, 0, f"SIM kartalar svodi — {_dtx(d['at'])} holatiga", wb.add_format({"font_name": "Times New Roman", "bold": True, "font_size": 13}))
+    R0 = 2
+    ws.merge_range(R0, 0, R0 + 2, 0, "T(SH)ET", h_name)
+    ws.merge_range(R0, 1, R0 + 1, 5, "Zayavka", h_zv)
+    for j, (_k, n) in enumerate([("all", "Jami")] + ops):
+        ws.write(R0 + 2, 1 + j, n, h_zv)
+    ws.merge_range(R0, 6, R0 + 2, 6, "Berilgan", h_ber)
+    ws.merge_range(R0, 7, R0, 15, "shundan", h_sh)
+    ws.merge_range(R0 + 1, 7, R0 + 2, 7, "O'rnatilgan", h_orn)
+    ws.merge_range(R0 + 1, 8, R0 + 1, 15, "O'rnatilmagan", h_no)
+    for j, (_k, n) in enumerate([("all", "Jami")] + ops):
+        ws.write(R0 + 2, 8 + j, n, h_no)
+    ws.write(R0 + 2, 13, "0-7 kun", h_no)
+    ws.write(R0 + 2, 14, "8-30 kun", h_830)
+    ws.write(R0 + 2, 15, "30+", h_30)
     ws.set_column(0, 0, 22)
-    ws.set_column(1, c + 3, 10)
-    ws.set_row(3, 42)
+    ws.set_column(1, 15, 10)
+    ws.set_row(R0 + 2, 34)
 
-    def line(r, name, cells, fmt_n, fmt_t):
-        ws.write(r, 0, name, fmt_n)
-        cc = 1
-        for k, _n in groups:
-            for ck, _cn in cols:
-                ws.write_number(r, cc, cells[k][ck], red if ck == "notinst" and cells[k][ck] and fmt_t is nu else fmt_t)
-                cc += 1
-        for ck in ("a1", "a2", "a3", "pending"):
-            ws.write_number(r, cc, cells["all"][ck], fmt_t)
-            cc += 1
+    def line(r, name, c, fn, ft):
+        allc = c["all"]
+        vals = [allc["req"]] + [c[k]["req"] for k, _ in ops] + [allc["given"], allc["inst"], allc["notinst"]] + \
+               [c[k]["notinst"] for k, _ in ops] + [allc["a1"], allc["a2"], allc["a3"]]
+        ws.write(r, 0, name, fn)
+        for j, v in enumerate(vals, 1):
+            ws.write_number(r, j, v, red if ft is nu and v and j in (8, 15) else ft)
 
-    line(4, "Jami", d["total"], nb, tu)
-    for i, row in enumerate(d["rows"], 5):
+    line(R0 + 3, "Jami", d["total"], nb, tu)
+    for i, row in enumerate(d["rows"], R0 + 4):
         line(i, row["name"], {"all": row["all"], **row["ops"]}, nm, nu)
-    r = 6 + len(d["rows"])
-    ws.write(r, 0, "Markaziy omborda", nb)
-    for j, (k, n) in enumerate(OPERS.items()):
-        ws.write(r + 1 + j, 0, n, nm)
-        ws.write_number(r + 1 + j, 1, d["stock"][k], nu)
-    ws.freeze_panes(4, 1)
+    r = R0 + 5 + len(d["rows"])
+    if d.get("stock") is not None:
+        ws.write(r, 0, "Markaziy omborda", nb)
+        for j, (k, n) in enumerate(ops):
+            ws.write(r + 1 + j, 0, n, nm)
+            ws.write_number(r + 1 + j, 1, d["stock"][k], nu)
+    ws.freeze_panes(R0 + 3, 1)
     wb.close()
     return bio.getvalue()
 
 
-SIM_HEAD = [("ICCID (shtrix-kod)", 24), ("Operator", 11), ("Holat", 22), ("Tuman", 18), ("Zayavka №", 10),
+SIM_HEAD = [("ICCID (shtrix-kod)", 24), ("Operator", 11), ("Holat", 22), ("Tuman", 18), ("Zayavka №", 10), ("Faktura №", 10),
             ("Berilgan vaqti", 16), ("Bergan", 14), ("Qurilma raqami", 15), ("O'rnatilgan vaqti", 16), ("O'rnatgan", 14),
             ("Oxirgi qurilma", 15), ("O'rnatilmagan (kun)", 11), ("Tasdiq kutilmoqda", 16)]
 
 
 def sims_rows(items: list[dict]) -> list[list]:
-    return [[s["iccid"], s["oper_name"], s["status_name"], s["district"], s["request_id"] or "", _dtx(s["issued_at"]),
+    return [[s["iccid"], s["oper_name"], s["status_name"], s["district"], s["request_id"] or "", s.get("faktura_no") or "",
+             _dtx(s["issued_at"]),
              s["issued_by"] or "", s["device_no"] or "", _dtx(s["installed_at"]), s["installed_by"] or "", s["last_device"] or "",
              s["days"] if s["days"] is not None else "",
              (STATUS.get(s["report_kind"], "") + f" ({s['report_by']}, {_dtx(s['report_at'])})") if s["report_kind"] else ""]
@@ -824,13 +984,13 @@ def sims_rows(items: list[dict]) -> list[list]:
 
 REQ_HEAD = [("№", 7), ("Tuman", 18), ("Ucell", 8), ("Beeline", 8), ("Mobiuz", 8), ("Uzmobile", 9), ("Jami", 8),
             ("Holat", 16), ("Faktura №", 10), ("Izoh", 30), ("Zayavka bergan", 16), ("Qachon", 16), ("Bergan", 16),
-            ("Qachon", 16), ("Imzolangan faktura", 18), ("Bekor qilgan / sababi", 30)]
+            ("Qachon", 16), ("Imzolagan / vaqti", 22), ("Bekor qilgan / sababi", 30)]
 
 
 def req_rows(items: list[dict]) -> list[list]:
     return [[r["id"], r["district"], *[r["lines"].get(op, {}).get("qty") or "" for op in OPERS], r["qty"], r["status_name"],
              r["faktura_no"] or "", r["note"], r["created_name"], _dtx(r["created_at"]), r["giver_name"] or r["issued_by"] or "",
-             _dtx(r["issued_at"]), (f"{r['signed_by']}, {_dtx(r['signed_at'])}" if r["signed"] else ""),
+             _dtx(r["issued_at"]), (f"{r['signed_name'] or r['signed_by']}, {_dtx(r['signed_at'])}" if r["signed"] else ""),
              (f"{r['closed_by']}: {r['close_reason'] or ''}" if r["status"] == "cancel" else "")] for r in items]
 
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Globe2, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon } from 'lucide-react'
+import { Globe2, LayoutDashboard, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Modal, Spinner, useToast } from '../ui'
@@ -9,6 +9,7 @@ import { Cell } from './DynPage'
 import { SortMark, colValue, headCols, sortAttrs, sortRows, useColSort } from '../kit'
 import { PdfUpload } from './Upload'
 import { PdfEmpty, PdfFilters, isBlocked, usePdfDyn } from './pdfDyn'
+import RDash from './RDash'
 
 export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qashqadaryo dinamikasini Telegram'ga yuborish", origHint = "Respublika yuborgan fayl, o'zgartirishsiz", images = 0 }) {
   const { can } = useAuth()
@@ -75,7 +76,7 @@ export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qa
 const PAGE_ICONS = [['konsentrator', Radio], ['aloqaga', WifiOff], ['tarmoqdan', Unplug], ['balans va yuk', Scale], ['obxod', Gauge], ['tafovut', ArrowLeftRight], ['billing', Receipt]]
 const pageIcon = (name = '') => (PAGE_ICONS.find(([k]) => name.toLowerCase().includes(k)) || [0, FileText])[1]
 
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub }) {
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, dashboard = false }) {
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
@@ -95,13 +96,27 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
   const canView = !uploadKind || can(`${perm}.view`)
   const canUp = !!uploadKind && can(`${perm}.upload`)
   const onUp = canUp && (sp.get('t') === 'yuklash' || !canView)
-  const items = [...(canView && data && cur ? data.pages.map((p) => ({ k: `p${p.n}`, label: p.short, icon: pageIcon(p.short), on: !onUp && p.n === cur.n, go: () => { setSp({}, { replace: true }); setPn(p.n); sort.clear(); if (onUp) st.load() } })) : []),
+  // Dashboard (faqat R-Dinamika): birinchi tab va standart ko'rinish; jadval tabini bossangiz — jadval
+  const onDash = dashboard && canView && !onUp && (sp.get('t') === 'dashboard' || (!sp.get('t') && pn === null))
+  const items = [...(dashboard && canView ? [{ k: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, on: onDash, go: () => setSp({ t: 'dashboard' }, { replace: true }) }] : []),
+    ...(canView && data && cur ? data.pages.map((p) => ({ k: `p${p.n}`, label: p.short, icon: pageIcon(p.short), on: !onUp && !onDash && p.n === cur.n, go: () => { setSp({ t: 'jadval' }, { replace: true }); setPn(p.n); sort.clear(); if (onUp) st.load() } })) : []),
     ...(canUp ? [{ k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, on: onUp, go: () => setSp({ t: 'yuklash' }, { replace: true }) }] : [])]
   const tabBar = items.length > 0 && (
     <div className="tabs" role="tablist">
       {items.map((t) => <button key={t.k} role="tab" aria-selected={t.on} className={`tab ${t.on ? 'on' : ''}`} onClick={t.go}><t.icon size={18} /><span>{t.label}</span></button>)}
       <i className="tab-glow" style={{ '--i': Math.max(0, items.findIndex((t) => t.on)), '--n': items.length }} />
     </div>)
+  if (onDash) {
+    return (
+      <div className="dyn rep rdash">
+        {tabBar}
+        <div className="card head-card rd-head">
+          <div className="titles"><h2 className="ttl">{title} — Dashboard</h2>
+            <p className="sub">Yuklangan R-Dynamic PDF'lar bo'yicha: kunlik (oxirgi 7 kun yoki tanlangan 7–30 kunlik oraliq) va oylik (har oyning oxirgi yuklangan kuni) grafiklar.</p></div>
+        </div>
+        <RDash />
+      </div>)
+  }
   if (onUp) {
     return (
       <div className="dyn rep upl">

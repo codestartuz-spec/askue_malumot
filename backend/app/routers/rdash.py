@@ -1,0 +1,16 @@
+"""R-Dinamika → «Dashboard» (yuklangan respublika PDF'lari bo'yicha kunlik / oylik grafiklar). Ko'rish huquqi — nation.view."""
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..deps import need
+from ..models import User
+from ..services import rdash as D
+
+router = APIRouter(prefix="/rdash", tags=["rdash"])
+
+
+@router.get("")
+def dashboard(mode: str = "kun", date_from: str = "", date_to: str = "", months: str = "", region: str = "",
+              db: Session = Depends(get_db), user: User = Depends(need("nation.view"))):
+    return D.dashboard(db, mode, date_from or None, date_to or None, months or None, region or None)

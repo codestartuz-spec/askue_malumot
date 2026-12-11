@@ -1,5 +1,5 @@
 """Zayavkalar (SIM kartalar): kirim, ko'p operatorli zayavka, faqat to'liq berish (zayavkasiz emas), son kamaytirish,
-hisob varaq faktura (PDF, imzo talabi), imzolangan faktura, o'rnatish (12 xonali raqam), demontaj/ko'chirish, buzilgan/
+hisob varaq faktura (PDF, imzo talabi), fakturani ekranda imzolash, o'rnatish (12 xonali raqam), demontaj/ko'chirish, buzilgan/
 yo'qolganni markaz tasdiqlashi, qaytarish, svod (real vaqt), qidiruv, Excel, sozlamalar va tuman cheklovi."""
 import io
 import shutil
@@ -77,6 +77,15 @@ def _req(client, h, did, note="", **q):
 
 def _issue(client, h, rid, **picks):
     return client.post(f"/api/zayavka/requests/{rid}/issue", json={"picks": picks}, headers=h)
+
+
+def _data_url(blob):
+    import base64
+    return "data:image/png;base64," + base64.b64encode(blob).decode()
+
+
+def _sign(client, h, rid, blob=None):
+    return client.post(f"/api/zayavka/requests/{rid}/sign", json={"image": _data_url(blob or png())}, headers=h)
 
 
 def _receive(client, h, oper, ids, **kw):
@@ -172,17 +181,29 @@ def test_full_flow(client, admin, clean):
     assert f.status_code == 200 and f.content[:4] == b"%PDF"
     _, ha = make_admin(client, admin, ["zv.view"])
     assert client.get(f"/api/zayavka/requests/{rid}/faktura", headers=ha).status_code == 403
-    # imzolangan faktura: faqat PDF, 2 MB gacha; tuman yuklaydi → «Yakunlandi»; almashtirish mumkin
-    up = lambda h, blob, name="a.pdf": client.post(f"/api/zayavka/requests/{rid}/signed", files={"file": (name, blob)}, headers=h)  # noqa: E731
-    assert up(ht, b"not a pdf").status_code == 400
-    assert up(ht, b"%PDF-1.4" + b"0" * (2 * 1048576)).status_code == 413
-    assert up(ha, b"%PDF-1.4 x").status_code == 403
-    j = up(ht, b"%PDF-1.4 imzolangan").json()
-    assert j["status"] == "done" and j["signed"] and j["signed_by"] == "zv_t1"
-    assert up(admin, b"%PDF-1.4 almashtirildi").json()["status"] == "done"
-    assert client.get(f"/api/zayavka/requests/{rid}/signed", headers=ht).content == b"%PDF-1.4 almashtirildi"
+    # imzolash: faqat zayavka bergan xodim yoki sadmin; bo'sh imzo rad etiladi; imzolangach qulflanadi
+    ht2 = _tuman(client, admin, "zv_t1b", d1)                          # o'sha tumanning boshqa xodimi — imzolay olmaydi
+    assert _sign(client, ht2, rid).status_code == 403
+    assert _sign(client, ha, rid).status_code in (403, 404)
+    assert _sign(client, ht, rid, png(color=(255, 255, 255))).status_code == 400          # bo'sh (oq) imzo
+    assert client.post(f"/api/zayavka/requests/{rid}/sign", json={"image": "data:image/png;base64,@@@"}, headers=ht).status_code == 400
+    j = _sign(client, ht, rid).json()
+    assert j["status"] == "done" and j["signed"] and j["signed_by"] == "zv_t1" and j["signed_name"] == "Qamashi Rahbar"
+    assert _sign(client, ht, rid).status_code == 400                    # qulflangan
+    assert _sign(client, admin, rid).status_code == 400
+    import pdfplumber
+    with pdfplumber.open(io.BytesIO(client.get(f"/api/zayavka/requests/{rid}/faktura", headers=ht).content)) as pdf:
+        txt = pdf.pages[0].extract_text()
+        assert "Qamashi Rahbar" in txt and "+998901112233" in txt and "Varaq 1/1" in txt and len(pdf.pages[0].images) >= 4
+    # imzoni faqat sadmin bekor qiladi (sabab bilan) → qayta imzolash mumkin
+    assert client.post(f"/api/zayavka/requests/{rid}/unsign", json={"reason": "x"}, headers=ht).status_code == 403
+    assert client.post(f"/api/zayavka/requests/{rid}/unsign", json={"reason": ""}, headers=admin).status_code == 400
+    j = client.post(f"/api/zayavka/requests/{rid}/unsign", json={"reason": "noto'g'ri imzo"}, headers=admin).json()
+    assert j["status"] == "sign" and not j["signed"]
+    assert _sign(client, admin, rid).json()["signed_by"] == "sadmin"   # sadmin ham imzolay oladi
     det = client.get(f"/api/zayavka/requests/{rid}", headers=ht).json()
-    assert [e["action"] for e in det["events"]] == ["req_new", "req_reduce", "req_issue", "req_signed", "req_signed"]
+    assert [e["action"] for e in det["events"]] == ["req_new", "req_reduce", "req_issue", "req_signed", "req_unsign", "req_signed"]
+    assert all(s["faktura_no"] == 1 for s in det["sims"])
     assert len(det["sims"]) == 6
 
     # keyingi zayavka — faktura raqami o'sib boradi
@@ -280,7 +301,7 @@ def test_scope_and_cancel(client, admin, clean):
     assert client.get("/api/zayavka/requests", headers=h2).json() == []
     assert _issue(client, admin, rid, beeline=ids).json()["ok"]
     assert client.get(f"/api/zayavka/requests/{rid}/faktura", headers=h2).status_code == 404
-    assert client.post(f"/api/zayavka/requests/{rid}/signed", files={"file": ("a.pdf", b"%PDF-1")}, headers=h2).status_code == 404
+    assert _sign(client, h2, rid).status_code == 404
     sid = client.get("/api/zayavka/sims", headers=h1).json()["items"][0]["id"]
     assert client.post(f"/api/zayavka/sims/{sid}/install", json={"device_no": "123456789012"}, headers=h2).status_code == 404
     assert client.get(f"/api/zayavka/search?q={ids[0]}", headers=h2).json()["items"] == []
@@ -335,3 +356,82 @@ def test_check_and_xlsx(client, admin, clean):
     st = {c["iccid"]: c["state"] for c in client.post("/api/zayavka/check", json={"iccids": [ids[0], bad_luhn, "1"], "mode": "stock"},
                                                          headers=admin).json()}
     assert st == {ids[0]: "error", bad_luhn: "warn", "1": "error"}
+
+
+def test_stats_and_lists(client, admin, clean):
+    d1, d2 = _dids(client, admin)[:2]
+    ht = _tuman(client, admin, "zv_s1", d1)
+    _setup(client, admin)
+    uz, uc = iccids(6, 700), iccids(2, 800)
+    _receive(client, admin, "uzmobile", uz)
+    _receive(client, admin, "ucell", uc)
+    r1 = _req(client, ht, d1, uzmobile=3, ucell=1).json()["id"]
+    r2 = _req(client, ht, d1, uzmobile=2).json()["id"]
+    r3 = _req(client, admin, d2, ucell=1).json()["id"]
+    client.post(f"/api/zayavka/requests/{r3}/cancel", json={"reason": "kerak emas"}, headers=admin)
+    assert _issue(client, admin, r1, uzmobile=uz[:3], ucell=uc[:1]).json()["ok"]
+    # zayavkalar statistikasi: bekor qilinganlar hisobga olinmaydi; faol zayavkalarda beriladigan sonlar
+    st = client.get("/api/zayavka/requests/stats", headers=admin).json()
+    assert st["count"] == 2 and st["status"]["cancel"] == 1 and st["status"]["sign"] == 1 and st["status"]["new"] == 1
+    assert st["need"]["uzmobile"] == 5 and st["need"]["ucell"] == 1 and st["wait"]["uzmobile"] == 2 and st["wait_all"] == 2
+    assert st["given"]["uzmobile"] == 3 and st["given_all"] == 4
+    assert client.get("/api/zayavka/requests/stats", headers=ht).json()["count"] == 2
+    # svoddagi «Zayavka» raqami → bekor qilinganidan boshqa zayavkalar ro'yxati
+    live = client.get(f"/api/zayavka/requests?status=live&district_id={d1}&oper=uzmobile", headers=admin).json()
+    assert sorted(x["id"] for x in live) == sorted([r1, r2])
+    assert client.get(f"/api/zayavka/requests?status=live&district_id={d2}", headers=admin).json() == []
+    # SIM ro'yxatida faktura raqami
+    items = client.get(f"/api/zayavka/sims?status=owned&district_id={d1}", headers=ht).json()["items"]
+    assert len(items) == 4 and {x["faktura_no"] for x in items} == {1} and {x["request_id"] for x in items} == {r1}
+    sims = client.get("/api/zayavka/sims?status=issued&oper=uzmobile", headers=admin).json()["items"]
+    client.post(f"/api/zayavka/sims/{sims[0]['id']}/install", json={"device_no": "123412341234"}, headers=ht)
+    client.post(f"/api/zayavka/sims/{sims[1]['id']}/return", json={"note": "x"}, headers=admin)
+    # oylik statistika: joriy oy — kirim 8, berilgan 4, o'rnatilgan 1, qaytarilgan 1; qoldiqlar
+    s = client.get("/api/zayavka/stats", headers=admin).json()
+    assert len(s["months"]) == 12 and s["show_stock"]
+    last = {k: v[-1] for k, v in s["series"].items()}
+    assert (last["kirim"], last["berilgan"], last["ornatilgan"], last["qaytarilgan"], last["zayavka"]) == (8, 4, 1, 1, 6)
+    assert s["balance"]["stock"][-1] == 5 and s["balance"]["issued"][-1] == 2 and s["balance"]["installed"][-1] == 1
+    assert s["balance"]["stock"][-2] == 0 and s["by_oper"]["uzmobile"]["berilgan"] == 3
+    so = client.get("/api/zayavka/stats?oper=ucell&months=6", headers=admin).json()
+    assert len(so["months"]) == 6 and so["series"]["kirim"][-1] == 2 and so["series"]["berilgan"][-1] == 1
+    # tuman: faqat o'z tumani, kirim va ombor ko'rinmaydi
+    sd = client.get("/api/zayavka/stats", headers=ht).json()
+    assert not sd["show_stock"] and "stock" not in sd["balance"] and sd["series"]["kirim"][-1] == 0
+    assert sd["series"]["berilgan"][-1] == 4 and sd["by_district"][0]["id"] == d1
+    assert client.get(f"/api/zayavka/stats?district_id={d2}", headers=ht).status_code == 403
+    # svod Excel: namuna ko'rinishidagi sarlavhalar
+    ws = openpyxl.load_workbook(io.BytesIO(client.get("/api/zayavka/svod/download", headers=admin).content)).active
+    assert ws.cell(3, 1).value == "T(SH)ET" and ws.cell(3, 2).value == "Zayavka" and ws.cell(3, 7).value == "Berilgan"
+    assert [ws.cell(5, c).value for c in range(2, 7)] == ["Jami", "Ucell", "Beeline", "Uzmobile", "MobiUz"]
+    assert ws.cell(5, 16).value == "30+" and ws.cell(6, 1).value == "Jami" and ws.cell(6, 2).value == 6
+
+
+def test_archive_clear(client, admin, clean, monkeypatch):
+    from app.services import backup as B
+    d1 = _dids(client, admin)[0]
+    ht = _tuman(client, admin, "zv_a1", d1)
+    _setup(client, admin)
+    assert client.put("/api/zayavka/settings", json={"start_no": 50}, headers=admin).status_code == 200
+    uz = iccids(3, 900)
+    _receive(client, admin, "uzmobile", uz)
+    rid = _req(client, ht, d1, uzmobile=2).json()["id"]
+    _issue(client, admin, rid, uzmobile=uz[:2])
+    assert _sign(client, ht, rid).status_code == 200
+    calls = []
+    monkeypatch.setattr(B, "run_backup", lambda kind="auto": calls.append(kind) or {"status": "ok", "filename": "z.sql.gz.enc"})
+    url = "/api/zayavka/archive/clear"
+    assert client.post(url, json={"confirm": "TOZALASH"}, headers=ht).status_code == 403
+    assert client.post(url, json={"confirm": "ha"}, headers=admin).status_code == 400
+    monkeypatch.setattr(B, "run_backup", lambda kind="auto": {"status": "error", "note": "disk"})
+    assert client.post(url, json={"confirm": "TOZALASH"}, headers=admin).status_code == 500
+    assert client.get("/api/zayavka/requests", headers=admin).json() != []            # zaxirasiz o'chirilmaydi
+    monkeypatch.setattr(B, "run_backup", lambda kind="auto": calls.append(kind) or {"status": "ok", "filename": "z.sql.gz.enc"})
+    j = client.post(url, json={"confirm": "tozalash"}, headers=admin).json()
+    assert j["ok"] and j["deleted"]["zayavka"] == 1 and j["deleted"]["sim"] == 3 and calls == ["manual"]
+    assert j["settings"]["start_no"] == "1" and j["settings"]["next_no"] == 1 and j["settings"]["head_name"] == "R.Jabborov"
+    assert j["settings"]["has_head_sign"]
+    assert client.get("/api/zayavka/requests", headers=admin).json() == []
+    assert client.get("/api/zayavka/stock/summary", headers=admin).json()["uzmobile"] == 0
+    assert not (settings.data_dir / "zayavka" / "faktura").exists() and not (settings.data_dir / "zayavka" / "rsign").exists()
+    assert (settings.data_dir / "zayavka" / "signs" / "head.png").is_file()

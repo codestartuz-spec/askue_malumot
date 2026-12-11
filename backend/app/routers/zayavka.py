@@ -1,10 +1,11 @@
 """Zayavkalar (SIM kartalar): svod, zayavkalar (bir zayavkada 4 tagacha operator), markaziy ombor (kirim), tumanga to'liq
-berish va hisob varaq faktura (PDF), imzolangan faktura, o'rnatish, buzilgan/yo'qolganni tasdiqlash, qidiruv, Excel,
-bo'lim sozlamalari va imzo rasmlari. Tuman bo'yicha cheklash — services/scope.py (district_ids)."""
+berish va hisob varaq faktura (PDF), fakturani ekranda imzolash, o'rnatish, buzilgan/yo'qolganni tasdiqlash, qidiruv,
+Excel, oylik statistika, bo'lim sozlamalari, imzo rasmlari va arxivni tozalash. Tuman bo'yicha cheklash — services/scope.py (district_ids)."""
 from datetime import date, datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -115,12 +116,23 @@ class ConfirmIn(BaseModel):
     note: str = ""
 
 
+class SignIn(BaseModel):
+    image: str                                 # canvas.toDataURL("image/png")
+
+
+class ClearIn(BaseModel):
+    confirm: str = ""
+
+
+CLEAR_WORD = "TOZALASH"
+
+
 # ----------------------------------------------------------------------------- umumiy
 @router.get("/meta")
 def meta(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
     allowed = _allowed(db, user)
     return {"districts": Z.districts(db, allowed), "opers": Z.OPERS, "status": Z.STATUS, "req_status": Z.REQ_STATUS,
-            "restricted": allowed is not None, "is_super": user.is_super, "needs_sign": needs_sign(user), "sign_ok": F.has_sign(user.id),
+            "restricted": allowed is not None, "is_super": user.is_super, "me": user.username, "needs_sign": needs_sign(user), "sign_ok": F.has_sign(user.id),
             "setup": F.ready(db) if has_perm(user, "zv.issue") else "",
             "can": {c.split(".")[1]: has_perm(user, c) for c in
                     ("zv.download", "zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm", "zv.settings")}}
@@ -133,7 +145,10 @@ def svod(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
 
 @router.get("/svod/download")
 def svod_download(db: Session = Depends(get_db), user: User = Depends(need("zv.download"))):
-    d = Z.svod(db, _allowed(db, user))
+    allowed = _allowed(db, user)
+    d = Z.svod(db, allowed)
+    if allowed is not None:                    # tuman foydalanuvchisiga markaziy ombor ko'rsatilmaydi
+        d["stock"] = None
     log(db, user.username, "zv_eksport", "svod")
     db.commit()
     return _file(Z.svod_xlsx(d), f"SIM_kartalar_svodi_{datetime.now():%d.%m.%Y_%H%M}.xlsx")
@@ -144,6 +159,17 @@ def svod_download(db: Session = Depends(get_db), user: User = Depends(need("zv.d
 def requests(status: str = "", district_id: int | None = None, oper: str = "", db: Session = Depends(get_db),
              user: User = Depends(need("zv.view"))):
     return Z.list_requests(db, _allowed(db, user), status, district_id, oper)
+
+
+@router.get("/requests/stats")
+def requests_stats(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    return Z.req_stats(db, _allowed(db, user))
+
+
+@router.get("/stats")
+def stats(months: int = 12, oper: str = "", district_id: int | None = None, db: Session = Depends(get_db),
+          user: User = Depends(need("zv.view"))):
+    return Z.stats(db, _allowed(db, user), months, oper, district_id)
 
 
 @router.get("/requests/download")
@@ -235,29 +261,25 @@ def faktura(rid: int, db: Session = Depends(get_db), user: User = Depends(need("
     return _pdf(p.read_bytes(), f"Faktura_{r.faktura_no}_{r.district_name}.pdf")
 
 
-@router.post("/requests/{rid}/signed")
-async def upload_signed(rid: int, file: UploadFile = File(...), db: Session = Depends(get_db),
-                        user: User = Depends(need("zv.view"))):
-    # imzolangan fakturani zayavka bergan tuman rahbari (o'z tumani) yoki sadmin yuklaydi
-    if not (user.is_super or has_perm(user, "zv.request")):
-        raise HTTPException(403, "Bu amal uchun ruxsat yo'q")
-    blob = await file.read(F.MAX_SIGNED + 1)
+@router.post("/requests/{rid}/sign")
+def sign(rid: int, body: SignIn, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    # faqat zayavka bergan xodim (o'z logini bilan) yoki sadmin — tekshiruv F.sign_request ichida
+    r = db.get(ZvRequest, rid)
     allowed = None if user.is_super else _allowed(db, user)
-    Z._req(db, rid, allowed)                    # ruxsat doirasini fayl yozishdan oldin tekshiradi
-    rel = F.save_signed_pdf(rid, blob)
-    r = Z.attach_signed(db, user.username, allowed, rid, rel)
-    log(db, user.username, "zv_imzoli_faktura", f"zayavka №{rid}, faktura №{r.faktura_no}")
+    if not r or (allowed is not None and r.district_id not in allowed):
+        raise HTTPException(404, "Zayavka topilmadi")
+    r = F.sign_request(db, user, rid, F.decode_png(body.image))
+    log(db, user.username, "zv_imzolash", f"zayavka №{rid}, faktura №{r.faktura_no}")
     db.commit()
     return _rout(db, r)
 
 
-@router.get("/requests/{rid}/signed")
-def signed(rid: int, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
-    r = _given(db, user, rid)
-    p = F.abs_path(r.signed_path)
-    if not p:
-        raise HTTPException(404, "Imzolangan faktura hali yuklanmagan")
-    return _pdf(p.read_bytes(), f"Faktura_{r.faktura_no}_imzolangan.pdf")
+@router.post("/requests/{rid}/unsign")
+def unsign(rid: int, body: ReasonIn, db: Session = Depends(get_db), user: User = Depends(sadmin_only)):
+    r = F.unsign_request(db, user, rid, body.reason)
+    log(db, user.username, "zv_imzo_bekor", f"zayavka №{rid}, faktura №{r.faktura_no}: {body.reason.strip()[:200]}")
+    db.commit()
+    return _rout(db, r)
 
 
 @router.get("/stock")
@@ -509,3 +531,22 @@ def del_user_sign(uid: int, db: Session = Depends(get_db), user: User = Depends(
     log(db, user.username, "zv_imzo", f"{u.username} imzosi o'chirildi")
     db.commit()
     return {"ok": True}
+
+
+@router.post("/archive/clear")
+async def clear_archive(body: ClearIn, db: Session = Depends(get_db), user: User = Depends(sadmin_only)):
+    """Arxivni tozalash (faqat sadmin): avval bazaning zaxira nusxasi olinadi, keyin barcha zayavkalar, fakturalar,
+    imzolar (fakturadagi), SIMlar (ombordagilar ham), kirimlar va tarix o'chiriladi; faktura raqami 1 dan boshlanadi.
+    Bo'lim sozlamalari va xodimlar imzo rasmlari saqlanadi."""
+    if body.confirm.strip().upper() != CLEAR_WORD:
+        raise HTTPException(400, f"Tasdiqlash uchun «{CLEAR_WORD}» so'zini yozing")
+    from ..services import backup as B
+    bk = await run_in_threadpool(B.run_backup, "manual")
+    if bk.get("status") != "ok":
+        raise HTTPException(500, f"Zaxira nusxa olinmadi — tozalash bekor qilindi. {bk.get('note') or ''}".strip())
+    out = F.clear_archive(db)
+    log(db, user.username, "zv_arxiv_tozalash",
+        f"zaxira: {bk.get('filename')}; " + ", ".join(f"{k}: {v}" for k, v in out.items()))
+    db.commit()
+    F.wipe_files()
+    return {"ok": True, "deleted": out, "backup": bk.get("filename"), "settings": F.settings_out(db)}

@@ -1,0 +1,74 @@
+"""R-Dinamika → Dashboard: kunlik (oxirgi 7 kun, oraliq 7–30 kun) va oylik (oyning oxirgi kuni, oxirgi 12 oy) rejimlar,
+hudud tanlash (Respublika / viloyat), ruxsat."""
+import copy
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import delete
+
+from app.db import SessionLocal
+from app.models import NationReport
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture()
+def reports():
+    from app.services import nation
+    base = nation.parse_report((FIX / "nation_2026-11-27.pdf").read_bytes())
+    days = [date(2026, 11, 1) + timedelta(days=i) for i in range(40)] + [date(2025, 10, 31), date(2026, 3, 15), date(2026, 3, 20)]
+    with SessionLocal() as db:
+        db.execute(delete(NationReport))
+        for k, d in enumerate(sorted(days)):
+            data = copy.deepcopy({"pages": base["pages"]})
+            data["pages"][0]["cells"][2]["v"] = 100000 + k                      # Jami Online — kun tartibi
+            for r in data["pages"][0]["rows"]:
+                if r["name"] == "Qashqadaryo HETK":
+                    r["cells"][2]["v"] = 1000 + k
+            db.add(NationReport(end_date=d, start_date=d.replace(day=1), filename=f"r{d}.pdf", data=data))
+        db.commit()
+    yield sorted(days)
+    with SessionLocal() as db:
+        db.execute(delete(NationReport))
+        db.commit()
+
+
+def test_daily_default_and_range(client, make_user, reports):
+    _, h = make_user(["nation.view"])
+    j = client.get("/api/rdash", headers=h).json()
+    assert j["mode"] == "kun" and j["region"] == "Qashqadaryo HETK" and len(j["points"]) == 7
+    assert j["points"][-1]["date"] == "2026-12-10" and j["points"][0]["label"] == "04.12"
+    assert [r[2] for r in j["pages"]["1"]["v"]][-1] == 1000 + len(reports) - 1
+    assert j["regions"][0] == "Jami" and "Toshkent shahar ETK" in j["regions"]
+    assert len(j["rank"]["1"]) == 14 and j["pages"]["2"]["labels"][-1].startswith("Billingda")
+    jr = client.get("/api/rdash?region=Jami", headers=h).json()
+    assert jr["region"] == "Jami" and jr["pages"]["1"]["v"][-1][2] == 100000 + len(reports) - 1
+    assert jr["pages"]["2"]["p"][-1][2] == 3.6
+    r = client.get("/api/rdash?date_from=2026-11-01&date_to=2026-11-30", headers=h).json()
+    assert len(r["points"]) == 30 and r["custom"]
+    for a, b in (("2026-11-01", "2026-11-06"), ("2026-11-01", "2026-12-01"), ("2026-11-01", "")):
+        assert client.get(f"/api/rdash?date_from={a}&date_to={b}", headers=h).status_code == 400
+    assert client.get("/api/rdash?region=Nomalum", headers=h).json()["region"] == "Qashqadaryo HETK"
+
+
+def test_monthly(client, make_user, reports):
+    _, h = make_user(["nation.view"])
+    j = client.get("/api/rdash?mode=oy", headers=h).json()
+    assert j["available_months"] == ["2025-10", "2026-03", "2026-11", "2026-12"]
+    assert j["months"] == ["2026-03", "2026-11", "2026-12"]                              # oxirgi 12 oy
+    assert [p["date"] for p in j["points"]] == ["2026-03-20", "2026-11-30", "2026-12-10"]   # oyning oxirgi kuni
+    assert j["points"][1]["label"] == "Noy 2026"
+    m = client.get("/api/rdash?mode=oy&months=2025-10,2026-11,2030-01", headers=h).json()
+    assert [p["date"] for p in m["points"]] == ["2025-10-31", "2026-11-30"]
+    assert client.get("/api/rdash?mode=oy&months=2030-01", headers=h).status_code == 400
+
+
+def test_permission_and_empty(client, make_user):
+    _, h = make_user(["report.download"])
+    assert client.get("/api/rdash", headers=h).status_code == 403
+    _, h2 = make_user(["nation.view"])
+    with SessionLocal() as db:
+        db.execute(delete(NationReport))
+        db.commit()
+    assert client.get("/api/rdash", headers=h2).json()["empty"]
