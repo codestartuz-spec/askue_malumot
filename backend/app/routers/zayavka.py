@@ -339,14 +339,18 @@ def delete_stock(sid: int, db: Session = Depends(get_db), user: User = Depends(n
 # ----------------------------------------------------------------------------- SIM kartalar
 @router.get("/sims")
 def sims(status: str = "", district_id: int | None = None, oper: str = "", q: str = "", age: str = "", page: int = 1,
-         size: int = 100, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
-    return Z.list_sims(db, _allowed(db, user), page, size, status=status, district_id=district_id, oper=oper, q=q, age=age)
+         size: int = 100, receipt_id: int | None = None, in_from: str = "", in_to: str = "", db: Session = Depends(get_db),
+         user: User = Depends(need("zv.view"))):
+    return Z.list_sims(db, _allowed(db, user), page, size, status=status, district_id=district_id, oper=oper, q=q, age=age,
+                       receipt_id=receipt_id, in_from=_day(in_from), in_to=_day(in_to))
 
 
 @router.get("/sims/download")
 def sims_download(status: str = "", district_id: int | None = None, oper: str = "", q: str = "", age: str = "",
+                  receipt_id: int | None = None, in_from: str = "", in_to: str = "",
                   db: Session = Depends(get_db), user: User = Depends(need("zv.download"))):
-    items = Z.all_sims(db, _allowed(db, user), status=status, district_id=district_id, oper=oper, q=q, age=age)
+    items = Z.all_sims(db, _allowed(db, user), status=status, district_id=district_id, oper=oper, q=q, age=age,
+                       receipt_id=receipt_id, in_from=_day(in_from), in_to=_day(in_to))
     log(db, user.username, "zv_eksport", f"SIM kartalar ({len(items)})")
     db.commit()
     return _file(Z.table_xlsx(f"SIM kartalar — {datetime.now():%d.%m.%Y %H:%M}", Z.SIM_HEAD, Z.sims_rows(items)),

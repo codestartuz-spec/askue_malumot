@@ -1,0 +1,72 @@
+/* ---------- v4: barcha qurilmalarga moslashuv (oxirgi qatlam) ---------- */
+
+/* Modal oyna: telefon, planshet va kompyuterda doim ekran markazida */
+.modal-back{display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden}
+.modal{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);min-height:0}
+.modal-head,.modal-foot{flex-shrink:0}
+.modal-body{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media (max-width:1000px){
+  .modal-back{padding:10px;align-items:center}
+  .modal,.modal.wide{width:100%;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);border-radius:16px}
+  .modal-head{border-radius:16px 16px 0 0}
+}
+@media (max-width:560px){
+  .modal-head{padding:12px 14px}
+  .modal-title{font-size:15px}
+  .modal-body{padding:14px}
+  .modal-foot{padding:10px 14px;gap:8px}
+  .modal-foot .btn{flex:1 1 auto;justify-content:center}
+}
+
+/* Jadvallar: telefonda gorizontal aylanadi, birinchi ustun (nom) qotib turadi */
+.tbl-scroll{overscroll-behavior-x:contain}
+@media (max-width:760px){
+  .tbl-scroll .loss-tbl tbody td:first-child,.tbl-scroll .loss-tbl tfoot td:first-child{position:sticky;left:0;z-index:3;background:#fff;box-shadow:1px 0 0 #c9d6ea}
+  .tbl-scroll .loss-tbl tr.tot td:first-child{background:#fff2cc}
+  .tbl-scroll .loss-tbl thead tr:first-child th:first-child{position:sticky;left:0;z-index:5;box-shadow:1px 0 0 #c9d6ea}
+  .tbl-scroll .loss-tbl td.l,.tbl-scroll .loss-tbl th.l{min-width:130px;max-width:46vw}
+  table.list td,table.list th{white-space:nowrap}
+}
+
+/* Sarlavha kartalari: telefonda ixchamroq */
+@media (max-width:560px){
+  .head-card{padding:14px 14px 12px}
+  .loss .head-card{align-items:flex-start;gap:12px}
+  .loss .loss-ic{width:42px;height:42px;border-radius:13px}
+  .loss .loss-ic svg{width:21px;height:21px}
+  .head-card .sub{font-size:12.5px}
+}
+
+/* Filtr qatorlari: tor ekranda o'raladi, maydonlar chetga chiqmaydi */
+@media (max-width:760px){
+  .zv .zv-bar{flex-wrap:wrap}
+  .zv .zv-bar label{flex:1 1 100%;min-width:0}
+  .zv .zv-bar label select,.zv .zv-bar label input{flex:1 1 0;min-width:0;max-width:100%}
+  .zv .zv-bar label.zv-dates{flex-wrap:wrap}
+  .zv .zv-bar label.zv-dates input{flex:1 1 120px}
+  .zv-range input{min-width:0;flex:1 1 100%}
+  .rd-reg{flex:1 1 100%;min-width:0}
+  .rd-reg select{flex:1;min-width:0;max-width:100%}
+  .rd-sub input[type=date]{min-width:0;max-width:100%}
+  .rd-tab{padding:8px 11px;font-size:13px}
+  .rd-hero{padding:12px 14px}
+  .rd-hero h3{font-size:16px}
+  .zs-bar label,.zs-bar select{min-width:0;max-width:100%}
+  input,select,textarea{max-width:100%}
+}
+@media (max-width:420px){
+  .content{padding:12px 8px 28px}
+  .rd-tab span{display:none}
+}
+
+/* KPI kartalar: telefonda 2 ustun */
+@media (max-width:560px){
+  .zv .zv-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .zv .zv-kpi{padding:10px 12px}
+  .zv .zv-kpi b{font-size:22px}
+  .zv .zv-kpis > .zv-kpi:first-child:nth-last-child(odd){grid-column:1 / -1}
+}
+
+/* Modal ichidagi ro'yxat pastki qatori (Jami, Excel, sahifalar) doim ko'rinib turadi */
+.modal-body .zv-foot{position:sticky;bottom:-16px;z-index:6;margin:10px -18px -16px;padding:10px 18px;background:#fff;border-top:1px solid #e3eaf5;flex-wrap:wrap}
+@media (max-width:560px){.modal-body .zv-foot{bottom:-14px;margin:10px -14px -14px;padding:8px 14px}}

@@ -380,6 +380,18 @@ def test_stats_and_lists(client, admin, clean):
     live = client.get(f"/api/zayavka/requests?status=live&district_id={d1}&oper=uzmobile", headers=admin).json()
     assert sorted(x["id"] for x in live) == sorted([r1, r2])
     assert client.get(f"/api/zayavka/requests?status=live&district_id={d2}", headers=admin).json() == []
+    # kirim bo'yicha nomma-nom ro'yxat va kirim sanasi filtri
+    rc = client.get("/api/zayavka/receipts", headers=admin).json()
+    uc_r = next(r for r in rc if r["oper"] == "ucell")
+    li = client.get(f"/api/zayavka/sims?receipt_id={uc_r['id']}", headers=admin).json()
+    assert li["total"] == 2 and li["items"][0]["received_at"] and li["items"][0]["receipt_doc"].startswith(f"№{uc_r['id']}")
+    from datetime import date, timedelta
+    today = date.today().isoformat()
+    assert client.get(f"/api/zayavka/sims?in_from={today}&in_to={today}", headers=admin).json()["total"] == 8
+    old = (date.today() - timedelta(days=3)).isoformat()
+    assert client.get(f"/api/zayavka/sims?in_from={old}&in_to={old}", headers=admin).json()["total"] == 0
+    ws = openpyxl.load_workbook(io.BytesIO(client.get(f"/api/zayavka/sims/download?receipt_id={uc_r['id']}", headers=admin).content)).active
+    assert ws.cell(3, 3).value == "Omborga kirim vaqti" and ws.max_row == 5
     # SIM ro'yxatida faktura raqami
     items = client.get(f"/api/zayavka/sims?status=owned&district_id={d1}", headers=ht).json()["items"]
     assert len(items) == 4 and {x["faktura_no"] for x in items} == {1} and {x["request_id"] for x in items} == {r1}

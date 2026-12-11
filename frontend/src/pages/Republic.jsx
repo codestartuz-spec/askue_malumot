@@ -76,7 +76,7 @@ export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qa
 const PAGE_ICONS = [['konsentrator', Radio], ['aloqaga', WifiOff], ['tarmoqdan', Unplug], ['balans va yuk', Scale], ['obxod', Gauge], ['tafovut', ArrowLeftRight], ['billing', Receipt]]
 const pageIcon = (name = '') => (PAGE_ICONS.find(([k]) => name.toLowerCase().includes(k)) || [0, FileText])[1]
 
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, dashboard = false }) {
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, dashboard = null }) {
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
@@ -112,9 +112,9 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         {tabBar}
         <div className="card head-card rd-head">
           <div className="titles"><h2 className="ttl">{title} — Dashboard</h2>
-            <p className="sub">Yuklangan R-Dynamic PDF'lar bo'yicha: kunlik (oxirgi 7 kun yoki tanlangan 7–30 kunlik oraliq) va oylik (har oyning oxirgi yuklangan kuni) grafiklar.</p></div>
+            <p className="sub">Yuklangan {dashboard.what} bo'yicha: kunlik (oxirgi 7 kun yoki tanlangan 7–30 kunlik oraliq) va oylik (har oyning oxirgi yuklangan kuni) grafiklar.</p></div>
         </div>
-        <RDash />
+        <RDash {...dashboard.props} />
       </div>)
   }
   if (onUp) {
@@ -168,6 +168,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
 }
 
 export default function Republic() {
-  return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika" uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
+  return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika"
+    dashboard={{ what: "Qashqadaryo dinamikasi PDF'lari (tumanlar kesimida)", props: { url: '/rdash/tuman', region0: 'Jami', jami: 'Qashqadaryo viloyati', unit: 'Tumanlar' } }} uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
     origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" />
 }

@@ -72,3 +72,31 @@ def test_permission_and_empty(client, make_user):
         db.execute(delete(NationReport))
         db.commit()
     assert client.get("/api/rdash", headers=h2).json()["empty"]
+
+
+def test_tuman_dashboard(client, make_user):
+    """Dinamika (Qashqadaryo) → Dashboard: tumanlar kesimida, standart hudud — viloyat jami; ruxsat republic.view."""
+    from app.models import RepublicReport
+    from app.services import republic
+    base = republic.parse_report((FIX / "republic_2026-11-23.pdf").read_bytes())
+    with SessionLocal() as db:
+        db.execute(delete(RepublicReport))
+        for k in range(9):
+            d = date(2026, 11, 15) + timedelta(days=k)
+            data = copy.deepcopy({"pages": base["pages"]})
+            data["pages"][0]["cells"][2]["v"] = 11000 + k
+            db.add(RepublicReport(end_date=d, start_date=d.replace(day=1), filename=f"q{d}.pdf", data=data))
+        db.commit()
+    try:
+        _, h = make_user(["republic.view"])
+        j = client.get("/api/rdash/tuman", headers=h).json()
+        assert j["region"] == "Jami" and len(j["points"]) == 7 and j["pages"]["1"]["v"][-1][2] == 11008
+        assert "Qamashi t." in j["regions"] and len(j["rank"]["1"]) == 17
+        q = client.get("/api/rdash/tuman?region=Qamashi t.", headers=h).json()
+        assert q["region"] == "Qamashi t." and q["pages"]["1"]["v"][-1][0] == base["pages"][0]["rows"][3]["cells"][0]["v"]
+        _, h2 = make_user(["nation.view"])
+        assert client.get("/api/rdash/tuman", headers=h2).status_code == 403
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(RepublicReport))
+            db.commit()

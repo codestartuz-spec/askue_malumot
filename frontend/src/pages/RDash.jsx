@@ -26,7 +26,7 @@ const DASH = [
         { name: '50–80%', r: P(1, 8), color: '#0ea5e9' }, { name: '80–100%', r: P(1, 9), color: '#16a34a' }] },
       { t: 'bars', title: 'Past obxodli konsentratorlar (0–80%)', series: [
         { name: '0%', r: P(1, 5), color: '#b91c1c' }, { name: '1–30%', r: P(1, 6), color: '#f97316' }, { name: '30–50%', r: P(1, 7), color: '#f59e0b' }, { name: '50–80%', r: P(1, 8), color: '#0ea5e9' }] }],
-    rank: { title: 'Viloyatlar: offline konsentratorlar', r: P(1, 3) } },
+    rank: { title: 'offline konsentratorlar', r: P(1, 3) } },
   { k: 'aloqa', title: 'Aloqa va obxod', icon: Link2Off, sub: "Aloqadan chiqib ketgan, Billing otkl, peremichka va 48 soatlik obxod",
     kpis: [
       { l: 'Aloqadan chiqib ketgan', r: P(2, 1), icon: Link2Off, tone: 'red' },
@@ -46,7 +46,7 @@ const DASH = [
         { name: '7–30 kun', r: P(2, 6), color: '#f59e0b' }, { name: '1–3 oy', r: P(2, 7), color: '#f97316' }, { name: '3 oydan ortiq', r: P(2, 8), color: '#b91c1c' }] },
       { t: 'donut', title: 'Chiqib ketganlar: iste\'molchi turi', sub: 'hisoblagich', items: [
         { name: 'Aholi', r: P(2, 3), color: '#0ea5e9' }, { name: 'Ulgurji', r: P(2, 4), color: '#6366f1' }, { name: 'Balans', r: P(2, 5), color: '#14b8a6' }] }],
-    rank: { title: 'Viloyatlar: aloqadan chiqib ketgan', r: P(2, 1) } },
+    rank: { title: 'aloqadan chiqib ketgan', r: P(2, 1) } },
   { k: 'balans', title: 'Balans va yuklama', icon: Scale, sub: 'Balans hisoblagichlar va transformatorlar yuklamasi',
     kpis: [
       { l: 'CAS ga yuklangan', r: P(4, 1), icon: Database, tone: 'blue' },
@@ -65,7 +65,7 @@ const DASH = [
       { t: 'bars', title: 'Muammo turlari dinamikasi', series: [
         { name: 'Quvvati kiritilmagan', r: P(4, 6), color: '#0ea5e9' }, { name: 'TT xato', r: P(4, 7), color: '#f59e0b' },
         { name: 'Sxema xato', r: P(4, 8), color: '#dc2626' }, { name: 'Balans aloqasiz', r: P(4, 9), color: '#7c3aed' }] }],
-    rank: { title: 'Viloyatlar: muammoli transformatorlar', r: P(4, 5) } },
+    rank: { title: 'muammoli transformatorlar', r: P(4, 5) } },
   { k: 'tafovut', title: 'Balans tafovuti', icon: AlertTriangle, sub: "Balans va iste'molchi hisoblagichlari o'rtasidagi tafovut",
     kpis: [
       { l: "Balans hisoblagich o'rnatilgan TP", r: P(7, 2), icon: Scale, tone: 'blue' },
@@ -83,7 +83,7 @@ const DASH = [
       { t: 'bars', title: 'Tafovut guruhlari dinamikasi', wide: true, series: [
         { name: '0%', r: P(7, 4), color: '#64748b' }, { name: '1–10%', r: P(7, 5), color: '#16a34a' }, { name: '10–20%', r: P(7, 6), color: '#0ea5e9' },
         { name: '20–50%', r: P(7, 7), color: '#f59e0b' }, { name: '50–100%', r: P(7, 8), color: '#dc2626' }] }],
-    rank: { title: 'Viloyatlar: manfiy tafovut', r: P(7, 3) } },
+    rank: { title: 'manfiy tafovut', r: P(7, 3) } },
   { k: 'billing', title: 'Billing va CAS', icon: Receipt, sub: 'Billing va CAS dasturlaridagi tafovutlar',
     kpis: [
       { l: 'Billing bilan almashmaydigan', r: P(8, 0), icon: Receipt, tone: 'red' },
@@ -101,7 +101,7 @@ const DASH = [
         { name: 'Aholi', r: P(8, 5), color: '#0ea5e9' }, { name: 'Ulgurji', r: P(8, 6), color: '#f59e0b' }] },
       { t: 'bars', title: 'Mos kelmasliklar', series: [
         { name: 'Hisob raqami', r: P(8, 1), color: '#f59e0b' }, { name: 'Iste\'molchi turi', r: P(8, 2), color: '#0ea5e9' }, { name: 'Dublikat', r: P(8, 7), color: '#334155' }] }],
-    rank: { title: 'Viloyatlar: Billing bilan almashmaydigan', r: P(8, 0) } },
+    rank: { title: 'Billing bilan almashmaydigan', r: P(8, 0) } },
 ]
 
 const get = (d, [n, i], k) => { const v = d.pages[n]?.v?.[k]?.[i]; return v === undefined ? null : v }
@@ -150,15 +150,17 @@ function Chart({ d, c, labels }) {
 }
 
 function Rank({ d, rk }) {
+  const hl = d.region !== 'Jami' ? d.region : null
   const rows = d.rank[rk.r[0]] || []
   const items = rows.map((r) => ({ name: r.name, value: r.v[rk.r[1]] || 0 })).sort((a, b) => b.value - a.value)
-    .map((x, i) => ({ ...x, name: `${i + 1}. ${x.name}`, color: x.name === d.region ? '#dc2626' : '#1d6fff' }))
+    .map((x, i) => ({ ...x, name: `${i + 1}. ${x.name}`, color: x.name === hl ? '#dc2626' : '#1d6fff' }))
   return <HBars items={items} limit={14} />
 }
 
-export default function RDash() {
+// url — /rdash (R-Dinamika, viloyatlar) yoki /rdash/tuman (Dinamika, Qashqadaryo tumanlari)
+export default function RDash({ url = '/rdash', region0 = 'Qashqadaryo HETK', jami = 'Respublika', unit = 'Viloyatlar' }) {
   const toast = useToast()
-  const [q, setQ] = useState({ mode: 'kun', region: 'Qashqadaryo HETK', date_from: '', date_to: '', months: '' })
+  const [q, setQ] = useState({ mode: 'kun', region: region0, date_from: '', date_to: '', months: '' })
   const [d, setD] = useState(null)
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState('konc')
@@ -166,7 +168,7 @@ export default function RDash() {
   const [msel, setMsel] = useState(null)
   const load = (qq) => {
     setBusy(true)
-    api.get(`/rdash${qs(qq)}`).then((x) => {
+    api.get(`${url}${qs(qq)}`).then((x) => {
       setD(x)
       if (x.mode === 'kun' && x.from) setRng({ a: x.from, b: x.to })
       if (x.mode === 'oy') setMsel(x.months || [])
@@ -176,7 +178,7 @@ export default function RDash() {
   const labels = useMemo(() => (d ? d.points.map((p) => p.label) : []), [d])
   const D = DASH.find((x) => x.k === tab) || DASH[0]
   if (!d) return busy ? <Spinner /> : null
-  if (d.empty) return <div className="card pad"><Empty icon={LayoutDashboard}>Hali R-Dynamic PDF yuklanmagan</Empty></div>
+  if (d.empty) return <div className="card pad"><Empty icon={LayoutDashboard}>Hali dinamika PDF'i yuklanmagan</Empty></div>
   const span = rng.a && rng.b ? days(rng.a, rng.b) : 0
   const spanOk = span >= 7 && span <= 30
   const applyRange = () => setQ({ ...q, mode: 'kun', date_from: rng.a, date_to: rng.b })
@@ -193,7 +195,7 @@ export default function RDash() {
           </div>
           <label className="rd-reg"><MapPin size={15} />Hudud:
             <select value={d.region} onChange={(e) => setQ({ ...q, region: e.target.value })}>
-              {d.regions.map((r) => <option key={r} value={r}>{r === 'Jami' ? 'Respublika (jami)' : r}</option>)}</select></label>
+              {d.regions.map((r) => <option key={r} value={r}>{r === 'Jami' ? `${jami} (jami)` : r}</option>)}</select></label>
           <span className="grow" />
           <span className="rd-info">{d.points.length} ta {d.mode === 'oy' ? 'oy' : 'kun'} · oxirgi: <b>{last ? (d.mode === 'oy' ? `${last.label} (${last.date.split('-').reverse().join('.')})` : last.date.split('-').reverse().join('.')) : '—'}</b></span>
           <button className="btn ghost sm" onClick={() => load(q)} title="Yangilash"><RefreshCw size={14} className={busy ? 'spin' : ''} /></button>
@@ -226,7 +228,7 @@ export default function RDash() {
 
       <div className="rd-hero" key={`${tab}-${d.region}-${d.points.length}`}>
         <i className="rd-hero-ic"><D.icon size={26} /></i>
-        <div><h3>{D.title} <span>· {d.region === 'Jami' ? 'Respublika' : d.region}</span></h3><p>{D.sub}. {d.mode === 'oy' ? 'Oylik' : 'Kunlik'} ko'rinish: {labels[0]} — {labels[labels.length - 1]}.</p></div>
+        <div><h3>{D.title} <span>· {d.region === 'Jami' ? jami : d.region}</span></h3><p>{D.sub}. {d.mode === 'oy' ? 'Oylik' : 'Kunlik'} ko'rinish: {labels[0]} — {labels[labels.length - 1]}.</p></div>
       </div>
 
       {d.points.length < 2 && <div className="alert info"><AlertTriangle size={16} />Tanlangan davrda bitta sana bor — o'zgarishlarni ko'rish uchun kengroq davr tanlang.</div>}
@@ -238,7 +240,7 @@ export default function RDash() {
             <Chart d={d} c={c} labels={labels} />
           </section>))}
         <section className="card rd-card wide" style={{ animationDelay: '500ms' }}>
-          <h4><Trophy size={15} />{D.rank.title} <small className="mut">({last?.date.split('-').reverse().join('.')} holatiga; tanlangan hudud qizil)</small></h4>
+          <h4><Trophy size={15} />{unit}: {D.rank.title.charAt(0).toLowerCase() + D.rank.title.slice(1)} <small className="mut">({last?.date.split('-').reverse().join('.')} holatiga{d.region !== 'Jami' ? '; tanlangan hudud qizil' : ''})</small></h4>
           <Rank d={d} rk={D.rank} />
         </section>
       </div>

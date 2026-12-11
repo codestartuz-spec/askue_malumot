@@ -549,12 +549,15 @@ def parse_xlsx(blob: bytes) -> list[str]:
 
 
 # ----------------------------------------------------------------------------- SIM kartalar
-def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None) -> dict:
+def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None, rcp: dict[int, tuple] | None = None) -> dict:
+    rc = (rcp or {}).get(s.receipt_id) if s.receipt_id else None
     iso = lambda v: v.isoformat() if v else None  # noqa: E731
     return {"id": s.id, "iccid": s.iccid, "oper": s.oper, "oper_name": OPERS.get(s.oper, s.oper), "status": s.status,
             "status_name": STATUS.get(s.status, s.status), "district_id": s.district_id,
             "district": names.get(s.district_id, "") if s.district_id else "", "request_id": s.request_id,
             "faktura_no": (fak or {}).get(s.request_id) if s.request_id else None,
+            "received_at": iso(s.created_at), "receipt_id": s.receipt_id,
+            "receipt_doc": rc[0] if rc else "", "received_by": rc[1] if rc else "",
             "issued_at": iso(s.issued_at), "issued_by": s.issued_by, "device_no": s.device_no, "last_device": s.last_device,
             "installed_at": iso(s.installed_at), "installed_by": s.installed_by, "report_kind": s.report_kind,
             "report_note": s.report_note, "report_by": s.report_by, "report_at": iso(s.report_at),
@@ -562,8 +565,14 @@ def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None) 
             "updated_at": iso(s.updated_at)}
 
 
-def _sim_query(allowed, status="", district_id=None, oper="", q="", age=""):
+def _sim_query(allowed, status="", district_id=None, oper="", q="", age="", receipt_id=None, in_from=None, in_to=None):
     qq = select(ZvSim)
+    if receipt_id:
+        qq = qq.where(ZvSim.receipt_id == receipt_id)
+    if in_from:                                    # omborga kirim sanasi (SIM yozuvi yaratilgan vaqt)
+        qq = qq.where(ZvSim.created_at >= datetime.combine(in_from, datetime.min.time()))
+    if in_to:
+        qq = qq.where(ZvSim.created_at < datetime.combine(in_to + timedelta(days=1), datetime.min.time()))
     if allowed is not None:
         qq = qq.where(ZvSim.district_id.in_(allowed or {-1}))
     if district_id:
@@ -598,7 +607,19 @@ def list_sims(db: Session, allowed, page: int = 1, size: int = 100, **flt) -> di
     names = dnames(db)
     items = db.scalars(qq.order_by(ZvSim.updated_at.desc(), ZvSim.id.desc()).offset((page - 1) * size).limit(size)).all()
     fak = fakturas(db, {s.request_id for s in items})
-    return {"total": total, "page": page, "size": size, "items": [sim_out(s, names, fak) for s in items]}
+    rcp = receipt_map(db, {s.receipt_id for s in items})
+    return {"total": total, "page": page, "size": size, "items": [sim_out(s, names, fak, rcp) for s in items]}
+
+
+def receipt_map(db: Session, ids) -> dict[int, tuple]:
+    """kirim id → (hujjat matni, kiritgan)."""
+    ids = [i for i in ids if i]
+    out: dict[int, tuple] = {}
+    for i in range(0, len(ids), 1000):
+        for r in db.scalars(select(ZvReceipt).where(ZvReceipt.id.in_(ids[i:i + 1000]))):
+            doc = " · ".join(x for x in (r.doc_no, r.doc_date.strftime("%d.%m.%Y") if r.doc_date else "") if x)
+            out[r.id] = (f"№{r.id}" + (f" ({doc})" if doc else ""), r.created_by)
+    return out
 
 
 def fakturas(db: Session, rids) -> dict[int, int]:
@@ -615,7 +636,8 @@ def all_sims(db: Session, allowed, **flt) -> list[dict]:
     names = dnames(db)
     items = db.scalars(_sim_query(allowed, **flt).order_by(ZvSim.district_id, ZvSim.oper, ZvSim.iccid)).all()
     fak = fakturas(db, {s.request_id for s in items})
-    return [sim_out(s, names, fak) for s in items]
+    rcp = receipt_map(db, {s.receipt_id for s in items})
+    return [sim_out(s, names, fak, rcp) for s in items]
 
 
 def install(db: Session, user: str, allowed, sid: int, device) -> dict:
@@ -968,13 +990,15 @@ def svod_xlsx(d: dict) -> bytes:
     return bio.getvalue()
 
 
-SIM_HEAD = [("ICCID (shtrix-kod)", 24), ("Operator", 11), ("Holat", 22), ("Tuman", 18), ("Zayavka №", 10), ("Faktura №", 10),
+SIM_HEAD = [("ICCID (shtrix-kod)", 24), ("Operator", 11), ("Omborga kirim vaqti", 16), ("Kirim hujjati", 22), ("Kiritgan", 14),
+            ("Holat", 22), ("Tuman", 18), ("Zayavka №", 10), ("Faktura №", 10),
             ("Berilgan vaqti", 16), ("Bergan", 14), ("Qurilma raqami", 15), ("O'rnatilgan vaqti", 16), ("O'rnatgan", 14),
             ("Oxirgi qurilma", 15), ("O'rnatilmagan (kun)", 11), ("Tasdiq kutilmoqda", 16)]
 
 
 def sims_rows(items: list[dict]) -> list[list]:
-    return [[s["iccid"], s["oper_name"], s["status_name"], s["district"], s["request_id"] or "", s.get("faktura_no") or "",
+    return [[s["iccid"], s["oper_name"], _dtx(s.get("received_at")), s.get("receipt_doc") or "", s.get("received_by") or "",
+             s["status_name"], s["district"], s["request_id"] or "", s.get("faktura_no") or "",
              _dtx(s["issued_at"]),
              s["issued_by"] or "", s["device_no"] or "", _dtx(s["installed_at"]), s["installed_by"] or "", s["last_device"] or "",
              s["days"] if s["days"] is not None else "",

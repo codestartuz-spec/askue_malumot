@@ -171,11 +171,12 @@ function SimListModal({ meta, params, title, onClose }) {
       {!d ? <Spinner /> : !d.total ? <Empty icon={Smartphone}>Ro'yxat bo'sh</Empty> : (
         <>
           <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl zv-list">
-            <thead><tr><th>№</th><th>ICCID</th><th>Operator</th><th>Holat</th><th>Tuman</th><th>Zayavka / faktura</th><th>Olingan (berilgan)</th>
+            <thead><tr><th>№</th><th>ICCID</th><th>Operator</th><th>Omborga kirim</th><th>Holat</th><th>Tuman</th><th>Zayavka / faktura</th><th>Olingan (berilgan)</th>
               <th>Qurilma</th><th>O'rnatilgan</th><th title="O'rnatilmaganlar: berilganidan beri kun">Kun</th></tr></thead>
             <tbody>{d.items.map((s, i) => (
               <tr key={s.id}><td>{(page - 1) * d.size + i + 1}</td><td className="l"><code>{s.iccid}</code></td>
                 <td className="l"><span className={`zv-dot ${s.oper}`} />{s.oper_name}</td>
+                <td className="l">{s.received_at ? <>{dt(s.received_at)}<small className="mut"> · {s.receipt_doc}{s.received_by && ` · ${s.received_by}`}</small></> : ''}</td>
                 <td className="l"><Badge tone={ST_TONE[s.status]}>{s.status_name}</Badge>{s.report_kind && <Badge tone="red">tasdiq kutilmoqda</Badge>}</td>
                 <td className="l">{s.district}</td>
                 <td className="l">{s.request_id ? <>№{s.request_id}{s.faktura_no && <small className="mut"> · faktura №{s.faktura_no}</small>}</> : ''}</td>
@@ -656,7 +657,8 @@ function HistoryModal({ iccid, onClose }) {
 
 function Sims({ meta, initial }) {
   const toast = useToast()
-  const [flt, setFlt] = useState({ status: '', district_id: '', oper: '', q: '', age: '', ...initial })
+  const EMPTY = { status: '', district_id: '', oper: '', q: '', age: '', in_from: '', in_to: '' }
+  const [flt, setFlt] = useState({ ...EMPTY, ...initial })
   const dq = useDebounced(flt.q, 400)
   const [page, setPage] = useState(1)
   const [d, setD] = useState(null)
@@ -682,7 +684,9 @@ function Sims({ meta, initial }) {
           <option value="">Hammasi</option><DistrictOpts meta={meta} /></Sel>}
         <Sel label="Operator:" value={flt.oper} onChange={(v) => setFlt({ ...flt, oper: v })}><option value="">Hammasi</option><OperOpts meta={meta} /></Sel>
         <label><Search size={14} /><input value={flt.q} onChange={(e) => setFlt({ ...flt, q: e.target.value })} placeholder="ICCID yoki qurilma" inputMode="numeric" /></label>
-        {(flt.status || flt.district_id || flt.oper || flt.q || flt.age) && <button className="btn ghost sm" onClick={() => setFlt({ status: '', district_id: '', oper: '', q: '', age: '' })}><X size={14} />Tozalash</button>}
+        <label className="zv-dates" title="Omborga kirim qilingan sana (dan — gacha)">Kirim sanasi:<input type="date" value={flt.in_from} onChange={(e) => setFlt({ ...flt, in_from: e.target.value })} />
+          <span>—</span><input type="date" value={flt.in_to} onChange={(e) => setFlt({ ...flt, in_to: e.target.value })} /></label>
+        {Object.values(flt).some(Boolean) && <button className="btn ghost sm" onClick={() => setFlt(EMPTY)}><X size={14} />Tozalash</button>}
         <span className="grow" />
         {c.download && <button className="btn ghost sm" onClick={dl}><Download size={14} />Excel</button>}
         {c.download && <button className="btn ghost sm" onClick={dlh}><History size={14} />Tarix (Excel)</button>}
@@ -691,13 +695,14 @@ function Sims({ meta, initial }) {
         {!d ? <Spinner /> : !d.total ? <Empty icon={Smartphone}>SIM karta topilmadi</Empty> : (
           <>
             <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl">
-              <thead><tr><th>ICCID (shtrix-kod)</th><th>Holat</th>{!one && <th>Tuman</th>}<th>Qurilma</th><th>Berilgan</th><th>O'rnatilgan</th><th>Kun</th><th>Amallar</th></tr></thead>
+              <thead><tr><th>ICCID (shtrix-kod)</th><th>Omborga kirim</th><th>Holat</th>{!one && <th>Tuman</th>}<th>Qurilma</th><th>Berilgan</th><th>O'rnatilgan</th><th>Kun</th><th>Amallar</th></tr></thead>
               <tbody>{d.items.map((s) => {
                 const free = !s.report_kind
                 return (
                   <tr key={s.id} className={s.report_kind ? 'zv-pend' : ''}>
                     <td className="l"><button type="button" className="cell-link" title="Tarixni ko'rish" onClick={() => setModal({ t: 'hist', s })}><code>{s.iccid}</code></button>
                       <div className="zv-sub"><span className={`zv-dot ${s.oper}`} />{s.oper_name}</div></td>
+                    <td className="l zv-who">{s.received_at ? <>{dt(s.received_at)}<small className="mut">{s.receipt_doc}{s.received_by && ` · ${s.received_by}`}</small></> : ''}</td>
                     <td className="l"><Badge tone={ST_TONE[s.status]}>{s.status_name}</Badge>
                       {s.report_kind && <div className="zv-rep"><CircleAlert size={13} />{meta.status[s.report_kind]} — tasdiq kutilmoqda<small className="mut"> ({s.report_by}, {dt(s.report_at)}{s.report_note && `: ${s.report_note}`})</small></div>}</td>
                     {!one && <td className="l">{s.district}</td>}
@@ -748,6 +753,7 @@ function Stock({ meta }) {
   const [res, setRes] = useState(null)
   const [busy, setBusy] = useState(false)
   const [st, setSt] = useState(null)
+  const [lst, setLst] = useState(null)
   const [rows, setRows] = useState(null)
   const [sum, setSum] = useState(null)
   const load = useCallback(() => {
@@ -789,12 +795,14 @@ function Stock({ meta }) {
         <h3 className="akt-h3 pad-h"><History size={18} />Kirimlar tarixi</h3>
         {!rows ? <Spinner /> : !rows.length ? <Empty icon={Warehouse}>Hali kirim yo'q</Empty> : (
           <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl">
-            <thead><tr><th>№</th><th>Operator</th><th>Hujjat</th><th>Soni</th><th>Omborda qolgan</th><th>Izoh</th><th>Kiritgan</th></tr></thead>
+            <thead><tr><th>№</th><th>Operator</th><th>Hujjat</th><th>Soni</th><th>Omborda qolgan</th><th>Izoh</th><th>Kiritgan</th><th /></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id}><td>{r.id}</td><td className="l"><span className={`zv-dot ${r.oper}`} />{r.oper_name}</td>
                 <td className="l">{r.doc_no}{r.doc_date && <small className="mut"> · {r.doc_date.split('-').reverse().join('.')}</small>}</td>
                 <td>{f0(r.qty)}</td><td>{f0(r.in_stock)}</td><td className="l zv-note">{r.note}</td>
-                <td className="l">{r.created_by}<small className="mut"> · {dt(r.created_at)}</small></td></tr>))}</tbody></table></div>)}
+                <td className="l">{r.created_by}<small className="mut"> · {dt(r.created_at)}</small></td>
+                <td><button className="btn ghost sm" title="Shu kirimdagi SIMlar ro'yxati" onClick={() => setLst(r)}><ListOrdered size={14} />SIMlar</button></td></tr>))}</tbody></table></div>)}
+        {lst && <SimListModal meta={meta} params={{ receipt_id: lst.id }} title={`Kirim №${lst.id} — ${lst.oper_name}${lst.doc_no ? `, ${lst.doc_no}` : ''} (${dt(lst.created_at)})`} onClose={() => setLst(null)} />}
       </section>
     </>)
 }

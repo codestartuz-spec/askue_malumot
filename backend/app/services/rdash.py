@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import NationReport
+from ..models import NationReport, RepublicReport
 
 JAMI = "Jami"
 DEFAULT_REGION = "Qashqadaryo HETK"
@@ -79,27 +79,33 @@ def _pick(dates: list[date], mode: str, frm: str | None, to: str | None, months:
     return sel, info
 
 
+KINDS = {"nation": (NationReport, DEFAULT_REGION), "republic": (RepublicReport, JAMI)}   # R-Dinamika / Dinamika (tumanlar)
+
+
 def dashboard(db: Session, mode: str = "kun", frm: str | None = None, to: str | None = None, months: str | None = None,
-              region: str | None = None) -> dict:
+              region: str | None = None, kind: str = "nation") -> dict:
+    """kind: nation — respublika (viloyatlar, standart hudud Qashqadaryo HETK); republic — Qashqadaryo (tumanlar,
+    standart hudud — viloyat jami)."""
+    Model, default_region = KINDS[kind]
     mode = "oy" if mode == "oy" else "kun"
-    dates = [d for (d,) in db.execute(select(NationReport.end_date).order_by(NationReport.end_date))]
+    dates = [d for (d,) in db.execute(select(Model.end_date).order_by(Model.end_date))]
     if not dates:
         return {"empty": True, "mode": mode, "regions": [], "points": [], "pages": {}}
     sel, info = _pick(dates, mode, frm, to, months)
-    reps = {r.end_date: r for r in db.scalars(select(NationReport).where(NationReport.end_date.in_(sel)))} if sel else {}
+    reps = {r.end_date: r for r in db.scalars(select(Model).where(Model.end_date.in_(sel)))} if sel else {}
     sel = [d for d in sel if d in reps]
-    latest = db.scalar(select(NationReport).order_by(NationReport.end_date.desc()).limit(1))
+    latest = db.scalar(select(Model).order_by(Model.end_date.desc()).limit(1))
     regions = []
     for p in (latest.data or {}).get("pages", []):
         if p.get("n") == 1:
             regions = [r["name"] for r in p.get("rows", [])]
-    want = nk(region or DEFAULT_REGION)
+    want = nk(region or default_region)
     if want in (nk(JAMI), "respublika", "jami"):
         want, reg_name = "", JAMI
     else:
         reg_name = next((r for r in regions if nk(r) == want), None)
         if reg_name is None:
-            reg_name = next((r for r in regions if nk(r) == nk(DEFAULT_REGION)), regions[0] if regions else JAMI)
+            reg_name = next((r for r in regions if nk(r) == nk(default_region)), JAMI if default_region == JAMI or not regions else regions[0])
             want = nk(reg_name) if reg_name != JAMI else ""
     pages: dict[int, dict] = {}
     for i, d in enumerate(sel):
