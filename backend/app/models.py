@@ -648,22 +648,54 @@ class GenFile(Base):
 # Mustaqil bo'lim: boshqa bo'limlar (Aloqa operatorlari — op_*) jadvallariga tegmaydi. Tuman — districts.id (FK emas:
 # tuman o'chirilsa ham tarix saqlanadi, nomi district_name da qoladi).
 class ZvRequest(Base):
-    """Tuman zayavkasi: qaysi operatordan nechta SIM kerak. Markaz to'liq/qisman beradi, yopadi yoki bekor qiladi."""
+    """Tuman zayavkasi (sarlavha): bir zayavkada 4 tagacha operator — qatorlari zv_req_lines da. Markaz zayavkani faqat
+    to'liq beradi (qisman berish yo'q) va hisob varaq faktura avtomatik shakllanadi; tuman imzolangan fakturani yuklaydi.
+    qty/issued — jami; oper — eski (v1) yozuvlar uchun, yangilarida bo'sh."""
     __tablename__ = "zv_requests"
     id: Mapped[int] = mapped_column(primary_key=True)
     district_id: Mapped[int] = mapped_column(Integer, index=True)
     district_name: Mapped[str] = mapped_column(String(80), default="")
-    oper: Mapped[str] = mapped_column(String(10))                       # ucell|beeline|mobiuz|uzmobile
-    qty: Mapped[int] = mapped_column(Integer)
-    issued: Mapped[int] = mapped_column(Integer, default=0)             # shu zayavka bo'yicha berilgan SIMlar soni
-    status: Mapped[str] = mapped_column(String(10), default="new")      # new|partial|done|closed|cancel
+    oper: Mapped[str] = mapped_column(String(10), default="")
+    qty: Mapped[int] = mapped_column(Integer)                           # jami so'ralgan (qatorlar yig'indisi)
+    issued: Mapped[int] = mapped_column(Integer, default=0)             # jami berilgan SIMlar soni
+    status: Mapped[str] = mapped_column(String(10), default="new")      # new|sign|done|cancel
     note: Mapped[str] = mapped_column(String(500), default="")
     created_by: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     closed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     close_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # berish va hisob varaq faktura
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    issued_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    giver_name: Mapped[str | None] = mapped_column(String(150), nullable=True)      # berib yuborgan (F.I.Sh.)
+    taker_name: Mapped[str | None] = mapped_column(String(150), nullable=True)      # olib ketgan — zayavka bergan (F.I.Sh.)
+    faktura_no: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    faktura_path: Mapped[str | None] = mapped_column(String(300), nullable=True)    # data_dir ga nisbatan
+    # tuman imzolab yuklagan faktura (PDF)
+    signed_path: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    signed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     __table_args__ = (Index("ix_zv_req_st", "status", "district_id", "oper"),)
+
+
+class ZvReqLine(Base):
+    """Zayavka qatori: operator va soni. orig_qty — tuman so'ragan son (markaz kamaytirsa qty kichrayadi)."""
+    __tablename__ = "zv_req_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[int] = mapped_column(Integer, index=True)
+    oper: Mapped[str] = mapped_column(String(10))
+    qty: Mapped[int] = mapped_column(Integer, default=0)
+    orig_qty: Mapped[int] = mapped_column(Integer, default=0)
+    issued: Mapped[int] = mapped_column(Integer, default=0)
+    __table_args__ = (UniqueConstraint("request_id", "oper", name="uq_zv_line"),)
+
+
+class ZvSetting(Base):
+    """Zayavkalar bo'limi sozlamalari (faktura matnlari, rahbar, raqamlash boshlanishi)."""
+    __tablename__ = "zv_settings"
+    k: Mapped[str] = mapped_column(String(40), primary_key=True)
+    v: Mapped[str] = mapped_column(Text)
 
 
 class ZvReceipt(Base):

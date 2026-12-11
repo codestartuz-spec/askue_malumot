@@ -1,26 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutDashboard, ClipboardList, Smartphone, Warehouse, Search, Plus, Download, X, Database, ScanBarcode, PackagePlus,
   FileSpreadsheet, History, ShieldCheck, Ban, Undo2, Wrench, Unplug, ArrowRightLeft, CircleAlert, Trash2, Send, Clock, RefreshCw,
-  CheckCircle2, XCircle, MapPinned, Eye } from 'lucide-react'
-import { api, download, qs, uploadForm } from '../api'
+  CheckCircle2, XCircle, MapPinned, Eye, FileText, FileCheck2, Upload, MinusCircle, Settings2, Wand2, ListOrdered, PenLine } from 'lucide-react'
+import { api, download, openFile, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dt } from '../fmt'
 import { f0 } from '../kit'
+import SignBox from './ZvSign'
 
 // ---------------------------------------------------------------- umumiy
 const OPS = ['ucell', 'beeline', 'mobiuz', 'uzmobile']
 const ST_TONE = { stock: 'gray', issued: 'amber', installed: 'green', broken: 'red', lost: 'red', blocked: 'dark' }
-const RQ_TONE = { new: 'blue', partial: 'amber', done: 'green', closed: 'gray', cancel: 'red' }
+const RQ_TONE = { new: 'blue', sign: 'amber', done: 'green', cancel: 'red' }
 const SECTIONS = {
   svod: { icon: LayoutDashboard, title: 'SIM kartalar svodi', sub: "Tumanlar va aloqa operatorlari kesimida: zayavka, berilgan, o'rnatilgan va o'rnatilmagan SIMlar — real vaqtda. Raqamni bossangiz, nomma-nom ro'yxat ochiladi." },
-  royxat: { icon: ClipboardList, title: 'Zayavkalar', sub: "Tumanlar zayavkasi (operator va soni). Markaz ombordagi SIMlarni zayavka bo'yicha beradi — to'liq yoki qisman; zayavkasiz SIM berilmaydi." },
+  royxat: { icon: ClipboardList, title: 'Zayavkalar', sub: "Bir zayavkada 4 ta operatorgacha. Markaz zayavkani ombordagi SIMlardan to'liq beradi — hisob varaq faktura avtomatik shakllanadi; tuman imzolangan fakturani (PDF) yuklaydi." },
   sim: { icon: Smartphone, title: 'SIM kartalar', sub: "Barcha SIM kartalar: holati, tumani, qurilmasi, kim va qachon bergan/o'rnatgan. O'rnatish, demontaj, buzilgan/yo'qolgan xabari va tasdiqlash." },
-  ombor: { icon: Warehouse, title: 'Markaziy ombor', sub: "Operatordan olingan SIMlarni omborga kirim qilish (shtrix-kod skaneri, nusxa-joylash yoki Excel) va kirimlar tarixi." },
+  ombor: { icon: Warehouse, title: 'Markaziy ombor', sub: "Omborda qolgan SIMlar va kirim: raqamlar oralig'i (birinchi–oxirgi), Excel, nusxa-joylash yoki skaner; kirimlar tarixi." },
   qidiruv: { icon: Search, title: 'Qidiruv', sub: "SIM kartaning shtrix-kod raqami (ICCID) yoki qurilma raqami bo'yicha: hozir qayerda, qaysi qurilmada va to'liq tarixi." },
+  sozlamalar: { icon: Settings2, title: 'Sozlamalar', sub: "Hisob varaq faktura: ta'minotchi, bo'lim nomi, rahbar F.I.Sh. va imzosi, matnlar hamda faktura raqami boshlanishi." },
 }
 const digits = (s) => String(s || '').replace(/\D/g, '')
 const splitIds = (txt) => String(txt || '').split(/[\s,;]+/).map(digits).filter(Boolean)
+const luhnOk = (s) => { let t = 0; for (let i = 0; i < s.length; i++) { let d = +s[s.length - 1 - i]; if (i % 2) { d *= 2; if (d > 9) d -= 9 } t += d } return t % 10 === 0 }
+// Oraliq: birinchi va oxirgi raqam orasidagi barcha ICCID. Ikkalasi ham Luhn nazorat raqami bilan (19–20 xona) bo'lsa —
+// asosiy qism oshiriladi va nazorat raqami qayta hisoblanadi; aks holda butun raqam ketma-ket oshiriladi.
+function rangeIds(a0, b0) {
+  const a = digits(a0), b = digits(b0)
+  if (a.length < 18 || a.length > 20 || a.length !== b.length) throw new Error("Ikkala raqam bir xil uzunlikda (18–20 xona) bo'lishi kerak")
+  const lu = a.length >= 19 && luhnOk(a) && luhnOk(b)
+  const ba = lu ? a.slice(0, -1) : a, bb = lu ? b.slice(0, -1) : b
+  const x = BigInt(ba), y = BigInt(bb)
+  if (y < x) throw new Error("Oxirgi raqam birinchisidan kichik")
+  if (y - x >= 5000n) throw new Error("Bir martada ko'pi bilan 5000 ta raqam")
+  const out = []
+  for (let v = x; v <= y; v++) {
+    const body = v.toString().padStart(ba.length, '0')
+    out.push(lu ? body + [...'0123456789'].find((d) => luhnOk(body + d)) : body)
+  }
+  return out
+}
 
 function Badge({ tone, children }) { return <span className={`zv-badge ${tone || 'gray'}`}>{children}</span> }
 
@@ -80,6 +100,7 @@ function Scanner({ mode, requestId, items, setItems, limit, onStat }) {
         <button type="button" className="btn ghost sm" onClick={() => { add([digits(one)]); setOne(''); ref.current?.focus() }}><Plus size={14} />Qo'shish</button>
         {mode === 'stock' && <label className="btn ghost sm zv-file"><FileSpreadsheet size={14} />Excel'dan<input type="file" accept=".xlsx" hidden onChange={(e) => { fromFile(e.target.files[0]); e.target.value = '' }} /></label>}
       </div>
+      {mode === 'stock' && <RangeAdd onAdd={add} />}
       <details className="zv-paste"><summary>Ko'p raqamni birdan joylash (Excel ustunidan nusxa)</summary>
         <textarea rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Har qatorga bitta raqam" />
         <button type="button" className="btn ghost sm" onClick={() => { add(splitIds(paste)); setPaste('') }}><Plus size={14} />Ro'yxatga qo'shish</button>
@@ -104,6 +125,23 @@ function Scanner({ mode, requestId, items, setItems, limit, onStat }) {
         }).reverse()}</div>)}
     </div>
   )
+}
+
+function RangeAdd({ onAdd }) {
+  const toast = useToast()
+  const [r, setR] = useState({ a: '', b: '' })
+  let n = 0, err = ''
+  if (digits(r.a) && digits(r.b)) { try { n = rangeIds(r.a, r.b).length } catch (e) { err = e.message } }
+  const go = () => { try { onAdd(rangeIds(r.a, r.b)); toast(`${n} ta raqam qo'shildi`); setR({ a: '', b: '' }) } catch (e) { toast(e.message, 'err') } }
+  return (
+    <div className="zv-range">
+      <span className="zv-range-t"><ListOrdered size={15} />Oraliq (fakturadagi birinchi va oxirgi ICC):</span>
+      <input value={r.a} onChange={(e) => setR({ ...r, a: e.target.value })} placeholder="Birinchi: 899989900278154325" inputMode="numeric" />
+      <span>—</span>
+      <input value={r.b} onChange={(e) => setR({ ...r, b: e.target.value })} placeholder="Oxirgi: 899989900278154354" inputMode="numeric" />
+      <button type="button" className="btn ghost sm" disabled={!n} onClick={go}><Plus size={14} />{n ? `${n} ta qo'shish` : "Qo'shish"}</button>
+      {err && <small className="zv-red">{err}</small>}
+    </div>)
 }
 
 function Errors({ res }) {
@@ -140,8 +178,10 @@ function SimListModal({ params, title, onClose }) {
 }
 
 // ---------------------------------------------------------------- svod
-const COLS_ALL = [['req', 'Zayavka'], ['wait', 'Berilishi kutilmoqda'], ['given', 'Berilgan'], ['inst', "O'rnatilgan"], ['notinst', "O'rnatilmagan"]]
-const COLS_OP = [['req', 'Zayavka'], ['given', 'Berilgan'], ['inst', "O'rnatilgan"], ['notinst', "O'rnatilmagan"]]
+// [kalit, qisqa sarlavha, to'liq nomi] — jadval ekranga sig'ishi uchun sarlavhalar qisqa, to'liq nomi sichqoncha ustida
+const COLS_ALL = [['req', 'Zayav\u00adka', 'Zayavka'], ['wait', 'Kutil.', 'Berilishi kutilmoqda'], ['given', 'Berildi', 'Berilgan'],
+  ['inst', "O'rnat.", "O'rnatilgan"], ['notinst', "O'rnatil\u00admagan", "O'rnatilmagan"]]
+const COLS_OP = [['req', 'Zv.', 'Zayavka'], ['given', 'Ber.', 'Berilgan'], ['inst', "O'rn.", "O'rnatilgan"], ['notinst', "Yo'q", "O'rnatilmagan"]]
 const LIST = { given: { status: 'owned', t: 'Berilgan' }, inst: { status: 'installed', t: "O'rnatilgan" }, notinst: { status: 'issued', t: "O'rnatilmagan" },
   a1: { status: 'issued', age: 'a1', t: "O'rnatilmagan, 0–7 kun" }, a2: { status: 'issued', age: 'a2', t: "O'rnatilmagan, 8–30 kun" },
   a3: { status: 'issued', age: 'a3', t: "O'rnatilmagan, 30 kundan ortiq" }, pending: { status: 'pending', t: 'Tasdiq kutilmoqda' } }
@@ -193,14 +233,18 @@ function Svod({ meta }) {
         {meta.can.download && <button className="btn ghost sm" onClick={dl}><Download size={14} />Excel</button>}
       </div>
       <section className="card tcard">
+        <div className="zv-legend">Qisqartmalar: <b>Zv.</b> — zayavka, <b>Kutil.</b> — berilishi kutilmoqda, <b>Ber.</b> — berilgan,{' '}
+          <b>O'rn.</b> — o'rnatilgan, <b>Yo'q</b> — o'rnatilmagan (sichqonchani sarlavha ustiga olib borsangiz, to'liq nomi chiqadi)</div>
         <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-svod">
+          <colgroup><col className="zv-c-name" />{Array.from({ length: COLS_ALL.length + OPS.length * COLS_OP.length + 4 }, (_, i) => <col key={i} />)}</colgroup>
           <thead>
             <tr><th rowSpan={2} className="l">Tuman</th><th colSpan={COLS_ALL.length} className="zv-jm">Jami</th>
               {OPS.map((o) => <th key={o} colSpan={COLS_OP.length} className={`zv-op ${o}`}>{meta.opers[o]}</th>)}
-              <th colSpan={3}>O'rnatilmaganlar necha kundan beri</th><th rowSpan={2}>Tasdiq kutilmoqda</th></tr>
-            <tr>{COLS_ALL.map(([k, t]) => <th key={k} className="zv-jm">{t}</th>)}
-              {OPS.map((o) => COLS_OP.map(([k, t]) => <th key={`${o}${k}`}>{t}</th>))}
-              <th>0–7 kun</th><th>8–30 kun</th><th>30+ kun</th></tr>
+              <th colSpan={3} title="O'rnatilmagan SIMlar — tumanga berilganidan beri necha kun o'tgan">O'rnatilmagan, kun</th>
+              <th rowSpan={2} title="Buzilgan / yo'qolgan — markaz tasdig'i kutilmoqda">Tas&shy;diq</th></tr>
+            <tr>{COLS_ALL.map(([k, t, full]) => <th key={k} className="zv-jm" title={full}>{t}</th>)}
+              {OPS.map((o) => COLS_OP.map(([k, t, full]) => <th key={`${o}${k}`} title={`${meta.opers[o]}: ${full}`}>{t}</th>))}
+              <th title="0–7 kun">0–7</th><th title="8–30 kun">8–30</th><th title="30 kundan ortiq">30+</th></tr>
           </thead>
           <tbody>
             {line(null, { all: d.total.all }, d.total, true)}
@@ -212,51 +256,165 @@ function Svod({ meta }) {
 }
 
 // ---------------------------------------------------------------- zayavkalar
+const toN = (v) => { const n = parseInt(String(v ?? '').trim() || '0', 10); return Number.isFinite(n) && n > 0 ? n : 0 }
+
+function QtyGrid({ meta, value, onChange, max }) {
+  return (
+    <div className="zv-qty">{OPS.map((o) => (
+      <label key={o} className={`zv-qty-i ${o} ${toN(value[o]) > 0 ? 'on' : ''}`}>
+        <span><i className={`zv-dot ${o}`} />{meta.opers[o]}{max && <small className="mut"> (hozir {max[o] || 0})</small>}</span>
+        <input type="number" min={0} max={max ? max[o] || 0 : 10000} value={value[o]} inputMode="numeric"
+          onFocus={(e) => e.target.select()} onChange={(e) => onChange({ ...value, [o]: e.target.value })} disabled={max && !max[o]} />
+      </label>))}
+    </div>)
+}
+
 function NewRequest({ meta, onClose, onDone }) {
   const toast = useToast()
-  const [f, setF] = useState({ district_id: meta.districts.length === 1 ? String(meta.districts[0].id) : '', oper: '', qty: '', note: '' })
+  const [f, setF] = useState({ district_id: meta.districts.length === 1 ? String(meta.districts[0].id) : '', note: '' })
+  const [q, setQ] = useState(Object.fromEntries(OPS.map((o) => [o, '0'])))
   const [busy, setBusy] = useState(false)
+  const total = OPS.reduce((a, o) => a + toN(q[o]), 0)
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api.post('/zayavka/requests', { district_id: +f.district_id, oper: f.oper, qty: +f.qty, note: f.note })
-      toast(`Zayavka №${r.id} yuborildi`); onDone()
+      const r = await api.post('/zayavka/requests', { district_id: +f.district_id, qtys: Object.fromEntries(OPS.map((o) => [o, toN(q[o])])), note: f.note })
+      toast(`Zayavka №${r.id} yuborildi (${r.qty} ta SIM)`); onDone()
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
-  const ok = f.district_id && f.oper && +f.qty > 0
   return (
     <Modal title="Yangi zayavka" icon={Plus} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={!ok || busy} onClick={save}><Send size={16} />Yuborish</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={!f.district_id || total < 1 || busy} onClick={save}><Send size={16} />Yuborish{total > 0 && ` (${total} ta)`}</button></>}>
       <label className="field"><span>Tuman</span><select value={f.district_id} onChange={(e) => setF({ ...f, district_id: e.target.value })}>
         <option value="">— tanlang —</option><DistrictOpts meta={meta} /></select></label>
-      <label className="field"><span>Aloqa operatori</span>
-        <div className="zv-opsel">{OPS.map((o) => <button type="button" key={o} className={`zv-opb ${o} ${f.oper === o ? 'on' : ''}`} onClick={() => setF({ ...f, oper: o })}>{meta.opers[o]}</button>)}</div></label>
-      <label className="field"><span>Soni</span><input type="number" min={1} max={10000} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></label>
+      <div className="field"><span>Aloqa operatorlari bo'yicha soni</span>
+        <QtyGrid meta={meta} value={q} onChange={setQ} />
+        <small className={`hint ${total < 1 ? 'zv-red' : ''}`}>{total < 1 ? "Kamida bitta operatorga son kiriting (0 yoki bo'sh — o'sha operator olinmaydi)" : `Jami: ${total} ta SIM karta`}</small></div>
       <label className="field"><span>Izoh (ixtiyoriy)</span><input value={f.note} maxLength={500} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Masalan: yangi TP'lar uchun" /></label>
     </Modal>)
 }
 
-function IssueModal({ req, onClose, onDone }) {
+// Ombordagi SIMlardan belgilab berish: qo'lda yozish shart emas, «Avtomatik tanlash» ketma-ket N tasini belgilaydi
+function StockPick({ meta, oper, need, sel, setSel }) {
   const toast = useToast()
-  const [items, setItems] = useState([])
+  const [list, setList] = useState(null)
+  const [q, setQ] = useState('')
+  useEffect(() => { api.get(`/zayavka/stock${qs({ oper })}`).then(setList).catch((e) => { toast(e.message, 'err'); setList([]) }) }, [oper, toast])
+  const set = useMemo(() => new Set(sel), [sel])
+  const t = digits(q)
+  const shown = useMemo(() => (list || []).filter((x) => !t || x.iccid.includes(t)), [list, t])
+  const toggle = (ic) => setSel(set.has(ic) ? sel.filter((x) => x !== ic) : sel.length >= need ? sel : [...sel, ic])
+  const auto = () => {
+    const from = t && shown.length ? shown : list || []
+    const free = from.filter((x) => !set.has(x.iccid)).map((x) => x.iccid)
+    setSel([...sel, ...free].slice(0, need))
+  }
+  const onKey = (e) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    const hit = (list || []).find((x) => x.iccid === t)
+    if (!hit) { toast(t ? `${t} — omborda ${meta.opers[oper]} SIMi sifatida topilmadi` : 'Raqam kiriting', 'err'); return }
+    if (!set.has(t)) { if (sel.length >= need) { toast(`Kerakli son (${need} ta) to'ldi`, 'err'); return } setSel([...sel, t]) }
+    setQ('')
+  }
+  const okc = sel.length === need
+  return (
+    <div className={`zv-pick ${okc ? 'ok' : ''}`}>
+      <div className="zv-pick-h">
+        <b><i className={`zv-dot ${oper}`} />{meta.opers[oper]}</b>
+        <span>kerak <b>{need}</b> · tanlangan <b className={okc ? 'zv-green' : 'zv-red'}>{sel.length}</b> · omborda <b>{list ? list.length : '…'}</b></span>
+        <span className="grow" />
+        <button type="button" className="btn ghost sm" disabled={!list || sel.length >= need} onClick={auto}><Wand2 size={14} />Avtomatik tanlash</button>
+        {sel.length > 0 && <button type="button" className="btn ghost sm" onClick={() => setSel([])}><X size={14} />Tozalash</button>}
+      </div>
+      {list && list.length < need && <div className="alert warn"><CircleAlert size={16} />Omborda {meta.opers[oper]} SIMi yetarli emas: kerak {need}, bor {list.length}. Avval omborga kirim qiling yoki zayavka sonini kamaytiring.</div>}
+      <input className="zv-pick-q" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} inputMode="numeric" placeholder="Qidirish yoki skanerlash (Enter — belgilash)" />
+      {!list ? <Spinner /> : (
+        <div className="zv-pick-list">{shown.slice(0, 1000).map((x) => (
+          <label key={x.id} className={set.has(x.iccid) ? 'on' : ''}>
+            <input type="checkbox" checked={set.has(x.iccid)} disabled={!set.has(x.iccid) && sel.length >= need} onChange={() => toggle(x.iccid)} />
+            <code>{x.iccid}</code>{x.doc_no && <small className="mut">{x.doc_no}</small>}
+          </label>))}
+          {!shown.length && <div className="mut zv-pick-empty">Topilmadi</div>}
+        </div>)}
+    </div>)
+}
+
+function SetupWarn({ meta }) {
+  if (meta.needs_sign && !meta.sign_ok) return <div className="alert warn"><PenLine size={16} />SIM berish va faktura uchun profilingizga imzo rasmi yuklang: yuqoridagi ism → «Mening profilim» → Imzo.</div>
+  if (meta.setup) return <div className="alert warn"><Settings2 size={16} />Faktura sozlamalari to'liq emas: {meta.setup}. «Zayavkalar → Sozlamalar» bo'limida to'ldiring.</div>
+  return null
+}
+
+function IssueModal({ meta, req, onClose, onDone }) {
+  const toast = useToast()
+  const [sel, setSel] = useState(Object.fromEntries(req.opers.map((o) => [o, []])))
   const [res, setRes] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [st, setSt] = useState(null)
+  const blocked = (meta.needs_sign && !meta.sign_ok) || !!meta.setup
+  const ready = req.opers.every((o) => sel[o].length === req.lines[o].qty)
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api.post(`/zayavka/requests/${req.id}/issue`, { iccids: items })
+      const r = await api.post(`/zayavka/requests/${req.id}/issue`, { picks: sel })
       setRes(r)
-      if (r.ok) { toast(`${r.issued} ta SIM ${req.district}ga berildi`); onDone() }
+      if (r.ok) { toast(`${r.issued} ta SIM ${req.district}ga berildi · faktura №${r.request.faktura_no}`); onDone(r.request) }
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
   return (
     <Modal wide title={`SIM berish — zayavka №${req.id}`} icon={Send} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Yopish</button><button className="btn primary" disabled={!items.length || busy || items.length > req.left || !st?.ready || st.err > 0} onClick={save}><CheckCircle2 size={16} />{items.length} ta SIMni berish</button></>}>
-      <div className="zv-req-info"><b>{req.district}</b> · {req.oper_name} · so'ralgan {req.qty} ta, berilgan {req.issued} ta, <b>qoldiq {req.left} ta</b></div>
+      footer={<><button className="btn ghost" onClick={onClose}>Yopish</button><button className="btn primary" disabled={!ready || busy || blocked} onClick={save}><CheckCircle2 size={16} />{req.qty} ta SIMni berish va faktura</button></>}>
+      <div className="zv-req-info"><b>{req.district}</b> · {req.opers.map((o) => `${meta.opers[o]} ${req.lines[o].qty} ta`).join(', ')} · jami <b>{req.qty} ta</b>
+        {req.note && <div className="mut">«{req.note}»</div>}</div>
+      <SetupWarn meta={meta} />
       <Errors res={res} />
-      <Scanner mode="issue" requestId={req.id} items={items} setItems={setItems} limit={req.left} onStat={setSt} />
-      <small className="hint">Faqat omborda turgan, shu operatorga tegishli SIMlar beriladi. Qoldiqdan kam bersangiz — zayavka «Qisman berildi» bo'ladi; qolganini keyin berasiz yoki zayavkani yopasiz.</small>
+      <div className="zv-picks">{req.opers.map((o) => <StockPick key={o} meta={meta} oper={o} need={req.lines[o].qty} sel={sel[o]} setSel={(v) => setSel((p) => ({ ...p, [o]: v }))} />)}</div>
+      <small className="hint">Zayavka faqat to'liq beriladi. Omborda yetmasa — zayavka sonini «Kamaytirish» orqali o'zgartiring. Berilgach, hisob varaq faktura avtomatik shakllanadi.</small>
+    </Modal>)
+}
+
+function ReduceModal({ meta, req, onClose, onDone }) {
+  const toast = useToast()
+  const cur = Object.fromEntries(OPS.map((o) => [o, req.lines[o]?.qty || 0]))
+  const [q, setQ] = useState(Object.fromEntries(OPS.map((o) => [o, String(cur[o])])))
+  const [reason, setReason] = useState('')
+  const total = OPS.reduce((a, o) => a + Math.min(toN(q[o]), cur[o]), 0)
+  const changed = OPS.some((o) => toN(q[o]) < cur[o])
+  const over = OPS.some((o) => toN(q[o]) > cur[o])
+  const save = async () => {
+    try { await api.post(`/zayavka/requests/${req.id}/reduce`, { qtys: Object.fromEntries(req.opers.map((o) => [o, toN(q[o])])), reason }); toast('Zayavka soni kamaytirildi'); onDone() }
+    catch (e) { toast(e.message, 'err') }
+  }
+  return (
+    <Modal title={`Zayavka №${req.id} sonini kamaytirish`} icon={MinusCircle} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Qaytish</button><button className="btn primary" disabled={!changed || over || total < 1 || !reason.trim()} onClick={save}>Saqlash ({total} ta)</button></>}>
+      <div className="zv-req-info"><b>{req.district}</b> · hozir jami {req.qty} ta. Sonni faqat kamaytirish mumkin.</div>
+      <QtyGrid meta={meta} value={q} onChange={setQ} max={cur} />
+      {over && <small className="hint zv-red">Sonni oshirib bo'lmaydi</small>}
+      {total < 1 && <small className="hint zv-red">Kamida 1 ta qolishi kerak — butunlay kerak bo'lmasa, zayavkani bekor qiling</small>}
+      <label className="field"><span>Sababi (majburiy, tarixda saqlanadi)</span><textarea rows={2} maxLength={250} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Masalan: omborda yetarli emas" /></label>
+    </Modal>)
+}
+
+function SignedUpload({ req, onClose, onDone }) {
+  const toast = useToast()
+  const [f, setF] = useState(null)
+  const [pct, setPct] = useState(null)
+  const big = f && f.size > 2 * 1048576
+  const save = async () => {
+    const fd = new FormData()
+    fd.append('file', f)
+    try { await uploadForm(`/zayavka/requests/${req.id}/signed`, fd, setPct); toast('Imzolangan faktura saqlandi — zayavka yakunlandi'); onDone() }
+    catch (e) { toast(e.message, 'err'); setPct(null) }
+  }
+  return (
+    <Modal title={`Imzolangan faktura — zayavka №${req.id}`} icon={FileCheck2} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={!f || big || pct !== null} onClick={save}><Upload size={16} />{req.signed ? 'Almashtirish' : 'Yuklash'}</button></>}>
+      <div className="zv-req-info">Faktura №{req.faktura_no} ni chop etib, imzolang va skaner qilib <b>PDF</b> ko'rinishida yuklang (2 MB gacha).
+        {req.signed && <div className="mut">Avval yuklangan: {req.signed_by}, {dt(req.signed_at)} — yangisi uning o'rnini egallaydi.</div>}</div>
+      <label className="field"><span>PDF fayl</span><input type="file" accept="application/pdf,.pdf" onChange={(e) => setF(e.target.files[0] || null)} />
+        {f && <small className={`hint ${big ? 'zv-red' : ''}`}>{f.name} · {(f.size / 1048576).toFixed(2)} MB{big && ' — 2 MB dan katta'}</small>}</label>
+      {pct !== null && <div className="zv-prog"><i style={{ width: `${Math.round(pct * 100)}%` }} /></div>}
     </Modal>)
 }
 
@@ -269,23 +427,39 @@ function ReasonModal({ title, need, onClose, onOk, okLabel = 'Tasdiqlash', dange
     </Modal>)
 }
 
-function RequestDetail({ id, onClose }) {
+const openPdf = (path, toast) => openFile(path).catch((e) => toast(e.message, 'err'))
+
+function Lines({ meta, r }) {
+  return <span className="zv-lines">{r.opers.map((o) => <span key={o} className="zv-ln"><i className={`zv-dot ${o}`} />{meta.opers[o]} <b>{r.lines[o].qty}</b>
+    {r.lines[o].orig > r.lines[o].qty && <s className="mut">{r.lines[o].orig}</s>}</span>)}</span>
+}
+
+function RequestDetail({ meta, id, onClose }) {
   const toast = useToast()
   const [d, setD] = useState(null)
   useEffect(() => { api.get(`/zayavka/requests/${id}`).then(setD).catch((e) => toast(e.message, 'err')) }, [id, toast])
+  const canFak = !(meta.needs_sign && !meta.sign_ok)
   return (
     <Modal wide title={`Zayavka №${id}`} icon={ClipboardList} onClose={onClose}>
       {!d ? <Spinner /> : (
         <>
-          <div className="zv-req-info"><b>{d.district}</b> · {d.oper_name} · {d.qty} ta · <Badge tone={RQ_TONE[d.status]}>{d.status_name}</Badge>
-            <div className="mut">Ochgan: {d.created_by}, {dt(d.created_at)}{d.note && <> · «{d.note}»</>}</div>
-            {d.closed_by && <div className="mut">{d.status === 'cancel' ? 'Bekor qilgan' : 'Yopgan'}: {d.closed_by}, {dt(d.closed_at)}{d.close_reason && <> · «{d.close_reason}»</>}</div>}</div>
+          <div className="zv-req-info"><b>{d.district}</b> · <Lines meta={meta} r={d} /> · jami {d.qty} ta · <Badge tone={RQ_TONE[d.status]}>{d.status_name}</Badge>
+            <div className="mut">Zayavka bergan: {d.created_name} ({d.created_by}), {dt(d.created_at)}{d.note && <> · «{d.note}»</>}</div>
+            {d.issued_at && <div className="mut">Berib yuborgan: {d.giver_name || d.issued_by}, {dt(d.issued_at)} · faktura №{d.faktura_no}</div>}
+            {d.signed && <div className="mut">Imzolangan faktura: {d.signed_by}, {dt(d.signed_at)}</div>}
+            {d.status === 'cancel' && <div className="mut">Bekor qilgan: {d.closed_by}, {dt(d.closed_at)}{d.close_reason && <> · «{d.close_reason}»</>}</div>}
+            {(d.status === 'sign' || d.status === 'done') && <div className="zv-acts zv-mt">
+              {canFak && <button className="btn ghost sm" onClick={() => openPdf(`/zayavka/requests/${d.id}/faktura`, toast)}><FileText size={14} />Faktura №{d.faktura_no}</button>}
+              {d.signed && <button className="btn ghost sm" onClick={() => openPdf(`/zayavka/requests/${d.id}/signed`, toast)}><FileCheck2 size={14} />Imzolangan nusxa</button>}</div>}
+          </div>
+          {d.events.length > 0 && <ol className="zv-tl zv-mb">{d.events.slice().reverse().map((e) => (
+            <li key={e.id}><span className="t">{dt(e.at)}</span><b>{e.action_name}</b>{e.note && <span className="nt">«{e.note}»</span>}<span className="u">{e.user}</span></li>))}</ol>}
           {!d.sims.length ? <Empty icon={Smartphone}>Hali SIM berilmagan</Empty> : (
             <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl">
-              <thead><tr><th>ICCID</th><th>Holat</th><th>Berilgan</th><th>Qurilma</th><th>O'rnatilgan</th></tr></thead>
-              <tbody>{d.sims.map((s) => (
-                <tr key={s.id}><td className="l"><code>{s.iccid}</code></td><td className="l"><Badge tone={ST_TONE[s.status]}>{s.status_name}</Badge></td>
-                  <td className="l">{dt(s.issued_at)} <small className="mut">· {s.issued_by}</small></td><td className="l">{s.device_no || ''}</td>
+              <thead><tr><th>№</th><th>ICCID</th><th>Holat</th><th>Qurilma</th><th>O'rnatilgan</th></tr></thead>
+              <tbody>{d.sims.map((s, i) => (
+                <tr key={s.id}><td>{i + 1}</td><td className="l"><code>{s.iccid}</code><div className="zv-sub"><span className={`zv-dot ${s.oper}`} />{s.oper_name}</div></td>
+                  <td className="l"><Badge tone={ST_TONE[s.status]}>{s.status_name}</Badge></td><td className="l">{s.device_no || ''}</td>
                   <td className="l">{s.status === 'installed' ? <>{dt(s.installed_at)} <small className="mut">· {s.installed_by}</small></> : ''}</td></tr>))}</tbody></table></div>)}
         </>)}
     </Modal>)
@@ -293,55 +467,68 @@ function RequestDetail({ id, onClose }) {
 
 function Requests({ meta }) {
   const toast = useToast()
-  const [flt, setFlt] = useState({ status: 'active', district_id: '', oper: '' })
+  const [flt, setFlt] = useState({ status: '', district_id: '', oper: '' })
   const [rows, setRows] = useState(null)
   const [modal, setModal] = useState(null)
   const load = useCallback(() => api.get(`/zayavka/requests${qs(flt)}`).then(setRows).catch((e) => toast(e.message, 'err')), [flt, toast])
   useEffect(() => { load() }, [load])
   const act = async (path, body, msg) => { try { await api.post(path, body); toast(msg); setModal(null); load() } catch (e) { toast(e.message, 'err') } }
   const dl = async () => { try { await download(`/zayavka/requests/download${qs(flt)}`, 'Zayavkalar.xlsx') } catch (e) { toast(e.message, 'err') } }
+  const c = meta.can
+  const canFak = !(meta.needs_sign && !meta.sign_ok)
+  const canSigned = c.request || meta.is_super
+  const one = meta.restricted && meta.districts.length === 1
+  const close = () => setModal(null)
+  const done = () => { setModal(null); load() }
   return (
     <>
+      {c.issue && <SetupWarn meta={meta} />}
       <div className="home-bar akt-bar zv-bar">
         <Sel label="Holat:" value={flt.status} onChange={(v) => setFlt({ ...flt, status: v })}>
-          <option value="active">Faol (yangi va qisman)</option><option value="">Hammasi</option>
+          <option value="">Hammasi</option><option value="active">Faol (yangi va imzo kutilmoqda)</option>
           {Object.entries(meta.req_status).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Sel>
         {meta.districts.length > 1 && <Sel label="Tuman:" value={flt.district_id} onChange={(v) => setFlt({ ...flt, district_id: v })}>
           <option value="">Hammasi</option><DistrictOpts meta={meta} /></Sel>}
         <Sel label="Operator:" value={flt.oper} onChange={(v) => setFlt({ ...flt, oper: v })}><option value="">Hammasi</option><OperOpts meta={meta} /></Sel>
         <span className="grow" />
-        {meta.can.download && <button className="btn ghost sm" onClick={dl}><Download size={14} />Excel</button>}
-        {meta.can.request && <button className="btn primary sm" onClick={() => setModal({ t: 'new' })}><Plus size={14} />Yangi zayavka</button>}
+        {c.download && <button className="btn ghost sm" onClick={dl}><Download size={14} />Excel</button>}
+        {c.request && <button className="btn primary sm" onClick={() => setModal({ t: 'new' })}><Plus size={14} />Yangi zayavka</button>}
       </div>
       <section className="card tcard">
         {!rows ? <Spinner /> : !rows.length ? <Empty icon={ClipboardList}>Zayavka yo'q</Empty> : (
-          <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl">
-            <thead><tr><th>№</th><th>Tuman</th><th>Operator</th><th>Soni</th><th>Berilgan</th><th>Qoldiq</th><th>Holat</th><th>Izoh</th><th>Ochgan</th><th /></tr></thead>
+          <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl zv-reqs">
+            <thead><tr><th>№</th>{!one && <th>Tuman</th>}{OPS.map((o) => <th key={o} className={`zv-op ${o}`}>{meta.opers[o]}</th>)}<th>Jami</th>
+              <th>Holat</th><th>Faktura</th><th>Izoh</th><th>Zayavka bergan</th><th /></tr></thead>
             <tbody>{rows.map((r) => {
-              const active = r.status === 'new' || r.status === 'partial'
+              const given = r.status === 'sign' || r.status === 'done'
               return (
                 <tr key={r.id}>
-                  <td>{r.id}</td><td className="l">{r.district}</td><td className="l"><span className={`zv-dot ${r.oper}`} />{r.oper_name}</td>
-                  <td>{f0(r.qty)}</td><td>{r.issued ? f0(r.issued) : ''}</td><td className={r.left ? 'zv-red' : ''}>{r.left ? f0(r.left) : ''}</td>
+                  <td>{r.id}</td>{!one && <td className="l">{r.district}</td>}
+                  {OPS.map((o) => { const ln = r.lines[o]; return <td key={o}>{ln?.qty ? <b>{f0(ln.qty)}</b> : ''}{ln && ln.orig > ln.qty && <s className="mut zv-orig" title={`So'ralgan: ${ln.orig}`}>{ln.orig}</s>}</td> })}
+                  <td><b>{f0(r.qty)}</b></td>
                   <td className="l"><Badge tone={RQ_TONE[r.status]}>{r.status_name}</Badge></td>
+                  <td className="l">{r.faktura_no ? <span className="zv-fak">
+                    {canFak ? <button className="cell-link" title="Fakturani ochish (PDF)" onClick={() => openPdf(`/zayavka/requests/${r.id}/faktura`, toast)}><FileText size={13} />№{r.faktura_no}</button> : <>№{r.faktura_no}</>}
+                    {r.signed && <button className="cell-link zv-green" title={`Imzolangan nusxa: ${r.signed_by}, ${dt(r.signed_at)}`} onClick={() => openPdf(`/zayavka/requests/${r.id}/signed`, toast)}><FileCheck2 size={13} />imzoli</button>}</span> : ''}</td>
                   <td className="l zv-note" title={r.close_reason || r.note}>{r.note}{r.close_reason && <small className="mut"> · {r.close_reason}</small>}</td>
-                  <td className="l">{r.created_by}<small className="mut"> · {dt(r.created_at)}</small></td>
+                  <td className="l zv-who" title={r.created_by}>{r.created_name}<small className="mut">{dt(r.created_at)}</small></td>
                   <td className="l zv-acts">
                     <button className="btn ghost sm" title="Ko'rish" onClick={() => setModal({ t: 'view', r })}><Eye size={14} /></button>
-                    {active && meta.can.issue && <button className="btn primary sm" onClick={() => setModal({ t: 'issue', r })}><Send size={14} />Berish</button>}
-                    {active && meta.can.issue && r.issued > 0 && <button className="btn ghost sm" onClick={() => setModal({ t: 'close', r })}>Yopish</button>}
-                    {active && !r.issued && (meta.can.issue || meta.can.request) && <button className="btn ghost sm" onClick={() => setModal({ t: 'cancel', r })}><XCircle size={14} />Bekor</button>}
+                    {r.status === 'new' && c.issue && <button className="btn primary sm" onClick={() => setModal({ t: 'issue', r })}><Send size={14} />Berish</button>}
+                    {r.status === 'new' && c.issue && <button className="btn ghost sm" title="Sonini kamaytirish" onClick={() => setModal({ t: 'reduce', r })}><MinusCircle size={14} /></button>}
+                    {r.status === 'new' && (c.issue || c.request) && <button className="btn ghost sm" onClick={() => setModal({ t: 'cancel', r })}><XCircle size={14} />Bekor</button>}
+                    {given && canSigned && <button className={`btn ${r.status === 'sign' ? 'primary' : 'ghost'} sm`} title={r.signed ? 'Imzolangan fakturani almashtirish' : 'Imzolangan fakturani yuklash (PDF)'} onClick={() => setModal({ t: 'signed', r })}><Upload size={14} />{r.signed ? '' : 'Imzoli PDF'}</button>}
                   </td>
                 </tr>)
             })}</tbody></table></div>)}
       </section>
-      {modal?.t === 'new' && <NewRequest meta={meta} onClose={() => setModal(null)} onDone={() => { setModal(null); load() }} />}
-      {modal?.t === 'issue' && <IssueModal req={modal.r} onClose={() => { setModal(null); load() }} onDone={() => { setModal(null); load() }} />}
-      {modal?.t === 'view' && <RequestDetail id={modal.r.id} onClose={() => setModal(null)} />}
-      {modal?.t === 'close' && <ReasonModal need title={`Zayavka №${modal.r.id}ni yopish (${modal.r.issued}/${modal.r.qty} berilgan)`} okLabel="Yopish"
-        onClose={() => setModal(null)} onOk={(v) => act(`/zayavka/requests/${modal.r.id}/close`, { reason: v }, 'Zayavka yopildi')} />}
+      {modal?.t === 'new' && <NewRequest meta={meta} onClose={close} onDone={done} />}
+      {modal?.t === 'issue' && <IssueModal meta={meta} req={modal.r} onClose={done} onDone={done} />}
+      {modal?.t === 'reduce' && <ReduceModal meta={meta} req={modal.r} onClose={close} onDone={done} />}
+      {modal?.t === 'signed' && <SignedUpload req={modal.r} onClose={close} onDone={done} />}
+      {modal?.t === 'view' && <RequestDetail meta={meta} id={modal.r.id} onClose={close} />}
       {modal?.t === 'cancel' && <ReasonModal danger title={`Zayavka №${modal.r.id}ni bekor qilish`} okLabel="Bekor qilish"
-        onClose={() => setModal(null)} onOk={(v) => act(`/zayavka/requests/${modal.r.id}/cancel`, { reason: v }, 'Zayavka bekor qilindi')} />}
+        onClose={close} onOk={(v) => act(`/zayavka/requests/${modal.r.id}/cancel`, { reason: v }, 'Zayavka bekor qilindi')} />}
     </>)
 }
 
@@ -507,8 +694,13 @@ function Stock({ meta }) {
   const [busy, setBusy] = useState(false)
   const [st, setSt] = useState(null)
   const [rows, setRows] = useState(null)
-  const load = useCallback(() => api.get('/zayavka/receipts').then(setRows).catch((e) => toast(e.message, 'err')), [toast])
+  const [sum, setSum] = useState(null)
+  const load = useCallback(() => {
+    api.get('/zayavka/receipts').then(setRows).catch((e) => toast(e.message, 'err'))
+    api.get('/zayavka/stock/summary').then(setSum).catch(() => {})
+  }, [toast])
   useEffect(() => { load() }, [load])
+  const total = sum ? OPS.reduce((a, o) => a + sum[o], 0) : 0
   const save = async () => {
     setBusy(true)
     try {
@@ -519,6 +711,11 @@ function Stock({ meta }) {
   }
   return (
     <>
+      <div className="zv-kpis zv-stockk">
+        <div className="zv-kpi blue"><small>Omborda jami</small><b>{sum ? f0(total) : '…'}</b><em>berilishi mumkin bo'lgan SIMlar</em></div>
+        {OPS.map((o) => <div key={o} className={`zv-kpi op ${o} ${sum && !sum[o] ? 'zero' : ''}`}><small><i className={`zv-dot ${o}`} />{meta.opers[o]}</small>
+          <b>{sum ? f0(sum[o]) : '…'}</b><em>{sum && !sum[o] ? 'omborda qolmagan' : 'omborda qolgan'}</em></div>)}
+      </div>
       <section className="card pad zv-stock">
         <h3 className="akt-h3"><PackagePlus size={18} />Omborga kirim</h3>
         <div className="zv-grid">
@@ -592,6 +789,49 @@ function SearchPage() {
     </>)
 }
 
+// ---------------------------------------------------------------- sozlamalar (faktura)
+const SET_FIELDS = [
+  ['supplier', "Ta'minotchi (tashkilot nomi)", 150], ['dept', "Bo'lim nomi (ta'minotchi ostida)", 300],
+  ['head_post', 'Rahbar lavozimi', 200], ['head_name', 'Rahbar F.I.Sh.', 120],
+  ['receiver_suffix', "Qabul qiluvchi: «{tuman} ...» qo'shimchasi", 30], ['purpose', 'Qabul qiluvchi ostidagi matn (maqsad)', 200],
+]
+
+function ZvSettings() {
+  const toast = useToast()
+  const [d, setD] = useState(null)
+  const [f, setF] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const load = useCallback(() => api.get('/zayavka/settings').then((x) => { setD(x); setF(x) }).catch((e) => toast(e.message, 'err')), [toast])
+  useEffect(() => { load() }, [load])
+  if (!f) return <Spinner />
+  const save = async () => {
+    setBusy(true)
+    try { const x = await api.put('/zayavka/settings', Object.fromEntries([...SET_FIELDS.map(([k]) => [k, f[k]]), ['footer', f.footer], ['start_no', f.start_no]])); setD(x); setF(x); toast('Sozlamalar saqlandi') }
+    catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
+  const sample = () => openFile('/zayavka/settings/sample').catch((e) => toast(e.message, 'err'))
+  return (
+    <div className="zv-set">
+      <section className="card pad">
+        <h3 className="akt-h3"><FileText size={18} />Hisob varaq faktura matnlari</h3>
+        <div className="zv-grid2">{SET_FIELDS.map(([k, t, n]) => (
+          <label key={k} className="field"><span>{t}</span><input value={f[k]} maxLength={n} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>))}</div>
+        <label className="field"><span>Pastki ogohlantirish matni</span><textarea rows={3} maxLength={1500} value={f.footer} onChange={(e) => setF({ ...f, footer: e.target.value })} /></label>
+        <div className="zv-grid2">
+          <label className="field"><span>Faktura raqami shu sondan boshlansin</span><input type="number" min={1} value={f.start_no} onChange={(e) => setF({ ...f, start_no: e.target.value })} />
+            <small className="hint">Keyingi faktura: <b>№{d.next_no}</b>{d.last_no > 0 && <> (oxirgisi №{d.last_no})</>}. Raqam har berishda avtomatik o'sib boradi; bu son oxirgi raqamdan katta bo'lsa, shundan davom etadi.</small></label>
+        </div>
+        <div className="zv-foot"><button className="btn ghost" onClick={sample}><Eye size={16} />Namuna faktura (PDF)</button><span className="grow" />
+          <button className="btn primary" disabled={busy} onClick={save}><CheckCircle2 size={16} />Saqlash</button></div>
+      </section>
+      <section className="card pad">
+        <h3 className="akt-h3"><PenLine size={18} />Rahbar imzosi</h3>
+        <SignBox path="/zayavka/settings/head-sign" title={f.head_name || 'Rahbar'} onChange={load} />
+        <small className="hint">Berib yuboruvchining imzosi uning profilidan (Mening profilim → Imzo yoki Xodimlar → xodim) olinadi; olib ketuvchi — zayavka bergan xodimning F.I.Sh.</small>
+      </section>
+    </div>)
+}
+
 // ---------------------------------------------------------------- sahifa
 export default function Zayavka({ section }) {
   const { can } = useAuth()
@@ -608,5 +848,6 @@ export default function Zayavka({ section }) {
       {section === 'sim' && <Sims meta={meta} initial={{}} />}
       {section === 'ombor' && (can('zv.stock') ? <Stock meta={meta} /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
       {section === 'qidiruv' && <SearchPage />}
+      {section === 'sozlamalar' && (can('zv.settings') ? <ZvSettings /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
     </div>)
 }

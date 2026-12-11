@@ -6,6 +6,7 @@ import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
 import { api } from './api'
 import { dmy, dt } from './fmt'
+import SignBox from './pages/ZvSign'
 
 const NAV = [
   { to: '/', icon: Home, label: 'Bosh sahifa', end: true },
@@ -32,6 +33,7 @@ const NAV = [
   { to: '/zayavkalar/sim', icon: Smartphone, label: 'SIM kartalar', perm: 'zv.view' },
   { to: '/zayavkalar/ombor', icon: Warehouse, label: 'Ombor', perm: 'zv.stock' },
   { to: '/zayavkalar/qidiruv', icon: Search, label: 'Qidiruv', perm: 'zv.view' },
+  { to: '/zayavkalar/sozlamalar', icon: SlidersHorizontal, label: 'Sozlamalar', perm: 'zv.settings' },
   { group: 'Boshqaruv' },
   { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
   { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view'] },
@@ -39,7 +41,7 @@ const NAV = [
 ]
 
 function ProfileModal({ onClose }) {
-  const { user, reload } = useAuth()
+  const { user, reload, can } = useAuth()
   const toast = useToast()
   const [f, setF] = useState({ full_name: user.full_name || '', phone: user.phone || '', chat_id: user.chat_id || '' })
   const [busy, setBusy] = useState(false)
@@ -55,6 +57,8 @@ function ProfileModal({ onClose }) {
       <label className="field"><span><Phone size={14} />Telefon raqami</span><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+998 90 123 45 67" inputMode="tel" /></label>
       <label className="field"><span><Send size={14} />Telegram chat ID</span><input value={f.chat_id} onChange={(e) => setF({ ...f, chat_id: e.target.value })} placeholder="Masalan: 123456789" inputMode="numeric" />
         <small className="hint">Chat ID'ni bilish uchun Telegram'da ASKUE botiga <b>/start</b> yuboring — bot chat ID'ni yozib beradi. Parolni unutsangiz, shu chat orqali tiklaysiz.</small></label>
+      {can('zv.issue') && (user.is_super || user.role === 'admin') && <SignBox path="/zayavka/sign/me" title="Imzo (Zayavkalar — hisob varaq faktura uchun)"
+        hint="SIM berishda fakturaga avtomatik qo'yiladi; imzo bo'lmasa SIM berib bo'lmaydi. Oq qog'ozdagi imzo rasmi (PNG/JPG, 2 MB gacha) — oq fon avtomatik olib tashlanadi." />}
     </Modal>
   )
 }

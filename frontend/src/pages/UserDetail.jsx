@@ -7,6 +7,7 @@ import { Empty, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dt } from '../fmt'
 import { DeleteModal, UserForm, hue, initials } from './Users'
 import { label } from './Audit'
+import SignBox from './ZvSign'
 
 const TABS = [{ k: 'umumiy', t: "Umumiy ma'lumot", icon: IdCard }, { k: 'sozlamalar', t: 'Sozlamalar', icon: Settings2 }, { k: 'jurnal', t: 'Harakatlar jurnali', icon: ScrollText }]
 
@@ -115,6 +116,9 @@ export default function UserDetail() {
         <i className="tab-glow" style={{ '--i': TABS.findIndex((x) => x.k === t), '--n': TABS.length }} />
       </div>
       {t === 'umumiy' && <Overview u={u} catalog={boot.perms} roles={roles} dnames={dnames} />}
+      {t === 'umumiy' && me.is_super && (u.is_super || u.role === 'admin') && <div className="card pad ud-sign">
+        <SignBox path={`/zayavka/sign/user/${u.id}`} title="Imzo (Zayavkalar — hisob varaq faktura uchun)"
+          hint="SIM beruvchi xodim uchun majburiy: imzosiz SIM bera olmaydi va fakturani ocha olmaydi. PNG/JPG, 2 MB gacha — oq fon avtomatik olib tashlanadi." /></div>}
       {t === 'sozlamalar' && <div className="card pad"><UserForm u={u} catalog={boot.perms} presets={boot.presets || []} roles={roles} onSaved={load} /></div>}
       {t === 'jurnal' && <Journal uid={u.id} />}
       {del && <DeleteModal u={u} onClose={() => setDel(false)} onDone={() => nav('/xodimlar')} />}

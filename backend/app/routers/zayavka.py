@@ -1,5 +1,6 @@
-"""Zayavkalar (SIM kartalar): svod, zayavkalar, markaziy ombor (kirim), tumanga berish, o'rnatish, buzilgan/yo'qolganni
-tasdiqlash, qidiruv va Excel. Tuman bo'yicha cheklash — services/scope.py (district_ids)."""
+"""Zayavkalar (SIM kartalar): svod, zayavkalar (bir zayavkada 4 tagacha operator), markaziy ombor (kirim), tumanga to'liq
+berish va hisob varaq faktura (PDF), imzolangan faktura, o'rnatish, buzilgan/yo'qolganni tasdiqlash, qidiruv, Excel,
+bo'lim sozlamalari va imzo rasmlari. Tuman bo'yicha cheklash — services/scope.py (district_ids)."""
 from datetime import date, datetime
 from urllib.parse import quote
 
@@ -9,10 +10,11 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import has_perm, log, need
-from ..models import User
+from ..deps import has_perm, log, need, need_any, sadmin_only
+from ..models import User, ZvRequest
 from ..services import scope as S
 from ..services import zayavka as Z
+from ..services import zv_faktura as F
 
 router = APIRouter(prefix="/zayavka", tags=["zayavka"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -27,6 +29,32 @@ def _file(blob: bytes, name: str) -> Response:
     return Response(blob, media_type=XLSX, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
+def _pdf(blob: bytes, name: str, inline: bool = True) -> Response:
+    disp = "inline" if inline else "attachment"
+    return Response(blob, media_type="application/pdf",
+                    headers={"Content-Disposition": f"{disp}; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"})
+
+
+def _png(blob: bytes | None) -> Response:
+    if not blob:
+        raise HTTPException(404, "Imzo yuklanmagan")
+    return Response(blob, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+def needs_sign(user: User) -> bool:
+    """Imzo rasmi talab qilinadiganlar: sadmin va adminlar (SIM beruvchi tomon). Rahbar va tuman rahbariga kerak emas."""
+    return user.is_super or user.role == "admin"
+
+
+def _sign_gate(user: User, what: str) -> None:
+    if needs_sign(user) and not F.has_sign(user.id):
+        raise HTTPException(403, f"{what} uchun profilingizga imzo rasmi yuklang («Mening profilim» → Imzo)")
+
+
+def _rout(db: Session, r: ZvRequest) -> dict:
+    return Z.one_request(db, r)
+
+
 def _day(s: str | None) -> date | None:
     if not s:
         return None
@@ -38,17 +66,21 @@ def _day(s: str | None) -> date | None:
 
 class ReqIn(BaseModel):
     district_id: int
-    oper: str
-    qty: int
+    qtys: dict[str, int | str | None]          # {operator: soni}; 0 / bo'sh — olinmaydi
     note: str = ""
+
+
+class ReduceIn(BaseModel):
+    qtys: dict[str, int | str | None]
+    reason: str = ""
+
+
+class IssueIn(BaseModel):
+    picks: dict[str, list[str]]                # {operator: [ICCID, ...]}
 
 
 class ReasonIn(BaseModel):
     reason: str = ""
-
-
-class IccidsIn(BaseModel):
-    iccids: list[str]
 
 
 class CheckIn(BaseModel):
@@ -88,9 +120,10 @@ class ConfirmIn(BaseModel):
 def meta(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
     allowed = _allowed(db, user)
     return {"districts": Z.districts(db, allowed), "opers": Z.OPERS, "status": Z.STATUS, "req_status": Z.REQ_STATUS,
-            "restricted": allowed is not None,
+            "restricted": allowed is not None, "is_super": user.is_super, "needs_sign": needs_sign(user), "sign_ok": F.has_sign(user.id),
+            "setup": F.ready(db) if has_perm(user, "zv.issue") else "",
             "can": {c.split(".")[1]: has_perm(user, c) for c in
-                    ("zv.download", "zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm")}}
+                    ("zv.download", "zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm", "zv.settings")}}
 
 
 @router.get("/svod")
@@ -130,10 +163,12 @@ def request_detail(rid: int, db: Session = Depends(get_db), user: User = Depends
 
 @router.post("/requests")
 def create_request(body: ReqIn, db: Session = Depends(get_db), user: User = Depends(need("zv.request"))):
-    r = Z.create_request(db, user.username, _allowed(db, user), body.district_id, body.oper, body.qty, body.note)
-    log(db, user.username, "zv_zayavka", f"№{r.id}: {r.district_name}, {Z.OPERS[r.oper]}, {r.qty} ta")
+    r = Z.create_request(db, user.username, _allowed(db, user), body.district_id, body.qtys, body.note)
+    out = _rout(db, r)
+    log(db, user.username, "zv_zayavka", f"№{r.id}: {r.district_name}, " +
+        ", ".join(f"{Z.OPERS[op]} {v['qty']}" for op, v in out["lines"].items()))
     db.commit()
-    return Z.req_out(r, Z.dnames(db))
+    return out
 
 
 @router.post("/requests/{rid}/cancel")
@@ -148,28 +183,93 @@ def cancel_request(rid: int, body: ReasonIn, db: Session = Depends(get_db), user
     r = Z.cancel_request(db, user.username, allowed, rid, body.reason)
     log(db, user.username, "zv_bekor", f"zayavka №{r.id}" + (f": {r.close_reason}" if r.close_reason else ""))
     db.commit()
-    return Z.req_out(r, Z.dnames(db))
+    return _rout(db, r)
 
 
-@router.post("/requests/{rid}/close")
-def close_request(rid: int, body: ReasonIn, db: Session = Depends(get_db), user: User = Depends(need("zv.issue"))):
-    S.deny_if_restricted(db, user, "Zayavkani yopish")
-    r = Z.close_request(db, user.username, rid, body.reason)
-    log(db, user.username, "zv_yopish", f"zayavka №{r.id} ({r.issued}/{r.qty}): {r.close_reason}")
+@router.post("/requests/{rid}/reduce")
+def reduce_request(rid: int, body: ReduceIn, db: Session = Depends(get_db), user: User = Depends(need("zv.issue"))):
+    S.deny_if_restricted(db, user, "Zayavka sonini kamaytirish")
+    r = Z.reduce_request(db, user.username, rid, body.qtys, body.reason)
+    log(db, user.username, "zv_kamaytirish", f"zayavka №{r.id}: jami {r.qty} ta. Sabab: {body.reason.strip()[:200]}")
     db.commit()
-    return Z.req_out(r, Z.dnames(db))
+    return _rout(db, r)
 
 
 @router.post("/requests/{rid}/issue")
-def issue(rid: int, body: IccidsIn, db: Session = Depends(get_db), user: User = Depends(need("zv.issue"))):
+def issue(rid: int, body: IssueIn, db: Session = Depends(get_db), user: User = Depends(need("zv.issue"))):
     S.deny_if_restricted(db, user, "SIM berish")
-    res = Z.issue(db, user.username, rid, body.iccids)
+    _sign_gate(user, "SIM berish")
+    miss = F.ready(db)
+    if miss:
+        raise HTTPException(400, f"Faktura sozlamalari to'liq emas: {miss} (Zayavkalar → Sozlamalar)")
+    res = Z.issue(db, user.username, rid, body.picks)
     if not res["ok"]:
         db.rollback()
         return res
-    log(db, user.username, "zv_berish", f"zayavka №{rid}: {res['issued']} ta SIM")
+    r = res["request"]
+    F.make_faktura(db, r)
+    log(db, user.username, "zv_berish", f"zayavka №{rid}: {res['issued']} ta SIM, faktura №{r.faktura_no}")
     db.commit()
-    return res
+    return {"ok": True, "issued": res["issued"], "request": _rout(db, r)}
+
+
+def _given(db: Session, user: User, rid: int) -> ZvRequest:
+    r = db.get(ZvRequest, rid)
+    allowed = _allowed(db, user)
+    if not r or (allowed is not None and r.district_id not in allowed):
+        raise HTTPException(404, "Zayavka topilmadi")
+    if r.status not in Z.GIVEN:
+        raise HTTPException(400, "Zayavka hali berilmagan — faktura yo'q")
+    return r
+
+
+@router.get("/requests/{rid}/faktura")
+def faktura(rid: int, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    _sign_gate(user, "Fakturani ko'rish")
+    r = _given(db, user, rid)
+    p = F.abs_path(r.faktura_path)
+    if not p:                                  # eski (v1) zayavka yoki fayl yo'qolgan — qayta shakllantiriladi
+        F.make_faktura(db, r)
+        db.commit()
+        p = F.abs_path(r.faktura_path)
+    return _pdf(p.read_bytes(), f"Faktura_{r.faktura_no}_{r.district_name}.pdf")
+
+
+@router.post("/requests/{rid}/signed")
+async def upload_signed(rid: int, file: UploadFile = File(...), db: Session = Depends(get_db),
+                        user: User = Depends(need("zv.view"))):
+    # imzolangan fakturani zayavka bergan tuman rahbari (o'z tumani) yoki sadmin yuklaydi
+    if not (user.is_super or has_perm(user, "zv.request")):
+        raise HTTPException(403, "Bu amal uchun ruxsat yo'q")
+    blob = await file.read(F.MAX_SIGNED + 1)
+    allowed = None if user.is_super else _allowed(db, user)
+    Z._req(db, rid, allowed)                    # ruxsat doirasini fayl yozishdan oldin tekshiradi
+    rel = F.save_signed_pdf(rid, blob)
+    r = Z.attach_signed(db, user.username, allowed, rid, rel)
+    log(db, user.username, "zv_imzoli_faktura", f"zayavka №{rid}, faktura №{r.faktura_no}")
+    db.commit()
+    return _rout(db, r)
+
+
+@router.get("/requests/{rid}/signed")
+def signed(rid: int, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    r = _given(db, user, rid)
+    p = F.abs_path(r.signed_path)
+    if not p:
+        raise HTTPException(404, "Imzolangan faktura hali yuklanmagan")
+    return _pdf(p.read_bytes(), f"Faktura_{r.faktura_no}_imzolangan.pdf")
+
+
+@router.get("/stock")
+def stock(oper: str, db: Session = Depends(get_db), user: User = Depends(need("zv.issue"))):
+    S.deny_if_restricted(db, user, "Ombor")
+    return Z.stock_list(db, oper)
+
+
+@router.get("/stock/summary")
+def stock_summary(db: Session = Depends(get_db), user: User = Depends(need_any("zv.stock", "zv.issue"))):
+    S.deny_if_restricted(db, user, "Ombor")
+    return Z.stock_summary(db)
 
 
 # ----------------------------------------------------------------------------- ombor
@@ -304,3 +404,108 @@ def events_download(date_from: str = "", date_to: str = "", db: Session = Depend
     db.commit()
     return _file(Z.table_xlsx(f"SIM kartalar tarixi — {datetime.now():%d.%m.%Y %H:%M}", Z.EV_HEAD, Z.ev_rows(items)),
                  f"SIM_tarixi_{datetime.now():%d.%m.%Y}.xlsx")
+
+
+# ----------------------------------------------------------------------------- sozlamalar va imzolar
+class SettingsIn(BaseModel):
+    supplier: str | None = None
+    dept: str | None = None
+    head_post: str | None = None
+    head_name: str | None = None
+    receiver_suffix: str | None = None
+    purpose: str | None = None
+    footer: str | None = None
+    start_no: int | str | None = None
+
+
+@router.get("/settings")
+def get_settings(db: Session = Depends(get_db), user: User = Depends(need("zv.settings"))):
+    return F.settings_out(db)
+
+
+@router.put("/settings")
+def put_settings(body: SettingsIn, db: Session = Depends(get_db), user: User = Depends(need("zv.settings"))):
+    S.deny_if_restricted(db, user, "Sozlamalar")
+    out = F.put_settings(db, body.model_dump(exclude_none=True))
+    log(db, user.username, "zv_sozlamalar", "faktura sozlamalari")
+    db.commit()
+    return out
+
+
+@router.get("/settings/head-sign")
+def head_sign(user: User = Depends(need("zv.settings"))):
+    return _png(F.get_sign(None))
+
+
+@router.put("/settings/head-sign")
+async def put_head_sign(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(need("zv.settings"))):
+    S.deny_if_restricted(db, user, "Sozlamalar")
+    F.save_sign(None, await file.read(F.MAX_SIGN + 1))
+    log(db, user.username, "zv_imzo", "rahbar imzosi yuklandi")
+    db.commit()
+    return F.settings_out(db)
+
+
+@router.delete("/settings/head-sign")
+def del_head_sign(db: Session = Depends(get_db), user: User = Depends(need("zv.settings"))):
+    S.deny_if_restricted(db, user, "Sozlamalar")
+    F.del_sign(None)
+    log(db, user.username, "zv_imzo", "rahbar imzosi o'chirildi")
+    db.commit()
+    return F.settings_out(db)
+
+
+@router.get("/settings/sample")
+def sample(db: Session = Depends(get_db), user: User = Depends(need("zv.settings"))):
+    return _pdf(F.sample_pdf(db, user), "Faktura_namuna.pdf")
+
+
+@router.get("/sign/me")
+def my_sign(user: User = Depends(need("zv.view"))):
+    return _png(F.get_sign(user.id))
+
+
+@router.put("/sign/me")
+async def put_my_sign(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    F.save_sign(user.id, await file.read(F.MAX_SIGN + 1))
+    log(db, user.username, "zv_imzo", "o'z imzosini yukladi")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/sign/me")
+def del_my_sign(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    F.del_sign(user.id)
+    log(db, user.username, "zv_imzo", "o'z imzosini o'chirdi")
+    db.commit()
+    return {"ok": True}
+
+
+def _target(db: Session, uid: int) -> User:
+    u = db.get(User, uid)
+    if not u:
+        raise HTTPException(404, "Foydalanuvchi topilmadi")
+    return u
+
+
+@router.get("/sign/user/{uid}")
+def user_sign(uid: int, db: Session = Depends(get_db), user: User = Depends(sadmin_only)):
+    return _png(F.get_sign(_target(db, uid).id))
+
+
+@router.put("/sign/user/{uid}")
+async def put_user_sign(uid: int, file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(sadmin_only)):
+    u = _target(db, uid)
+    F.save_sign(u.id, await file.read(F.MAX_SIGN + 1))
+    log(db, user.username, "zv_imzo", f"{u.username} imzosi yuklandi")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/sign/user/{uid}")
+def del_user_sign(uid: int, db: Session = Depends(get_db), user: User = Depends(sadmin_only)):
+    u = _target(db, uid)
+    F.del_sign(u.id)
+    log(db, user.username, "zv_imzo", f"{u.username} imzosi o'chirildi")
+    db.commit()
+    return {"ok": True}

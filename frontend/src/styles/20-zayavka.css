@@ -1,14 +1,14 @@
 /* Zayavkalar (SIM kartalar) bo'limi — faqat .zv ichida amal qiladi */
-.zv .zv-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap;margin-right:4px;border:1px solid transparent}
-.zv .zv-badge.gray{background:#eef2f7;color:#475569;border-color:#d7dee9}
-.zv .zv-badge.blue{background:#e6f0ff;color:#1d4ed8;border-color:#c6dafc}
-.zv .zv-badge.amber{background:#fff4d6;color:#8a5a00;border-color:#f6d27a}
-.zv .zv-badge.green{background:#e3f7ea;color:#166534;border-color:#a7e3bb}
-.zv .zv-badge.red{background:#fde8e8;color:#b91c1c;border-color:#f5b5b5}
-.zv .zv-badge.dark{background:#1f2937;color:#fff}
-.zv .zv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#94a3b8;vertical-align:0}
+.zv-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap;margin-right:4px;border:1px solid transparent}
+.zv-badge.gray{background:#eef2f7;color:#475569;border-color:#d7dee9}
+.zv-badge.blue{background:#e6f0ff;color:#1d4ed8;border-color:#c6dafc}
+.zv-badge.amber{background:#fff4d6;color:#8a5a00;border-color:#f6d27a}
+.zv-badge.green{background:#e3f7ea;color:#166534;border-color:#a7e3bb}
+.zv-badge.red{background:#fde8e8;color:#b91c1c;border-color:#f5b5b5}
+.zv-badge.dark{background:#1f2937;color:#fff}
+.zv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#94a3b8;vertical-align:0}
 .zv-dot.ucell,.zv-op.ucell{--oc:#7c3aed}.zv-dot.beeline,.zv-op.beeline{--oc:#eab308}.zv-dot.mobiuz,.zv-op.mobiuz{--oc:#dc2626}.zv-dot.uzmobile,.zv-op.uzmobile{--oc:#0ea5e9}
-.zv .zv-dot{background:var(--oc,#94a3b8)}
+.zv-dot{background:var(--oc,#94a3b8)}
 .zv .zv-svod thead th.zv-op{border-top:4px solid var(--oc)}
 .zv .zv-svod .zv-jm{background:#f3f8ff}.zv .zv-svod thead th.zv-jm{background:#cfe2fb}
 .zv .zv-svod tr.tot td{background:#fff2cc;font-weight:700}
@@ -60,5 +60,65 @@
 .zv-tl li{position:relative;display:flex;flex-wrap:wrap;gap:4px 10px;padding:6px 0 6px 10px;color:#14315f;font-size:13.5px}
 .zv-tl li:before{content:"";position:absolute;left:-21px;top:11px;width:11px;height:11px;border-radius:50%;background:#1d6fff;border:2px solid #fff}
 .zv-tl .t{color:#64748b;font-variant-numeric:tabular-nums}.zv-tl .nt{color:#7c2d12}.zv-tl .u{margin-left:auto;color:#1d4ed8;font-weight:600}
-.zv .zv-sub{font-size:12px;color:#475569;margin-top:2px}
+.zv-sub{font-size:12px;color:#475569;margin-top:2px}
 .zv .zv-rep{display:block;max-width:280px}
+/* v2: ixcham svod — ekranga yonboshga cho'zilmasdan sig'adi */
+.zv .zv-svod{table-layout:fixed;width:100%;font-size:12px}
+.zv .zv-svod col.zv-c-name{width:112px}
+.zv .zv-svod th,.zv .zv-svod td{padding:4px 3px;text-align:center}
+.zv .zv-svod thead th{font-size:11px;line-height:1.15;hyphens:manual;cursor:help;overflow:hidden}
+.zv .zv-svod td.l,.zv .zv-svod th.l{min-width:0;text-align:left;padding-left:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zv .zv-svod .cell-link{padding:0}
+.zv .zv-legend{font-size:11.5px;color:#64748b;padding:8px 12px 6px}
+@media (max-width:1100px){.zv .zv-svod{table-layout:auto;min-width:1050px}}
+/* zayavka: operatorlar bo'yicha soni */
+.zv-qty{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px}
+.zv-qty-i{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1.5px solid #d5deec;border-radius:11px;padding:7px 10px;background:#fff;--oc:#94a3b8}
+.zv-qty-i span{font-weight:700;color:#334155;display:flex;align-items:center;gap:2px}
+.zv-qty-i input{width:86px;text-align:right;font-size:16px;font-weight:700;padding:5px 8px;border-radius:8px;border:1px solid #c8d4e6}
+.zv-qty-i.on{border-color:var(--oc);background:color-mix(in srgb,var(--oc) 9%,#fff)}
+.zv-qty-i.ucell{--oc:#7c3aed}.zv-qty-i.beeline{--oc:#eab308}.zv-qty-i.mobiuz{--oc:#dc2626}.zv-qty-i.uzmobile{--oc:#0ea5e9}
+.zv-qty-i i.zv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--oc)}
+@media (max-width:560px){.zv-qty{grid-template-columns:1fr}}
+/* berish: ombordan belgilash */
+.zv-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:8px}
+.zv-pick{border:1.5px solid #d5deec;border-radius:12px;padding:10px;background:#fbfdff}
+.zv-pick.ok{border-color:#16a34a;background:#f4fcf6}
+.zv-pick-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;color:#14315f;font-size:13px}.zv-pick-h .grow{flex:1}
+.zv-pick-h i.zv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.zv-pick-q{width:100%;padding:7px 10px;border-radius:9px;border:1px solid #c8d4e6;font-family:ui-monospace,Consolas,monospace;margin-bottom:6px}
+.zv-pick-list{max-height:300px;overflow:auto;border:1px solid #e2e8f0;border-radius:9px;background:#fff}
+.zv-pick-list label{display:flex;align-items:center;gap:8px;padding:4px 10px;border-bottom:1px solid #eef2f7;font-size:13px;cursor:pointer}
+.zv-pick-list label.on{background:#e8f5ec}.zv-pick-list label small{margin-left:auto}
+.zv-pick-empty{padding:10px;text-align:center}
+.zv-green{color:#15803d!important;font-weight:700}
+.zv-range{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 4px;color:#14315f}
+.zv-range-t{display:inline-flex;align-items:center;gap:5px;font-weight:600;font-size:13px}
+.zv-range input{flex:1;min-width:200px;padding:7px 10px;border-radius:9px;border:1px solid #c8d4e6;font-family:ui-monospace,Consolas,monospace}
+/* zayavkalar jadvali */
+.zv .zv-reqs th.zv-op{border-top:4px solid var(--oc)}
+.zv .zv-orig{margin-left:5px;font-size:11px}
+.zv-fak{display:inline-flex;gap:8px;align-items:center}.zv-fak .cell-link{display:inline-flex;align-items:center;gap:3px}
+.zv-lines{display:inline-flex;gap:10px;flex-wrap:wrap}.zv-ln{display:inline-flex;align-items:center;gap:3px}.zv-ln s{margin-left:3px;font-size:11px}
+.zv-mt{margin-top:8px}.zv-mb{margin-bottom:12px}
+.zv-prog{height:8px;border-radius:9px;background:#e2e8f0;overflow:hidden}.zv-prog i{display:block;height:100%;background:#1d6fff}
+/* ombor qoldig'i */
+.zv .zv-kpi.op small{display:flex;align-items:center}.zv .zv-kpi.op{--kc:var(--oc)}
+.zv .zv-kpi.op.ucell{--oc:#7c3aed}.zv .zv-kpi.op.beeline{--oc:#eab308}.zv .zv-kpi.op.mobiuz{--oc:#dc2626}.zv .zv-kpi.op.uzmobile{--oc:#0ea5e9}
+.zv .zv-kpi.op.zero b{color:#b91c1c}
+/* sozlamalar va imzo */
+.zv-set{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:14px;align-items:start}
+@media (max-width:1000px){.zv-set{grid-template-columns:1fr}}
+.zv-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 14px}
+.zv-sign{border:1px dashed #9fbbe6;border-radius:12px;padding:10px 12px;background:#fbfdff;margin:8px 0}
+.zv-sign-h{display:flex;align-items:center;gap:6px;color:#0b2a55;margin-bottom:6px}
+.zv-sign-no{margin-left:auto;font-size:12px;color:#b91c1c;font-weight:700}
+.zv-sign-box{height:84px;display:flex;align-items:center;justify-content:center;border-radius:9px;margin-bottom:8px;
+  background:repeating-conic-gradient(#f1f5f9 0% 25%,#fff 0% 50%) 50%/16px 16px;border:1px solid #e2e8f0}
+.zv-sign-box img{max-height:76px;max-width:95%}
+.zv-sign-a{display:flex;gap:6px;margin-bottom:4px}
+.ud-sign{margin-top:14px;max-width:520px}
+.zv .zv-reqs td.l,.zv .zv-reqs th.l{min-width:0}
+.zv .zv-reqs td.zv-note{max-width:220px;white-space:nowrap}
+.zv .zv-reqs td.zv-who small{display:block;font-size:11.5px}
+.zv .zv-reqs td.zv-acts{min-width:150px}

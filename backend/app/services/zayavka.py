@@ -1,8 +1,10 @@
 """Zayavkalar (SIM kartalar) bo'limi — butun mantiq.
 
-Jarayon: tuman zayavka beradi (operator + soni) → markaz omborga kirim qiladi (ICCID — kartadagi shtrix-kod ostidagi raqam)
-→ zayavka bo'yicha SIMlarni tumanga beradi (to'liq yoki qisman; zayavkasiz berilmaydi) → tuman SIMni 12 xonali qurilma
-raqamiga bog'laydi (o'rnatish). Buzilgan / yo'qolgan SIMni tuman xabar qiladi, markaz tasdiqlaydi.
+Jarayon: tuman zayavka beradi (bir zayavkada 4 ta operatorgacha, har biriga soni) → markaz omborga kirim qiladi (ICCID —
+kartadagi shtrix-kod ostidagi raqam) → zayavkani faqat TO'LIQ beradi (ombordagi SIMlar ro'yxatidan belgilab; qisman berish
+yo'q, markaz faqat sonni kamaytira oladi) → hisob varaq faktura (PDF) avtomatik shakllanadi → tuman imzolangan fakturani
+yuklaydi («Imzo kutilmoqda» → «Yakunlandi») → tuman SIMni 12 xonali qurilma raqamiga bog'laydi (o'rnatish).
+Buzilgan / yo'qolgan SIMni tuman xabar qiladi, markaz tasdiqlaydi.
 
 SIM holatlari: stock (omborda) → issued (tumanga berilgan, o'rnatilmagan) → installed (o'rnatilgan);
 yakuniy: broken / lost / blocked. Har bir amal zv_events ga kim va qachon bajargani bilan yoziladi.
@@ -16,18 +18,19 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..models import District, ZvEvent, ZvReceipt, ZvRequest, ZvSim
+from ..models import District, User, ZvEvent, ZvReceipt, ZvReqLine, ZvRequest, ZvSim
 
 OPERS = {"ucell": "Ucell", "beeline": "Beeline", "mobiuz": "Mobiuz", "uzmobile": "Uzmobile"}
 STATUS = {"stock": "Omborda", "issued": "Tumanga berilgan (o'rnatilmagan)", "installed": "O'rnatilgan",
           "broken": "Buzilgan", "lost": "Yo'qolgan", "blocked": "Bloklangan"}
-REQ_STATUS = {"new": "Yangi", "partial": "Qisman berildi", "done": "Bajarildi", "closed": "Yopildi (qisman)",
-              "cancel": "Bekor qilindi"}
+REQ_STATUS = {"new": "Yangi", "sign": "Imzo kutilmoqda", "done": "Yakunlandi", "cancel": "Bekor qilindi"}
 ACTIONS = {"receive": "Omborga kirim", "issue": "Tumanga berildi", "install": "O'rnatildi", "move": "Boshqa qurilmaga ko'chirildi",
            "uninstall": "Demontaj (qurilmadan olindi)", "report": "Tuman xabari", "unreport": "Xabar qaytarib olindi",
            "confirm": "Markaz tasdiqladi", "reject": "Markaz rad etdi", "block": "Bloklandi", "return": "Omborga qaytarildi",
-           "delete": "Ombordan o'chirildi"}
-ACTIVE = ("new", "partial")
+           "delete": "Ombordan o'chirildi", "req_new": "Zayavka ochildi", "req_reduce": "Zayavka soni kamaytirildi",
+           "req_cancel": "Zayavka bekor qilindi", "req_issue": "Zayavka berildi (faktura)", "req_signed": "Imzolangan faktura yuklandi"}
+ACTIVE = ("new",)
+GIVEN = ("sign", "done")                                            # berilgan zayavkalar
 OWNED = ("issued", "installed", "broken", "lost", "blocked")      # tumanga berilgan (omborga qaytarilmagan) SIMlar
 AGE = ((7, "a1"), (30, "a2"), (None, "a3"))                         # o'rnatilmaganlar: 0–7, 8–30, 30+ kun
 MAX_BATCH = 5000
@@ -125,14 +128,15 @@ def svod(db: Session, allowed: set[int] | None) -> dict:
     def cell(did, op):
         return cells.setdefault((did, op), _empty())
 
-    for did, op, st, qty, iss in db.execute(select(ZvRequest.district_id, ZvRequest.oper, ZvRequest.status, ZvRequest.qty,
-                                                   ZvRequest.issued)):
-        if did not in ids:
+    for did, op, st, qty in db.execute(select(ZvRequest.district_id, ZvReqLine.oper, ZvRequest.status, ZvReqLine.qty)
+                                       .join(ZvRequest, ZvRequest.id == ZvReqLine.request_id)
+                                       .where(ZvRequest.status != "cancel", ZvReqLine.qty > 0)):
+        if did not in ids or op not in OPERS:
             continue
         c = cell(did, op)
-        c["req"] += qty if st in ("new", "partial", "done") else iss if st == "closed" else 0
+        c["req"] += qty
         if st in ACTIVE:
-            c["wait"] += max(0, qty - iss)
+            c["wait"] += qty
     for did, op, st, n, pend in db.execute(
             select(ZvSim.district_id, ZvSim.oper, ZvSim.status, func.count(), func.count(ZvSim.report_kind))
             .where(ZvSim.status.in_(OWNED)).group_by(ZvSim.district_id, ZvSim.oper, ZvSim.status)):
@@ -175,13 +179,34 @@ def svod(db: Session, allowed: set[int] | None) -> dict:
 
 
 # ----------------------------------------------------------------------------- zayavkalar
-def req_out(r: ZvRequest, names: dict[int, str]) -> dict:
+def _lines(db: Session, rids) -> dict[int, dict[str, ZvReqLine]]:
+    out: dict[int, dict[str, ZvReqLine]] = {}
+    rids = list(rids)
+    for i in range(0, len(rids), 1000):
+        for ln in db.scalars(select(ZvReqLine).where(ZvReqLine.request_id.in_(rids[i:i + 1000]))):
+            out.setdefault(ln.request_id, {})[ln.oper] = ln
+    return out
+
+
+def _fnames(db: Session, users) -> dict[str, str]:
+    users = {u for u in users if u}
+    if not users:
+        return {}
+    return {u: (f or "").strip() or u for u, f in db.execute(select(User.username, User.full_name).where(User.username.in_(users)))}
+
+
+def req_out(r: ZvRequest, lines: dict[str, ZvReqLine], names: dict[int, str], fn: dict[str, str] | None = None) -> dict:
+    iso = lambda v: v.isoformat() if v else None  # noqa: E731
+    ls = {op: {"qty": ln.qty, "orig": ln.orig_qty, "issued": ln.issued} for op, ln in lines.items() if ln.qty or ln.orig_qty}
     return {"id": r.id, "district_id": r.district_id, "district": names.get(r.district_id, r.district_name),
-            "oper": r.oper, "oper_name": OPERS.get(r.oper, r.oper), "qty": r.qty, "issued": r.issued,
-            "left": max(0, r.qty - r.issued) if r.status in ACTIVE else 0, "status": r.status,
-            "status_name": REQ_STATUS.get(r.status, r.status), "note": r.note, "created_by": r.created_by,
-            "created_at": r.created_at.isoformat() if r.created_at else None, "closed_by": r.closed_by,
-            "closed_at": r.closed_at.isoformat() if r.closed_at else None, "close_reason": r.close_reason}
+            "lines": ls, "opers": [op for op in OPERS if ls.get(op, {}).get("qty")],
+            "qty": r.qty, "issued": r.issued, "reduced": any(v["qty"] < v["orig"] for v in ls.values()),
+            "status": r.status, "status_name": REQ_STATUS.get(r.status, r.status), "note": r.note,
+            "created_by": r.created_by, "created_name": r.taker_name or (fn or {}).get(r.created_by, r.created_by),
+            "created_at": iso(r.created_at), "closed_by": r.closed_by,
+            "closed_at": iso(r.closed_at), "close_reason": r.close_reason, "issued_at": iso(r.issued_at),
+            "issued_by": r.issued_by, "giver_name": r.giver_name, "taker_name": r.taker_name, "faktura_no": r.faktura_no,
+            "signed": bool(r.signed_path), "signed_by": r.signed_by, "signed_at": iso(r.signed_at)}
 
 
 def list_requests(db: Session, allowed: set[int] | None, status: str = "", district_id: int | None = None,
@@ -192,30 +217,58 @@ def list_requests(db: Session, allowed: set[int] | None, status: str = "", distr
     if district_id:
         q = q.where(ZvRequest.district_id == district_id)
     if oper:
-        q = q.where(ZvRequest.oper == oper_key(oper))
+        q = q.where(ZvRequest.id.in_(select(ZvReqLine.request_id).where(ZvReqLine.oper == oper_key(oper), ZvReqLine.qty > 0)))
     if status == "active":
-        q = q.where(ZvRequest.status.in_(ACTIVE))
+        q = q.where(ZvRequest.status.in_(("new", "sign")))
     elif status:
         q = q.where(ZvRequest.status == status)
     names = dnames(db)
-    return [req_out(r, names) for r in db.scalars(q.order_by(ZvRequest.id.desc()).limit(5000))]
+    reqs = db.scalars(q.order_by(ZvRequest.id.desc()).limit(5000)).all()
+    lines = _lines(db, [r.id for r in reqs])
+    fn = _fnames(db, {r.created_by for r in reqs})
+    return [req_out(r, lines.get(r.id, {}), names, fn) for r in reqs]
 
 
-def create_request(db: Session, user: str, allowed: set[int] | None, district_id: int, oper: str, qty, note: str) -> ZvRequest:
+def _qtys(raw, need_one: bool = True) -> dict[str, int]:
+    """{operator: soni}; bo'sh / 0 — shu operator olinmaydi. Jami kamida 1 ta."""
+    if not isinstance(raw, dict):
+        raise HTTPException(400, "Operatorlar bo'yicha sonlar kerak")
+    out = {}
+    for k, v in raw.items():
+        op = oper_key(k)
+        if v in (None, ""):
+            v = 0
+        try:
+            n = int(v)
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"{OPERS[op]}: soni noto'g'ri") from None
+        if not 0 <= n <= 10000:
+            raise HTTPException(400, f"{OPERS[op]}: soni 0 dan 10 000 gacha bo'lishi kerak")
+        out[op] = n
+    if need_one and sum(out.values()) < 1:
+        raise HTTPException(400, "Zayavkada kamida 1 ta SIM karta bo'lishi kerak")
+    return out
+
+
+def _req_event(db: Session, r: ZvRequest, action: str, user: str, note: str = "") -> None:
+    db.add(ZvEvent(sim_id=None, iccid="", action=action, from_status=None, to_status=r.status, district_id=r.district_id,
+                   request_id=r.id, username=user, at=datetime.now(), note=_txt(note, 300)))
+
+
+def create_request(db: Session, user: str, allowed: set[int] | None, district_id: int, qtys, note: str) -> ZvRequest:
     check_district(allowed, district_id)
     d = db.get(District, district_id)
     if not d or not d.active:
         raise HTTPException(400, "Tuman topilmadi yoki faol emas")
-    try:
-        qty = int(qty)
-    except (TypeError, ValueError):
-        raise HTTPException(400, "Soni noto'g'ri") from None
-    if not 1 <= qty <= 10000:
-        raise HTTPException(400, "Soni 1 dan 10 000 gacha bo'lishi kerak")
-    r = ZvRequest(district_id=d.id, district_name=d.name, oper=oper_key(oper), qty=qty, issued=0, status="new",
+    q = {op: n for op, n in _qtys(qtys).items() if n > 0}
+    r = ZvRequest(district_id=d.id, district_name=d.name, oper="", qty=sum(q.values()), issued=0, status="new",
                   note=_txt(note, 500), created_by=user, created_at=datetime.now())
     db.add(r)
     db.flush()
+    for op in OPERS:
+        if op in q:
+            db.add(ZvReqLine(request_id=r.id, oper=op, qty=q[op], orig_qty=q[op], issued=0))
+    _req_event(db, r, "req_new", user, ", ".join(f"{OPERS[op]}: {q[op]}" for op in OPERS if op in q))
     return r
 
 
@@ -226,25 +279,46 @@ def _req(db: Session, rid: int, allowed: set[int] | None) -> ZvRequest:
     return r
 
 
+def one_request(db: Session, r: ZvRequest) -> dict:
+    return req_out(r, _lines(db, [r.id]).get(r.id, {}), dnames(db), _fnames(db, {r.created_by}))
+
+
 def cancel_request(db: Session, user: str, allowed: set[int] | None, rid: int, reason: str) -> ZvRequest:
     r = _req(db, rid, allowed)
     if r.status not in ACTIVE:
-        raise HTTPException(400, "Zayavka faol emas")
-    if r.issued:
-        raise HTTPException(400, "Zayavka bo'yicha SIM berilgan — bekor qilib bo'lmaydi, uni markaz «Yopish» orqali yakunlaydi")
+        raise HTTPException(400, "Faqat hali berilmagan (yangi) zayavkani bekor qilish mumkin")
     r.status, r.closed_by, r.closed_at, r.close_reason = "cancel", user, datetime.now(), _txt(reason, 300)
+    _req_event(db, r, "req_cancel", user, r.close_reason or "")
     return r
 
 
-def close_request(db: Session, user: str, rid: int, reason: str) -> ZvRequest:
+def reduce_request(db: Session, user: str, rid: int, qtys, reason: str) -> ZvRequest:
+    """Markaz zayavka sonini faqat kamaytira oladi (sababi bilan, tarixda qoladi). Hammasini 0 qilish — bekor qilish."""
     r = _req(db, rid, None)
     if r.status not in ACTIVE:
-        raise HTTPException(400, "Zayavka faol emas")
-    if not r.issued:
-        raise HTTPException(400, "Hali SIM berilmagan — zayavkani bekor qiling")
-    if not _txt(reason, 300):
-        raise HTTPException(400, "Yopish sababini yozing")
-    r.status, r.closed_by, r.closed_at, r.close_reason = "closed", user, datetime.now(), _txt(reason, 300)
+        raise HTTPException(400, "Faqat hali berilmagan zayavka sonini o'zgartirish mumkin")
+    reason = _txt(reason, 250)
+    if not reason:
+        raise HTTPException(400, "Kamaytirish sababini yozing")
+    lines = _lines(db, [r.id]).get(r.id, {})
+    new = _qtys(qtys, need_one=False)
+    changes = []
+    for op, n in new.items():
+        ln = lines.get(op)
+        cur = ln.qty if ln else 0
+        if n > cur:
+            raise HTTPException(400, f"{OPERS[op]}: sonni faqat kamaytirish mumkin (hozir {cur} ta)")
+        if n < cur:
+            changes.append((ln, cur, n))
+    if not changes:
+        raise HTTPException(400, "Hech bir son kamaytirilmadi")
+    total = sum(ln.qty for ln in lines.values()) - sum(c - n for _ln, c, n in changes)
+    if total < 1:
+        raise HTTPException(400, "Zayavkada kamida 1 ta SIM qolishi kerak — butunlay kerak bo'lmasa, zayavkani bekor qiling")
+    for ln, _c, n in changes:
+        ln.qty = n
+    r.qty = total
+    _req_event(db, r, "req_reduce", user, "; ".join(f"{OPERS[ln.oper]}: {c} → {n}" for ln, c, n in changes) + f". Sabab: {reason}")
     return r
 
 
@@ -253,46 +327,90 @@ def request_detail(db: Session, allowed: set[int] | None, rid: int) -> dict:
     if not r or (allowed is not None and r.district_id not in allowed):
         raise HTTPException(404, "Zayavka topilmadi")
     names = dnames(db)
-    sims = db.scalars(select(ZvSim).where(ZvSim.request_id == rid).order_by(ZvSim.issued_at, ZvSim.id)).all()
-    return {**req_out(r, names), "sims": [sim_out(s, names) for s in sims]}
+    sims = db.scalars(select(ZvSim).where(ZvSim.request_id == rid).order_by(ZvSim.oper, ZvSim.iccid)).all()
+    evs = db.scalars(select(ZvEvent).where(ZvEvent.request_id == rid, ZvEvent.sim_id.is_(None), ZvEvent.iccid == "")
+                     .order_by(ZvEvent.at, ZvEvent.id)).all()
+    return {**one_request(db, r), "sims": [sim_out(s, names) for s in sims], "events": [ev_out(e, names) for e in evs]}
 
 
-def issue(db: Session, user: str, rid: int, raw) -> dict:
-    """Zayavka bo'yicha berish: hammasi to'g'ri bo'lsa beriladi, aks holda hech biri (ok=False va xatolar ro'yxati)."""
+def full_name(db: Session, username: str | None) -> str:
+    if not username:
+        return ""
+    u = db.scalar(select(User).where(User.username == username))
+    return (u.full_name or "").strip() or username if u else username
+
+
+def stock_summary(db: Session) -> dict[str, int]:
+    out = {op: 0 for op in OPERS}
+    for op, n in db.execute(select(ZvSim.oper, func.count()).where(ZvSim.status == "stock").group_by(ZvSim.oper)):
+        out[op] = n
+    return out
+
+
+def stock_list(db: Session, oper: str) -> list[dict]:
+    """Berish oynasi uchun: shu operatorning omborda turgan SIMlari (ICCID tartibida — ketma-ket raqamlar)."""
+    op = oper_key(oper)
+    docs = {i: n for i, n in db.execute(select(ZvReceipt.id, ZvReceipt.doc_no))}
+    return [{"id": s.id, "iccid": s.iccid, "receipt_id": s.receipt_id, "doc_no": docs.get(s.receipt_id, "")}
+            for s in db.scalars(select(ZvSim).where(ZvSim.status == "stock", ZvSim.oper == op).order_by(ZvSim.iccid).limit(MAX_BATCH))]
+
+
+def issue(db: Session, user: str, rid: int, picks) -> dict:
+    """Zayavkani TO'LIQ berish: har operator bo'yicha aynan so'ralgan sondagi ombordagi SIM. Hammasi to'g'ri bo'lsa
+    beriladi, aks holda hech biri (ok=False va xatolar). Muvaffaqiyatda zayavka «Imzo kutilmoqda» bo'ladi."""
     r = _req(db, rid, None)
     if r.status not in ACTIVE:
-        raise HTTPException(400, "Zayavka faol emas — berib bo'lmaydi")
-    iccids = _uniq_iccids(raw)
-    if not iccids:
-        raise HTTPException(400, "SIM raqamlarini kiriting")
-    errors = []
-    seen = set()
-    for x in iccids:
-        if x in seen:
-            errors.append({"iccid": x, "error": "Ro'yxatda takrorlangan"})
-        seen.add(x)
-    left = r.qty - r.issued
-    if len(seen) > left:
-        errors.append({"iccid": "", "error": f"Zayavka qoldig'i {left} ta, siz {len(seen)} ta kiritdingiz"})
-    sims = {s.iccid: s for s in db.scalars(select(ZvSim).where(ZvSim.iccid.in_(seen)).with_for_update())}
-    for x in sorted(seen):
-        s = sims.get(x)
-        if not s:
-            errors.append({"iccid": x, "error": "Omborda yo'q (avval kirim qiling)"})
-        elif s.status != "stock":
-            errors.append({"iccid": x, "error": f"Omborda emas: {STATUS.get(s.status, s.status)}"})
-        elif s.oper != r.oper:
-            errors.append({"iccid": x, "error": f"Operator mos emas: {OPERS[s.oper]} (zayavka — {OPERS[r.oper]})"})
+        raise HTTPException(400, "Zayavka allaqachon berilgan yoki bekor qilingan")
+    if not isinstance(picks, dict):
+        raise HTTPException(400, "SIM raqamlari operatorlar bo'yicha kerak")
+    lines = {op: ln for op, ln in _lines(db, [r.id]).get(r.id, {}).items() if ln.qty > 0}
+    errors, chosen, seen = [], {}, set()
+    for k in picks:
+        if oper_key(k) not in lines and _uniq_iccids(picks[k]):
+            errors.append({"iccid": "", "error": f"{OPERS[oper_key(k)]} zayavkada yo'q"})
+    for op, ln in lines.items():
+        ids = _uniq_iccids(picks.get(op) or [])
+        for x in ids:
+            if x in seen:
+                errors.append({"iccid": x, "error": "Ro'yxatda takrorlangan"})
+            seen.add(x)
+        if len(set(ids)) != ln.qty:
+            errors.append({"iccid": "", "error": f"{OPERS[op]}: {ln.qty} ta kerak, {len(set(ids))} ta tanlangan (qisman berish mumkin emas)"})
+        chosen[op] = sorted(set(ids))
+    sims = {s.iccid: s for s in db.scalars(select(ZvSim).where(ZvSim.iccid.in_(seen)).with_for_update())} if seen else {}
+    for op, ids in chosen.items():
+        for x in ids:
+            s = sims.get(x)
+            if not s:
+                errors.append({"iccid": x, "error": "Omborda yo'q (avval kirim qiling)"})
+            elif s.status != "stock":
+                errors.append({"iccid": x, "error": f"Omborda emas: {STATUS.get(s.status, s.status)}"})
+            elif s.oper != op:
+                errors.append({"iccid": x, "error": f"Operator mos emas: {OPERS[s.oper]} ({OPERS[op]} kerak)"})
     if errors:
         return {"ok": False, "message": "SIMlar berilmadi: xatolarni tuzating", "errors": errors}
     t = datetime.now()
-    for x in sorted(seen):
-        s = sims[x]
-        s.status, s.district_id, s.request_id, s.issued_at, s.issued_by, s.updated_at = "issued", r.district_id, r.id, t, user, t
-        _event(db, s, "issue", user, "stock", f"Zayavka №{r.id}")
-    r.issued += len(seen)
-    r.status = "done" if r.issued >= r.qty else "partial"
-    return {"ok": True, "issued": len(seen), "request": req_out(r, dnames(db))}
+    for op, ids in chosen.items():
+        for x in ids:
+            s = sims[x]
+            s.status, s.district_id, s.request_id, s.issued_at, s.issued_by, s.updated_at = "issued", r.district_id, r.id, t, user, t
+            _event(db, s, "issue", user, "stock", f"Zayavka №{r.id}")
+        lines[op].issued = len(ids)
+    r.issued = sum(len(v) for v in chosen.values())
+    r.status, r.issued_at, r.issued_by = "sign", t, user
+    r.giver_name, r.taker_name = full_name(db, user), full_name(db, r.created_by)
+    _req_event(db, r, "req_issue", user, ", ".join(f"{OPERS[op]}: {len(v)}" for op, v in chosen.items()))
+    return {"ok": True, "issued": r.issued, "request": r}
+
+
+def attach_signed(db: Session, user: str, allowed: set[int] | None, rid: int, rel: str) -> ZvRequest:
+    r = _req(db, rid, allowed)
+    if r.status not in GIVEN:
+        raise HTTPException(400, "Imzolangan faktura faqat berilgan zayavkaga yuklanadi")
+    replaced = bool(r.signed_path)
+    r.signed_path, r.signed_by, r.signed_at, r.status = rel, user, datetime.now(), "done"
+    _req_event(db, r, "req_signed", user, "almashtirildi" if replaced else "")
+    return r
 
 
 # ----------------------------------------------------------------------------- ombor (kirim)
@@ -300,7 +418,6 @@ def check(db: Session, raw, mode: str, rid: int | None = None) -> list[dict]:
     """Skaner oynasi uchun oldindan tekshiruv: har raqam — ok / warn / error va izoh."""
     iccids = _uniq_iccids(raw)
     sims = {s.iccid: s for s in db.scalars(select(ZvSim).where(ZvSim.iccid.in_(set(iccids))))} if iccids else {}
-    r = db.get(ZvRequest, rid) if rid else None
     out, seen = [], set()
     for x in iccids:
         item = {"iccid": x, "state": "ok", "msg": ""}
@@ -319,8 +436,6 @@ def check(db: Session, raw, mode: str, rid: int | None = None) -> list[dict]:
                 item.update(state="error", msg="Omborda yo'q")
             elif s.status != "stock":
                 item.update(state="error", msg=STATUS.get(s.status, s.status))
-            elif r and s.oper != r.oper:
-                item.update(state="error", msg=f"Operator: {OPERS[s.oper]}")
             else:
                 item["msg"] = OPERS[s.oper]
         seen.add(x)
@@ -707,13 +822,16 @@ def sims_rows(items: list[dict]) -> list[list]:
             for s in items]
 
 
-REQ_HEAD = [("№", 7), ("Tuman", 18), ("Operator", 11), ("Soni", 8), ("Berilgan", 9), ("Qoldiq", 8), ("Holat", 16),
-            ("Izoh", 30), ("Kim ochgan", 14), ("Qachon", 16), ("Yopgan / bekor qilgan", 16), ("Qachon", 16), ("Sababi", 30)]
+REQ_HEAD = [("№", 7), ("Tuman", 18), ("Ucell", 8), ("Beeline", 8), ("Mobiuz", 8), ("Uzmobile", 9), ("Jami", 8),
+            ("Holat", 16), ("Faktura №", 10), ("Izoh", 30), ("Zayavka bergan", 16), ("Qachon", 16), ("Bergan", 16),
+            ("Qachon", 16), ("Imzolangan faktura", 18), ("Bekor qilgan / sababi", 30)]
 
 
 def req_rows(items: list[dict]) -> list[list]:
-    return [[r["id"], r["district"], r["oper_name"], r["qty"], r["issued"], r["left"], r["status_name"], r["note"], r["created_by"],
-             _dtx(r["created_at"]), r["closed_by"] or "", _dtx(r["closed_at"]), r["close_reason"] or ""] for r in items]
+    return [[r["id"], r["district"], *[r["lines"].get(op, {}).get("qty") or "" for op in OPERS], r["qty"], r["status_name"],
+             r["faktura_no"] or "", r["note"], r["created_name"], _dtx(r["created_at"]), r["giver_name"] or r["issued_by"] or "",
+             _dtx(r["issued_at"]), (f"{r['signed_by']}, {_dtx(r['signed_at'])}" if r["signed"] else ""),
+             (f"{r['closed_by']}: {r['close_reason'] or ''}" if r["status"] == "cancel" else "")] for r in items]
 
 
 EV_HEAD = [("Vaqt", 16), ("ICCID", 24), ("Amal", 26), ("Yangi holat", 20), ("Tuman", 18), ("Zayavka №", 10),

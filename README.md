@@ -278,3 +278,14 @@ Mustaqil bo'lim: boshqa bo'limlar (jumladan «Aloqa operatorlari», `op_*`) jadv
 - **Excel:** svod, zayavkalar, SIM kartalar (kim/qachon bergan va o'rnatgan), tarix.
 - **Ruxsatlar** (guruh «Zayavkalar»): `zv.view`, `zv.download`, `zv.request`, `zv.install`, `zv.stock` (omborga kirim), `zv.issue` (berish, yopish, qaytarish), `zv.confirm` (buzilgan/yo'qolganni tasdiqlash, bloklash). **Tuman rahbari** roli o'z tumani bo'yicha ko'radi, yuklab oladi, **zayavka beradi va o'rnatishni kiritadi** (`perms.TUMAN_INPUT` — faqat shu bo'limda; boshqa bo'limlarda avvalgidek faqat ko'radi). Rahbar — faqat ko'rish va Excel. Sadmin — hammasi; adminga `zv.stock` / `zv.issue` / `zv.confirm` ni sadmin beradi yoki olib qo'yadi.
 - Jadvallar: `zv_requests`, `zv_receipts`, `zv_sims`, `zv_events` (migratsiya `0012_zayavka`, `deploy.sh` da avtomatik). Kod: `services/zayavka.py`, `routers/zayavka.py`, `pages/Zayavka.jsx`, `styles/20-zayavka.css`, testlar `tests/test_zayavka.py`.
+
+## v24 — Zayavkalar: ko'p operatorli zayavka, to'liq berish va hisob varaq faktura
+- **Bitta zayavkada 4 ta operatorgacha:** har operatorga soni (0 yoki bo'sh — olinmaydi, jami kamida 1 ta). Qatorlar `zv_req_lines` da; eski zayavkalar migratsiyada avtomatik o'tkaziladi.
+- **Qisman berish olib tashlandi:** markaz zayavkani faqat **to'liq** beradi — ombordagi SIMlar ro'yxatidan belgilab («Avtomatik tanlash» ketma-ket N tasini belgilaydi, qidiruv/skaner ham ishlaydi). Omborda yetmasa markaz sonni **faqat kamaytiradi** (sababi majburiy, tarixda qoladi).
+- **Zayavka holatlari:** Yangi → Imzo kutilmoqda (berildi, faktura shakllandi) → Yakunlandi (imzolangan faktura yuklandi) · Bekor qilindi.
+- **Hisob varaq faktura (PDF):** berishda avtomatik, raqami sozlamadagi sondan boshlab o'sib boradi; ta'minotchi, bo'lim nomi, rahbar F.I.Sh. va imzosi, «{tuman} TETK», ICC ro'yxati, operatorlar bo'yicha «Jami / Shundan», berib yuboruvchi (login egasining F.I.Sh. va imzosi) va olib ketuvchi (zayavka bergan xodimning F.I.Sh.). Fayl `data/zayavka/faktura/` da saqlanadi.
+- **Imzolangan faktura:** zayavka bergan tuman rahbari (yoki sadmin) imzolangan nusxani PDF (2 MB gacha) qilib yuklaydi, almashtirish mumkin (`data/zayavka/signed/`).
+- **Imzolar:** xodim imzosi — «Mening profilim» yoki Xodimlar → xodim (sadmin); rahbar imzosi — Zayavkalar → Sozlamalar. Oq fon avtomatik shaffof qilinadi. Imzosi yo'q admin/sadmin SIM bera olmaydi va fakturani ocha olmaydi; rahbar va tuman rahbariga imzo kerak emas.
+- **Ombor:** har operator bo'yicha omborda qolgan SIMlar soni; kirimda raqamlar **oralig'i** (birinchi va oxirgi ICC — qolganini tizim o'zi yaratadi).
+- **Svod** ixcham: ekranga sig'adi (qisqa sarlavhalar, to'liq nomi sichqoncha ustida).
+- Yangi ruxsat `zv.settings` (faktura sozlamalari). Migratsiya `0013_zayavka_faktura`. Kod: `services/zv_faktura.py`, `pages/ZvSign.jsx`.
