@@ -642,3 +642,82 @@ class GenFile(Base):
     info: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     stored: Mapped[str | None] = mapped_column(String(300), nullable=True)  # data_dir ga nisbatan yo'l
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+# ----------------------------------------------------------------------------- Zayavkalar (SIM kartalar) bo'limi
+# Mustaqil bo'lim: boshqa bo'limlar (Aloqa operatorlari — op_*) jadvallariga tegmaydi. Tuman — districts.id (FK emas:
+# tuman o'chirilsa ham tarix saqlanadi, nomi district_name da qoladi).
+class ZvRequest(Base):
+    """Tuman zayavkasi: qaysi operatordan nechta SIM kerak. Markaz to'liq/qisman beradi, yopadi yoki bekor qiladi."""
+    __tablename__ = "zv_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    district_id: Mapped[int] = mapped_column(Integer, index=True)
+    district_name: Mapped[str] = mapped_column(String(80), default="")
+    oper: Mapped[str] = mapped_column(String(10))                       # ucell|beeline|mobiuz|uzmobile
+    qty: Mapped[int] = mapped_column(Integer)
+    issued: Mapped[int] = mapped_column(Integer, default=0)             # shu zayavka bo'yicha berilgan SIMlar soni
+    status: Mapped[str] = mapped_column(String(10), default="new")      # new|partial|done|closed|cancel
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    closed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    close_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    __table_args__ = (Index("ix_zv_req_st", "status", "district_id", "oper"),)
+
+
+class ZvReceipt(Base):
+    """Markaziy omborga kirim: operatordan olingan SIMlar partiyasi."""
+    __tablename__ = "zv_receipts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    oper: Mapped[str] = mapped_column(String(10))
+    doc_no: Mapped[str] = mapped_column(String(60), default="")
+    doc_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    qty: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ZvSim(Base):
+    """Bitta SIM karta (ICCID — kartadagi shtrix-kod ostidagi raqam). device_no faqat o'rnatilgan holatda to'ldiriladi
+    (yagona: bitta qurilmada bitta faol SIM); oxirgi qurilma last_device da qoladi."""
+    __tablename__ = "zv_sims"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    iccid: Mapped[str] = mapped_column(String(22), unique=True)
+    oper: Mapped[str] = mapped_column(String(10))
+    receipt_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(10), default="stock")    # stock|issued|installed|broken|lost|blocked
+    district_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    request_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    issued_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    device_no: Mapped[str | None] = mapped_column(String(12), nullable=True, unique=True)
+    last_device: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
+    installed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    installed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Tuman xabari (buzilgan / yo'qolgan) — markaz tasdiqlaguncha holat o'zgarmaydi
+    report_kind: Mapped[str | None] = mapped_column(String(8), nullable=True)      # broken|lost
+    report_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    report_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    report_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    __table_args__ = (Index("ix_zv_sim_scope", "status", "district_id", "oper"),)
+
+
+class ZvEvent(Base):
+    """SIM tarixi: har bir amal kim va qachon bajargani bilan."""
+    __tablename__ = "zv_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sim_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    iccid: Mapped[str] = mapped_column(String(22), index=True)
+    action: Mapped[str] = mapped_column(String(12))
+    from_status: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    district_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    request_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    device_no: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    username: Mapped[str] = mapped_column(String(64), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    note: Mapped[str] = mapped_column(String(300), default="")

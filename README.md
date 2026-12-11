@@ -265,3 +265,16 @@ Migratsiya `0007_akt` (5 ta jadval) `deploy.sh` da avtomatik bajariladi.
 ## v22 — menyu nomlari va imlo
 - Menyu: «Akt jadvallari» → **Elektron akt**, «Akt dashboardi» → **Dashboard**; «Yo'qotishlar jadvali» → **Yo'qotishlar**, «Yo'qotishlar dashboardi» → **Dashboard**.
 - Imlo: «Axoli» → **Aholi**, «kontsentrator» → **konsentrator**; tutuq belgilari (`‘ ʻ \``) matnlarda bitta `'` ga keltirildi. Tumanlar / Qurilmalar / Harakatlar jurnali — Sozlamalar tablarida; xodim kartochkasi (Umumiy · Sozlamalar · Harakatlar jurnali).
+
+## v23 — «Zayavkalar» bo'limi (SIM kartalar)
+Mustaqil bo'lim: boshqa bo'limlar (jumladan «Aloqa operatorlari», `op_*`) jadvallariga tegmaydi. Menyu: **Zayavkalar** → Svod · Zayavkalar · SIM kartalar · Ombor · Qidiruv (`/zayavkalar/...`).
+
+- **SIM raqami** — kartadagi shtrix-kod ostidagi ICCID (18–20 xona, yagona). Oxirgi nazorat raqami (Luhn) mos kelmasa faqat ogohlantiriladi. USB skaner klaviatura kabi ishlaydi (Enter bilan qo'shiladi); ko'p raqam — nusxa-joylash yoki Excel'dan.
+- **Jarayon:** tuman zayavka beradi (operator + soni) → markaz omborga kirim qiladi (operator, hujjat №, sana, ICCID'lar) → zayavka bo'yicha SIMlarni beradi (to'liq yoki qisman; **zayavkasiz berilmaydi**, operator mos bo'lishi va qoldiqdan oshmasligi shart; xato bo'lsa hech biri berilmaydi) → tuman SIMni **12 xonali** qurilma raqamiga bog'laydi (bitta qurilmada bitta faol SIM).
+- **Zayavka holatlari:** Yangi · Qisman berildi · Bajarildi · Yopildi (qisman bajarilgan, sababi bilan) · Bekor qilindi (faqat hali SIM berilmagan bo'lsa).
+- **SIM holatlari:** Omborda → Tumanga berilgan (o'rnatilmagan) → O'rnatilgan; demontaj, boshqa qurilmaga ko'chirish, omborga qaytarish. **Buzilgan / yo'qolgan** — tuman xabar beradi, holat **markaz tasdiqlaguncha o'zgarmaydi** (tasdiqlash yoki rad etish); markaz SIMni bloklashi mumkin.
+- **Svod (real vaqt):** tuman × operator: zayavka, berilishi kutilmoqda, berilgan, o'rnatilgan, **o'rnatilmagan** (0–7 / 8–30 / 30+ kun), tasdiq kutilmoqda, ombordagi qoldiq. Har so'rovda bazadan hisoblanadi, sahifa har 30 soniyada yangilanadi. Raqamni bossangiz — nomma-nom ro'yxat.
+- **Qidiruv:** ICCID yoki qurilma raqami → hozirgi holat va to'liq tarix (har amalda kim va qachon).
+- **Excel:** svod, zayavkalar, SIM kartalar (kim/qachon bergan va o'rnatgan), tarix.
+- **Ruxsatlar** (guruh «Zayavkalar»): `zv.view`, `zv.download`, `zv.request`, `zv.install`, `zv.stock` (omborga kirim), `zv.issue` (berish, yopish, qaytarish), `zv.confirm` (buzilgan/yo'qolganni tasdiqlash, bloklash). **Tuman rahbari** roli o'z tumani bo'yicha ko'radi, yuklab oladi, **zayavka beradi va o'rnatishni kiritadi** (`perms.TUMAN_INPUT` — faqat shu bo'limda; boshqa bo'limlarda avvalgidek faqat ko'radi). Rahbar — faqat ko'rish va Excel. Sadmin — hammasi; adminga `zv.stock` / `zv.issue` / `zv.confirm` ni sadmin beradi yoki olib qo'yadi.
+- Jadvallar: `zv_requests`, `zv_receipts`, `zv_sims`, `zv_events` (migratsiya `0012_zayavka`, `deploy.sh` da avtomatik). Kod: `services/zayavka.py`, `routers/zayavka.py`, `pages/Zayavka.jsx`, `styles/20-zayavka.css`, testlar `tests/test_zayavka.py`.

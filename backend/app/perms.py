@@ -124,6 +124,21 @@ PERMS = [
     ("op.delete", "Aloqa operatorlari", "Arxivdan o'chirish",
      "Eski yuklash yozuvini (arxivdagi sana jadvalini) o'chiradi; oxirgisini o'chirib bo'lmaydi", "op.view"),
 
+    ("zv.view", "Zayavkalar", "Zayavkalar bo'limini ko'rish",
+     "SIM kartalar svodi, zayavkalar, SIM ro'yxati va qidiruv (tuman rahbari — faqat o'z tumani)", None),
+    ("zv.download", "Zayavkalar", "Excel'ga yuklab olish",
+     "Svod, zayavkalar, SIM kartalar (kim va qachon bergan/o'rnatgan) va tarixni Excel qilib saqlaydi", "zv.view"),
+    ("zv.request", "Zayavkalar", "Zayavka berish",
+     "Tuman uchun operator va soni bo'yicha zayavka ochadi; hali SIM berilmagan zayavkasini bekor qiladi", "zv.view"),
+    ("zv.install", "Zayavkalar", "SIMni qurilmaga o'rnatish",
+     "Tumanga berilgan SIMni 12 xonali qurilma raqamiga bog'laydi, demontaj/ko'chirish qiladi, buzilgan/yo'qolgan deb xabar beradi", "zv.view"),
+    ("zv.stock", "Zayavkalar", "Markaziy omborga kirim",
+     "Operatordan olingan SIMlarni (operator + shtrix-kod raqami) omborga kiritadi, xato kiritilgan (hali berilmagan) SIMni o'chiradi", "zv.view"),
+    ("zv.issue", "Zayavkalar", "Zayavka bo'yicha SIM berish",
+     "Ombordagi SIMlarni zayavka bo'yicha tumanga beradi (to'liq yoki qisman), zayavkani yopadi yoki bekor qiladi, SIMni omborga qaytarib oladi", "zv.view"),
+    ("zv.confirm", "Zayavkalar", "Buzilgan / yo'qolgan SIMni tasdiqlash",
+     "Tuman xabar bergan buzilgan / yo'qolgan SIMni tasdiqlaydi yoki rad etadi, SIMni bloklaydi", "zv.view"),
+
     ("gen.view", "Generatsiya", "Generatsiya bo'limini ko'rish",
      "Ma'lumot yuklash → Generatsiya: ishlar tarixi, holati va jurnalini ko'radi", None),
     ("gen.upload", "Generatsiya", "1-bosqich: xom fayllarni yuklash",
@@ -170,6 +185,11 @@ MODULES = [
     {"key": "op", "title": "Aloqa operatorlari", "scoped": True,
      "view": ["op.view", "op.list", "op.compare"], "download": ["op.download"], "full": [],
      "manage": ["op.upload", "op.delete"]},
+    # tuman_input — Tuman rahbari roliga qo'shimcha beriladigan kiritish ruxsatlari (faqat shu bo'limda)
+    {"key": "zv", "title": "Zayavkalar (SIM kartalar)", "scoped": True,
+     "view": ["zv.view"], "download": ["zv.download"], "full": [],
+     "manage": ["zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm"],
+     "tuman_input": ["zv.request", "zv.install"]},
     {"key": "gen", "title": "Generatsiya (xom hisobotlardan Area/Details)", "scoped": False, "view": [], "download": [], "full": [],
      "manage": ["gen.view", "gen.upload", "gen.run", "gen.apply", "gen.download", "gen.delete"]},
     {"key": "agq", "title": "R-AG: Qashqadaryo AG", "scoped": True,
@@ -191,7 +211,7 @@ MODULES = [
 ROLES = {
     "admin": {"title": "Admin", "hint": "Ruxsatlarni sadmin belgilaydi"},
     "rahbar": {"title": "Rahbar", "hint": "Hamma ma'lumotni ko'radi, tahlil qiladi, solishtiradi va yuklab oladi"},
-    "tuman": {"title": "Tuman rahbari", "hint": "Faqat biriktirilgan tuman(lar) ma'lumotini ko'radi va yuklab oladi"},
+    "tuman": {"title": "Tuman rahbari", "hint": "Faqat biriktirilgan tuman(lar) ma'lumotini ko'radi va yuklab oladi; Zayavkalarda zayavka beradi va SIM o'rnatishni kiritadi"},
 }
 
 
@@ -206,6 +226,9 @@ def _codes(roles_levels: tuple[str, ...], scoped_only: bool) -> set[str]:
 
 
 ROLE_CODES = {"rahbar": _codes(("view", "download", "full"), False), "tuman": _codes(("view", "download"), True)}
+# Tuman rahbari kiritadigan ruxsatlar (masalan, Zayavkalar: zayavka berish va o'rnatish). ROLE_CODES ga qo'shilmaydi —
+# shuning uchun admin Tuman rahbari yaratishi uchun bu ruxsatlarga ega bo'lishi shart emas.
+TUMAN_INPUT = {c for m in MODULES if m.get("scoped") for c in m.get("tuman_input", [])}
 
 
 def effective_codes(user) -> set[str]:
@@ -215,7 +238,7 @@ def effective_codes(user) -> set[str]:
         return set(PERM_CODES)
     role = getattr(user, "role", None) or "admin"
     if role in ROLE_CODES:
-        return set(ROLE_CODES[role])
+        return set(ROLE_CODES[role]) | (TUMAN_INPUT if role == "tuman" else set())
     return set(user.perms or [])
 NEEDS = {p[0]: p[4] for p in PERMS if p[4]}
 
@@ -266,6 +289,12 @@ PRESETS = [
      "codes": ["op.view", "op.list", "op.compare", "op.download", "op.upload"]},
     {"name": "To'liq", "group": "Aloqa operatorlari", "hint": "Yuklovchi + arxivdan o'chirish",
      "codes": ["op.view", "op.list", "op.compare", "op.download", "op.upload", "op.delete"]},
+    {"name": "Ko'ruvchi", "group": "Zayavkalar", "hint": "Svod, zayavkalar, SIM kartalar va qidiruv; Excel yuklab oladi",
+     "codes": ["zv.view", "zv.download"]},
+    {"name": "Ombor", "group": "Zayavkalar", "hint": "Ko'ruvchi + omborga kirim va zayavka bo'yicha SIM berish",
+     "codes": ["zv.view", "zv.download", "zv.stock", "zv.issue"]},
+    {"name": "To'liq", "group": "Zayavkalar", "hint": "Ombor + buzilgan/yo'qolgan SIMni tasdiqlash, zayavka berish va o'rnatish",
+     "codes": ["zv.view", "zv.download", "zv.stock", "zv.issue", "zv.confirm", "zv.request", "zv.install"]},
     {"name": "Ko'ruvchi", "group": "Generatsiya", "hint": "Ishlar tarixi va jurnalini ko'radi",
      "codes": ["gen.view"]},
     {"name": "Operator", "group": "Generatsiya", "hint": "Fayllarni yuklaydi va generatsiya qiladi (bazani yangilamaydi)",
@@ -287,6 +316,8 @@ def validate_catalog() -> list[str]:
     classified = [c for m in MODULES for lv in ("view", "download", "full", "manage") for c in m[lv]]
     errs += [f"{c}: hech qaysi bo'limga (MODULES) biriktirilmagan" for c in codes if c not in classified]
     errs += [f"{c}: MODULES da noma'lum yoki takroriy kod" for c in set(classified) if c not in PERM_CODES or classified.count(c) > 1]
+    for m in MODULES:
+        errs += [f"{c}: tuman_input kodi shu bo'limning manage darajasida emas" for c in m.get("tuman_input", []) if c not in m["manage"]]
     for pr in PRESETS:
         errs += [f"preset {pr['name']}: noma'lum kod {c}" for c in pr["codes"] if c not in PERM_CODES]
     for old, new in list(INHERIT.items()) + [i for g in INHERIT_GROUPS.values() for i in g.items()]:

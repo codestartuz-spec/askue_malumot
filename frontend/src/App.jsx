@@ -20,6 +20,7 @@ const Daily = lazy(() => import('./pages/Daily'))
 const Loss = lazy(() => import('./pages/Loss'))
 const Akt = lazy(() => import('./pages/Akt'))
 const Operators = lazy(() => import('./pages/Operators'))
+const Zayavka = lazy(() => import('./pages/Zayavka'))
 const UserDetail = lazy(() => import('./pages/UserDetail'))
 
 function Guard({ perm, any, sadmin, children }) {
@@ -51,6 +52,12 @@ export default function App() {
           <Route path="/aktlar/jadval" element={<Guard perm="akt.view"><Akt section="jadval" /></Guard>} />
           <Route path="/aktlar/dashboard" element={<Guard perm="akt.analysis"><Akt section="dashboard" /></Guard>} />
           <Route path="/aktlar/sozlamalar" element={<Guard any={['akt.upload', 'akt.settings']}><Akt section="sozlamalar" /></Guard>} />
+          <Route path="/zayavkalar" element={<Navigate to="/zayavkalar/svod" replace />} />
+          <Route path="/zayavkalar/svod" element={<Guard perm="zv.view"><Zayavka section="svod" /></Guard>} />
+          <Route path="/zayavkalar/royxat" element={<Guard perm="zv.view"><Zayavka section="royxat" /></Guard>} />
+          <Route path="/zayavkalar/sim" element={<Guard perm="zv.view"><Zayavka section="sim" /></Guard>} />
+          <Route path="/zayavkalar/ombor" element={<Guard perm="zv.stock"><Zayavka section="ombor" /></Guard>} />
+          <Route path="/zayavkalar/qidiruv" element={<Guard perm="zv.view"><Zayavka section="qidiruv" /></Guard>} />
           <Route path="/tumanlar" element={<Navigate to="/sozlamalar?t=tumanlar" replace />} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
           <Route path="/respublika-dinamikasi" element={<Guard any={['nation.view', 'nation.upload']}><Nation /></Guard>} />
