@@ -296,6 +296,7 @@ class RegApp(Base):
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     username: Mapped[str] = mapped_column(String(64), default="")
     notify: Mapped[str] = mapped_column(String(300), default="")        # natija xabari: yuborildi / xato matni
+    edits: Mapped[str | None] = mapped_column(Text, nullable=True)      # ko'rib chiquvchi tahrirlari (JSON ro'yxat)
 
 
 class TermsVersion(Base):

@@ -1,0 +1,87 @@
+/* v8: Xodimlar (3 tab + rol statistikasi + tumanlar bo'yicha), ariza tahriri va tarixi, svod «Nosozliklar».
+   Oxirgi ulanadigan fayl — oldingi sahifalarning moslashuvchanlik tuzatishlari ham shu yerda. */
+
+/* ---- Xodimlar: rol statistikasi */
+.usr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:14px}
+.usr .usr-add{margin-left:auto}
+.usr-kpi{display:flex;align-items:center;gap:10px;min-width:0;text-align:left;border:1.5px solid #dbe4f1;background:#fff;border-radius:12px;padding:10px 12px;
+  cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s;animation:usrIn .35s ease both}
+.usr-kpi:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(17,45,92,.1)}
+.usr-kpi.total{cursor:default;background:#f6f9fe}.usr-kpi.total:hover{transform:none;box-shadow:none}
+.usr-kpi .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none;background:#eef2f8;color:#34476a}
+.usr-kpi.amber .ic{background:#fff0c2;color:#8a5a00}.usr-kpi.blue .ic{background:#dbe8ff;color:#1d4ed8}
+.usr-kpi.green .ic{background:#dcf7e6;color:#0e7a3a}.usr-kpi.teal .ic{background:#d9f5f2;color:#0b6b64}
+.usr-kpi.on{border-color:var(--gov2);background:#f2f7ff}
+.usr-kpi .tx{display:flex;flex-direction:column;min-width:0}
+.usr-kpi small{font-size:12px;font-weight:700;color:#5b6b82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.usr-kpi b{font-size:22px;line-height:1.15;color:#0b1a33}
+.usr-kpi em{font-style:normal;font-size:11.5px;color:#5b6b82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.usr-kpi em i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.usr-kpi em i.g{background:#16a34a}.usr-kpi em i.r{background:#dc2626}
+@keyframes usrIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---- Xodimlar: tablar */
+.usr-tabs{display:flex;gap:4px;margin-top:14px;border-bottom:2px solid #e3eaf5;overflow-x:auto;scrollbar-width:none}
+.usr-tabs::-webkit-scrollbar{display:none}
+.usr-tab{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:0;background:none;font-weight:700;color:#5b6b82;cursor:pointer;
+  border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;border-radius:8px 8px 0 0}
+.usr-tab:hover{background:#f3f7fd;color:#143a78}
+.usr-tab b{font-size:12px;background:#eef2f8;color:#34476a;border-radius:99px;padding:1px 8px}
+.usr-tab.on{color:var(--gov2);border-bottom-color:var(--gov2)}.usr-tab.on b{background:var(--gov2);color:#fff}
+
+/* ---- Tuman xodimlari: tumanlar bo'yicha */
+.usr-dist{padding:12px 14px;margin-bottom:14px}
+.usr-dist-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;color:var(--gov)}
+.usr-dist-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.ud-chip{display:flex;align-items:center;gap:6px;border:1px solid #d6e0ee;background:#fff;border-radius:9px;padding:6px 9px;cursor:pointer;font-size:13px;color:#24364f;text-align:left}
+.ud-chip span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ud-chip b{min-width:24px;text-align:center;font-size:12px;border-radius:99px;padding:1px 6px;background:#dcf7e6;color:#0e7a3a}
+.ud-chip b.m{background:#d9f5f2;color:#0b6b64}
+.ud-chip.zero{opacity:.6}.ud-chip:hover{border-color:#9db7e0}
+.ud-chip.on{border-color:var(--gov2);background:#eef4ff;box-shadow:0 0 0 2px rgba(29,78,216,.12)}
+
+/* ---- Ariza: tahrir va tarix */
+.ap-edit input{width:100%;padding:9px 10px;border:1.5px solid #c8d4e6;border-radius:8px;background:#fff;font:inherit}
+.ap-edit .two{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.hint.warn{color:#8a5a00}
+.ap-hist{border:1px solid #e3eaf5;border-radius:10px;padding:10px 14px;background:#fff}
+.ap-hrow{padding:7px 0;border-top:1px dashed #e3eaf5;font-size:13px;display:flex;flex-direction:column;gap:2px}
+.ap-hrow:first-of-type{border-top:0}
+.ap-hrow s{color:#8a97ab}
+
+/* ---- Svod: O'rnatilgan → Nosozliklar */
+.zv .zv-svod2 .zv-h-nos{background:#fcd5b4;color:#5a2d0c}
+.zv .zv-svod3 td.zv-c-nos{background:rgba(252,213,180,.16)}
+.zv .zv-svod3 .zv-nos1{border-left:2px solid #e59866}
+
+/* ---- Moslashuvchanlik */
+@media (max-width:1000px){
+  .usr .filters .spacer{display:none}
+  .usr .usr-search{min-width:0;flex:1 1 220px}
+}
+@media (max-width:760px){
+  .usr-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .usr-kpi{padding:8px 10px}.usr-kpi .ic{width:32px;height:32px}.usr-kpi b{font-size:19px}
+  .usr .filters{align-items:stretch}
+  .usr .usr-stats{width:100%}.usr .us{flex:1;justify-content:center;padding:7px 8px}
+  .usr .usr-role{flex:1 1 140px;min-width:0}
+  .usr .usr-add{width:100%;justify-content:center}
+  .usr-dist-l{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .usr-tab{flex:1 1 0;justify-content:center;padding:8px 6px;font-size:13px;gap:5px}
+  .ap-edit .two{grid-template-columns:1fr}
+  .ap-d .ud-dl{grid-template-columns:1fr}.ap-d .ud-dl dt{margin-top:6px}
+  .apps .filters select{flex:1 1 160px;min-width:0}
+  .apps .usr-stats{display:grid;grid-template-columns:1fr 1fr}
+  .apps .filters .btn{flex:1;justify-content:center}
+  .bu>.tabs{display:grid;grid-template-columns:1fr 1fr}
+  .bu .tabs .tab{padding:9px 6px;gap:6px;font-size:13px;justify-content:center}.bu .tabs .tab span{display:inline}
+  .bu-f{flex-direction:column;align-items:stretch}
+  .bu-f .chips .chip{flex:1 1 auto;text-align:center}
+  .bu-f select,.bu-f .searchbar{width:100%;min-width:0;margin:0;flex:none}
+  .bu .head-card .filters .btn{flex:1;justify-content:center}
+}
+@media (max-width:420px){
+  .usr .us{font-size:12.5px;gap:4px}.usr .us svg{display:none}
+  .usr-tab svg{display:none}.usr-tab span{white-space:normal;line-height:1.15;text-align:center}
+  .ud-chip{font-size:12px;padding:5px 7px;gap:4px}.ud-chip b{min-width:20px;padding:1px 4px}
+}

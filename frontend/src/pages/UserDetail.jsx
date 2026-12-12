@@ -102,7 +102,7 @@ export default function UserDetail() {
   return (
     <div className="usr ud">
       <div className="card head-card ud-head">
-        <button className="btn ghost sm" onClick={() => nav('/xodimlar')}><ArrowLeft size={16} />Xodimlar</button>
+        <button className="btn ghost sm" onClick={() => nav(u.is_super || u.role === 'admin' ? '/xodimlar' : u.role === 'rahbar' ? '/xodimlar?tab=rah' : '/xodimlar?tab=tum')}><ArrowLeft size={16} />Xodimlar</button>
         <div className="uc-av lg" style={{ '--h': hue(u.username) }}>{initials(u)}</div>
         <div className="titles"><h2 className="ttl">{u.full_name || u.username}</h2>
           <p className="sub">{u.is_super && <Crown size={13} className="crown" />}@{u.username} · {u.is_super ? 'Sadmin' : roles[u.role]?.title || u.role}</p></div>

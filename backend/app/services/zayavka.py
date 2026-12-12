@@ -123,7 +123,8 @@ def _event(db: Session, s: ZvSim, action: str, user: str, frm: str | None, note:
 # ----------------------------------------------------------------------------- svod (real vaqt)
 def _empty() -> dict:
     return {"req": 0, "wait": 0, "rgiven": 0, "given": 0, "inst": 0, "notinst": 0, "a1": 0, "a2": 0, "a3": 0,
-            "broken": 0, "lost": 0, "blocked": 0, "pending": 0, "dcu": 0, "meter": 0, "on": 0, "off": 0}
+            "broken": 0, "lost": 0, "blocked": 0, "pending": 0, "dcu": 0, "meter": 0, "on": 0, "off": 0,
+            "nocas": 0, "ret": 0}
 
 
 def svod(db: Session, allowed: set[int] | None) -> dict:
@@ -171,6 +172,14 @@ def svod(db: Session, allowed: set[int] | None) -> dict:
             c[kinds[dev]] += 1
         if state in ("on", "off"):
             c[state] += 1
+        elif state == "none":                     # nosozliklar: qurilma CAS dasturiga kiritilmagan
+            c["nocas"] += 1
+    # nosozliklar: shu tumandan omborga qaytarilgan SIMlar (butun davr; SIM keyin boshqa joyga berilgan bo'lsa ham)
+    for did, op, n in db.execute(select(ZvEvent.district_id, ZvSim.oper, func.count(func.distinct(ZvEvent.sim_id)))
+                                 .join(ZvSim, ZvSim.id == ZvEvent.sim_id)
+                                 .where(ZvEvent.action == "return").group_by(ZvEvent.district_id, ZvSim.oper)):
+        if did in ids:
+            cell(did, op)["ret"] += n
     today = date.today()
     for did, op, at in db.execute(select(ZvSim.district_id, ZvSim.oper, ZvSim.issued_at).where(ZvSim.status == "issued")):
         if did not in ids:
@@ -590,6 +599,19 @@ def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None, 
 
 def _sim_query(allowed, status="", district_id=None, oper="", q="", age="", receipt_id=None, in_from=None, in_to=None, cas=""):
     qq = C.cas_filter(select(ZvSim), cas)
+    if status == "returned":                       # tumandan omborga qaytarilganlar: tuman qaytarish yozuvidan olinadi
+        sub = select(ZvEvent.sim_id).where(ZvEvent.action == "return")
+        if allowed is not None:
+            sub = sub.where(ZvEvent.district_id.in_(allowed or {-1}))
+        if district_id:
+            sub = sub.where(ZvEvent.district_id == district_id)
+        qq = qq.where(ZvSim.id.in_(sub))
+        if oper:
+            qq = qq.where(ZvSim.oper == oper_key(oper))
+        t = re.sub(r"\D", "", q or "")
+        if t:
+            qq = qq.where(or_(ZvSim.iccid.like(f"%{t}%"), ZvSim.device_no.like(f"%{t}%"), ZvSim.last_device.like(f"%{t}%")))
+        return qq
     if receipt_id:
         qq = qq.where(ZvSim.receipt_id == receipt_id)
     if in_from:                                    # omborga kirim sanasi (SIM yozuvi yaratilgan vaqt)
@@ -961,7 +983,7 @@ def table_xlsx(title: str, head: list[tuple[str, int]], rows: list[list]) -> byt
 def svod_xlsx(d: dict) -> bytes:
     """Svod — foydalanuvchi namunasidagi 3 ta jadval ketma-ket:
     1) Zayavka: Jami | Berilgan (Jami + 4 operator) | Berilmagan (Jami + 4 operator);
-    2) O'rnatilgan: Jami | shundan 4 operator, DCU, Meter, Online, Offline;
+    2) O'rnatilgan: Jami | shundan 4 operator, DCU, Meter, Online, Offline | Nosozliklar (CAS'da yo'q, yo'qolgan, qaytarilgan, nosoz);
     3) O'rnatilmagan: Jami | shundan 4 operator, 0–7 / 8–30 / 30+ kun."""
     import xlsxwriter
     bio = io.BytesIO()
@@ -975,6 +997,7 @@ def svod_xlsx(d: dict) -> bytes:
     h_name, h_zv, h_ber, h_no_z = hd("#dce6f1", font_size=14), hd("#ddd9c4"), hd("#c4d79b"), hd("#fabf8f")
     h_orn, h_no = hd("#d8e4bc"), hd("#e6b8b7")
     h_830, h_30 = hd("#da9694"), hd("#ff0000", font_color="#ffffff")
+    h_nos = hd("#fcd5b4")
     nm = wb.add_format({**base, "align": "left"})
     nb = wb.add_format({**base, "align": "left", "bold": True, "bg_color": "#fff2cc", "font_size": 12})
     nu = wb.add_format({**base, "num_format": num})
@@ -983,11 +1006,19 @@ def svod_xlsx(d: dict) -> bytes:
     ops = [(k, OPERS[k] if k != "mobiuz" else "MobiUz") for k in VIEW_OPS]
     ws.write(0, 0, f"SIM kartalar svodi — {_dtx(d['at'])} holatiga", wb.add_format({"font_name": "Times New Roman", "bold": True, "font_size": 13}))
     ws.set_column(0, 0, 22)
-    ws.set_column(1, 11, 10)
+    ws.set_column(1, 13, 10)
 
-    def table(r0, title, h_top, groups, getv, red_cols=()):
-        """groups: [(sarlavha, format, [(ustun nomi, format), ...])]; getv(c) → qiymatlar ro'yxati."""
+    def table(r0, title, h_top, groups, getv, red_cols=(), tail=None):
+        """groups: [(sarlavha, format, [(ustun nomi, format), ...])]; getv(c) → qiymatlar ro'yxati.
+        tail: (sarlavha, format, ustunlar) — asosiy sarlavhadan keyin alohida guruh (masalan «Nosozliklar»)."""
         ncol = sum(len(g[2]) for g in groups)
+        if tail:
+            tn, tf, tcols = tail
+            c0 = ncol + 1
+            ws.merge_range(r0, c0, r0, c0 + len(tcols) - 1, tn, tf) if len(tcols) > 1 else ws.write(r0, c0, tn, tf)
+            for j, (cn, cf) in enumerate(tcols):
+                ws.merge_range(r0 + 1, c0 + j, r0 + 2, c0 + j, cn, cf)
+            ws.set_column(c0, c0, 13)
         ws.merge_range(r0, 0, r0 + 2, 0, "T(SH)ET", h_name)
         ws.merge_range(r0, 1, r0, ncol, title, h_top) if ncol > 1 else ws.write(r0, 1, title, h_top)
         col = 1
@@ -1023,7 +1054,10 @@ def svod_xlsx(d: dict) -> bytes:
               [(None, h_orn, [("Jami", h_orn)]),
                ("shundan", h_orn, opc(h_orn) + [("DCU", h_orn), ("Meter", h_orn), ("Online", h_orn), ("Offline", h_orn)])],
               lambda c: [c["all"]["inst"], *[c[k]["inst"] for k, _ in ops], c["all"]["dcu"], c["all"]["meter"],
-                         c["all"]["on"], c["all"]["off"]], red_cols=(9,))
+                         c["all"]["on"], c["all"]["off"], c["all"]["nocas"], c["all"]["lost"], c["all"]["ret"],
+                         c["all"]["broken"]], red_cols=(9, 10, 11, 13),
+              tail=("Nosozliklar", h_nos, [("CAS dasturida mavjud emas", h_nos), ("Yo'qolgan", h_nos),
+                                           ("Qaytarilgan", h_nos), ("Nosoz", h_nos)]))
     r = table(r + 1, "O'rnatilmagan", h_no,
               [(None, h_no, [("Jami", h_no)]),
                ("shundan", h_no, opc(h_no) + [("0-7 kun", h_no), ("8-30 kun", h_830), ("30+", h_30)])],

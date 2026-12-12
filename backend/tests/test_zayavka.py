@@ -425,6 +425,16 @@ def test_stats_and_lists(client, admin, clean):
     r2, r3 = tops["O'rnatilgan"], tops["O'rnatilmagan"]
     assert [ws.cell(r2 + 2, c).value for c in range(7, 11)] == ["DCU", "Meter", "Online", "Offline"]
     assert ws.cell(r2 + 3, 2).value == 1 and ws.cell(r3 + 2, 9).value == "30+" and ws.cell(r3 + 3, 2).value == 2
+    # O'rnatilgan → Nosozliklar: CAS'da yo'q, yo'qolgan, qaytarilgan, nosoz
+    assert ws.cell(r2, 11).value == "Nosozliklar"
+    assert [ws.cell(r2 + 1, c).value for c in range(11, 15)] == ["CAS dasturida mavjud emas", "Yo'qolgan", "Qaytarilgan", "Nosoz"]
+    assert ws.cell(r2 + 3, 13).value == 1
+    sv = client.get("/api/zayavka/svod", headers=admin).json()
+    assert sv["total"]["all"]["ret"] == 1 and sv["total"]["uzmobile"]["ret"] == 1
+    ret = client.get("/api/zayavka/sims?status=returned", headers=admin).json()
+    assert ret["total"] == 1 and ret["items"][0]["id"] == sims[1]["id"]
+    assert ret["items"][0]["status"] == "stock"         # omborda, lekin qaytargan tuman ustunida sanaladi
+    assert client.get(f"/api/zayavka/sims?status=returned&district_id={sims[1]['district_id']}", headers=admin).json()["total"] == 1
 
 
 def test_archive_clear(client, admin, clean, monkeypatch):

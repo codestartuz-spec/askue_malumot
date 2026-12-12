@@ -228,7 +228,9 @@ function ReqListModal({ meta, params, title, onClose }) {
 // [kalit, SIM ro'yxati filtri, nomi]
 const LIST = { given: { status: 'owned', t: 'Berilgan' }, inst: { status: 'installed', t: "O'rnatilgan" }, notinst: { status: 'issued', t: "O'rnatilmagan" },
   a1: { status: 'issued', age: 'a1', t: "O'rnatilmagan, 0–7 kun" }, a2: { status: 'issued', age: 'a2', t: "O'rnatilmagan, 8–30 kun" },
-  a3: { status: 'issued', age: 'a3', t: "O'rnatilmagan, 30 kundan ortiq" }, pending: { status: 'pending', t: 'Tasdiq kutilmoqda' } }
+  a3: { status: 'issued', age: 'a3', t: "O'rnatilmagan, 30 kundan ortiq" }, pending: { status: 'pending', t: 'Tasdiq kutilmoqda' },
+  lost: { status: 'lost', t: "Nosozliklar — Yo'qolgan" }, broken: { status: 'broken', t: 'Nosozliklar — Nosoz (buzilgan)' },
+  ret: { status: 'returned', t: 'Nosozliklar — Omborga qaytarilgan' } }
 
 function Svod({ meta }) {
   const toast = useToast()
@@ -245,7 +247,8 @@ function Svod({ meta }) {
   if (!d) return <Spinner />
   const name = (row, op, t) => [row?.name || 'Jami', op === 'all' ? '' : meta.opers[op], t].filter(Boolean).join(' • ')
   const REQ = { req: ['live', 'Zayavkalar'], rgiven: ['given', 'Berilgan zayavkalar'], wait: ['new', 'Berilmagan zayavkalar'] }
-  const CASL = { dcu: "O'rnatilgan — DCU (konsentrator)", meter: "O'rnatilgan — Meter (hisoblagich)", on: "O'rnatilgan — Online", off: "O'rnatilgan — Offline" }
+  const CASL = { dcu: "O'rnatilgan — DCU (konsentrator)", meter: "O'rnatilgan — Meter (hisoblagich)", on: "O'rnatilgan — Online", off: "O'rnatilgan — Offline",
+    none: 'Nosozliklar — CAS dasturida mavjud emas' }
   const open = (row, op, k) => {
     const base = { district_id: row?.id || '', oper: op === 'all' ? '' : op }
     if (REQ[k]) {
@@ -271,7 +274,9 @@ function Svod({ meta }) {
     cell(row, 'all', 'wait', a.wait, `zv-c-wait b ${a.wait ? 'zv-red' : ''}`), ...VOPS.map((op) => cell(row, op, 'wait', ops[op].wait, 'zv-c-wait'))]
   const t2 = (row, a, ops) => [cell(row, 'all', 'inst', a.inst, 'zv-c-orn b'), ...VOPS.map((op) => cell(row, op, 'inst', ops[op].inst, 'zv-c-orn')),
     cell(row, 'all', 'dcu', a.dcu, 'zv-c-dev'), cell(row, 'all', 'meter', a.meter, 'zv-c-dev'),
-    cell(row, 'all', 'on', a.on, 'zv-c-on'), cell(row, 'all', 'off', a.off, `zv-c-off ${a.off ? 'zv-red' : ''}`)]
+    cell(row, 'all', 'on', a.on, 'zv-c-on'), cell(row, 'all', 'off', a.off, `zv-c-off ${a.off ? 'zv-red' : ''}`),
+    cell(row, 'all', 'none', a.nocas, `zv-c-nos zv-nos1 ${a.nocas ? 'zv-red' : ''}`), cell(row, 'all', 'lost', a.lost, `zv-c-nos ${a.lost ? 'zv-red' : ''}`),
+    cell(row, 'all', 'ret', a.ret, 'zv-c-nos'), cell(row, 'all', 'broken', a.broken, `zv-c-nos ${a.broken ? 'zv-red' : ''}`)]
   const t3 = (row, a, ops) => [cell(row, 'all', 'notinst', a.notinst, `zv-c-no b ${a.notinst ? 'zv-red' : ''}`),
     ...VOPS.map((op) => cell(row, op, 'notinst', ops[op].notinst, 'zv-c-no')),
     cell(row, 'all', 'a1', a.a1, 'zv-c-no'), cell(row, 'all', 'a2', a.a2, 'zv-c-830'), cell(row, 'all', 'a3', a.a3, `zv-c-30 ${a.a3 ? 'zv-red' : ''}`)]
@@ -308,9 +313,12 @@ function Svod({ meta }) {
         <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={11} className="zv-h-zv">Zayavka</th></tr>
         <tr><th rowSpan={2} className="zv-h-zv">Jami</th><th colSpan={5} className="zv-h-ber2">Berilgan</th><th colSpan={5} className="zv-h-wait">Berilmagan</th></tr>
         <tr><th className="zv-h-ber2">Jami</th>{opH('zv-h-ber2')}<th className="zv-h-wait">Jami</th>{opH('zv-h-wait')}</tr></>, t1)}
-      {table(9, <>
-        <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={9} className="zv-h-orn">O'rnatilgan</th></tr>
-        <tr><th rowSpan={2} className="zv-h-orn">Jami</th><th colSpan={8} className="zv-h-orn">shundan</th></tr>
+      {table(13, <>
+        <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={9} className="zv-h-orn">O'rnatilgan</th><th colSpan={4} className="zv-h-nos zv-nos1">Nosozliklar</th></tr>
+        <tr><th rowSpan={2} className="zv-h-orn">Jami</th><th colSpan={8} className="zv-h-orn">shundan</th>
+          <th rowSpan={2} className="zv-h-nos zv-nos1" title="O'rnatilgan, lekin qurilma CAS fayllarida topilmadi">CAS dasturida mavjud emas</th>
+          <th rowSpan={2} className="zv-h-nos">Yo'qolgan</th><th rowSpan={2} className="zv-h-nos" title="Shu tumandan omborga qaytarilgan (butun davr)">Qaytarilgan</th>
+          <th rowSpan={2} className="zv-h-nos">Nosoz</th></tr>
         <tr>{opH('zv-h-orn')}<th className="zv-h-orn">DCU</th><th className="zv-h-orn">Meter</th><th className="zv-h-orn">Online</th><th className="zv-h-orn">Offline</th></tr></>, t2)}
       {table(8, <>
         <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={8} className="zv-h-no">O'rnatilmagan</th></tr>

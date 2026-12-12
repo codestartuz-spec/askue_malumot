@@ -266,7 +266,54 @@ def app_out(a: RegApp, dn: dict[int, str]) -> dict:
             "verified_at": a.verified_at.isoformat() if a.verified_at else None, "terms_ver": a.terms_ver, "ip": a.ip,
             "submitted_at": a.submitted_at.isoformat() if a.submitted_at else None,
             "reviewed_by": a.reviewed_by, "reviewed_at": a.reviewed_at.isoformat() if a.reviewed_at else None,
-            "reason": a.reason, "username": a.username, "user_id": a.user_id, "notify": a.notify}
+            "reason": a.reason, "username": a.username, "user_id": a.user_id, "notify": a.notify, "edits": edits_of(a)}
+
+
+def edits_of(a: RegApp) -> list[dict]:
+    try:
+        v = json.loads(a.edits or "[]")
+        return v if isinstance(v, list) else []
+    except ValueError:
+        return []
+
+
+def edit(db: Session, me: User, aid: int, body: dict) -> tuple[RegApp, list[str]]:
+    """Ko'rib chiquvchi arizani tasdiqlashdan oldin to'g'rilaydi: F.I.Sh., tabel, lavozim, tuman.
+    Telefon va Telegram o'zgarmaydi (bot tasdiqlagan). Har bir o'zgarish tarixga yoziladi."""
+    a = _pending(db, aid)
+    name = re.sub(r"\s+", " ", (body.get("full_name") or "").strip())
+    if len(name) < 5 or len(name.split()) < 2:
+        raise HTTPException(400, "F.I.Sh.ni to'liq kiriting (familiya, ism, otasining ismi)")
+    tabel = clean_tabel(body.get("tabel"))
+    role = body.get("role") or a.role
+    if role not in TUMAN_ROLES:
+        raise HTTPException(400, "Lavozim noto'g'ri")
+    d = db.get(District, int(body.get("district_id") or a.district_id or 0))
+    if not d:
+        raise HTTPException(400, "Tuman noto'g'ri")
+    dn = _dnames(db)
+    ch = []
+    if name != a.full_name:
+        ch.append(("F.I.Sh.", a.full_name, name[:150]))
+    if tabel != a.tabel:
+        if tabel.lower() != (a.tabel or "").lower():
+            _dup(db, tabel=tabel, app_id=a.id)
+        ch.append(("Tabel raqami", a.tabel, tabel))
+    if role != a.role:
+        ch.append(("Lavozim", ROLES.get(a.role, {}).get("title", a.role), ROLES[role]["title"]))
+    if d.id != a.district_id:
+        ch.append(("Tuman", dn.get(a.district_id, "—"), d.name))
+    if not ch:
+        raise HTTPException(400, "O'zgarish yo'q")
+    a.full_name, a.tabel, a.role, a.district_id = name[:150], tabel, role, d.id
+    hist = edits_of(a)
+    hist.append({"at": datetime.now().isoformat(timespec="seconds"), "by": me.username,
+                 "changes": [{"field": f, "old": o or "", "new": n or ""} for f, o, n in ch]})
+    a.edits = json.dumps(hist[-50:], ensure_ascii=False)
+    if ch[0][0] == "F.I.Sh.":                     # tanishish jurnalida ham to'g'ri F.I.Sh. ko'rinsin
+        db.execute(update(TermsLog).where(TermsLog.app_id == a.id).values(full_name=a.full_name))
+    db.flush()
+    return a, [f"{f}: {o or '—'} → {n}" for f, o, n in ch]
 
 
 def listing(db: Session, status: str = "new", q: str = "", district_id: int | None = None) -> dict:

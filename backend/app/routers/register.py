@@ -103,6 +103,21 @@ def approve(aid: int, body: ApproveIn, request: Request, me: User = Depends(need
     return {"app": R.app_out(a, R._dnames(db)), "password": pw}
 
 
+class EditIn(BaseModel):
+    full_name: str
+    tabel: str
+    role: str
+    district_id: int
+
+
+@router.put("/apps/{aid}")
+def edit(aid: int, body: EditIn, me: User = Depends(need("users.apply")), db: Session = Depends(get_db)):
+    a, ch = R.edit(db, me, aid, body.model_dump())
+    log(db, me.username, "ariza_tahrirlandi", f"№{a.id}: " + "; ".join(ch))
+    db.commit()
+    return {"app": R.app_out(a, R._dnames(db))}
+
+
 class RejectIn(BaseModel):
     reason: str
 

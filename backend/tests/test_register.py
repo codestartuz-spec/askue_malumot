@@ -76,6 +76,19 @@ def test_registration_flow(client, admin, make_user, fake_tg, bot):
     _n, ha = make_user(["users.apply"])
     lst = client.get("/api/reg/apps?status=new", headers=ha).json()
     assert lst["counts"]["new"] == 1 and lst["items"][0]["district_id"] == did
+    # tahrirlash: F.I.Sh. va tabel to'g'rilanadi, tarix saqlanadi; band tabel — rad etiladi; ruxsatsiz — 403
+    a0 = lst["items"][0]
+    body = {"full_name": a0["full_name"], "tabel": a0["tabel"], "role": a0["role"], "district_id": did}
+    assert client.put(f"/api/reg/apps/{aid}", json=body, headers=h0).status_code == 403
+    assert client.put(f"/api/reg/apps/{aid}", json=body, headers=ha).status_code == 400          # o'zgarish yo'q
+    assert client.put(f"/api/reg/apps/{aid}", json={**body, "full_name": "Ali"}, headers=ha).status_code == 400
+    r = client.put(f"/api/reg/apps/{aid}", json={**body, "full_name": "  Aliyev   Valijon  Karimovich ", "tabel": "10399"}, headers=ha)
+    assert r.status_code == 200, r.text
+    e = r.json()["app"]
+    assert e["full_name"] == "Aliyev Valijon Karimovich" and e["tabel"] == "10399"
+    assert [c["field"] for c in e["edits"][0]["changes"]] == ["F.I.Sh.", "Tabel raqami"] and e["edits"][0]["by"]
+    r = client.put(f"/api/reg/apps/{aid}", json={**body, "full_name": "Aliyev Vali Karimovich", "tabel": "10301"}, headers=ha)
+    assert r.status_code == 200 and len(r.json()["app"]["edits"]) == 2
     # tasdiqlash: lavozim muhandisga o'zgartirildi; login = tabel + bosh harflar, parol 8 belgi, botga yuboriladi
     fake_tg.clear()
     r = client.post(f"/api/reg/apps/{aid}/approve", json={"role": "muhandis"}, headers=ha)
