@@ -122,8 +122,8 @@ def _event(db: Session, s: ZvSim, action: str, user: str, frm: str | None, note:
 
 # ----------------------------------------------------------------------------- svod (real vaqt)
 def _empty() -> dict:
-    return {"req": 0, "wait": 0, "given": 0, "inst": 0, "notinst": 0, "a1": 0, "a2": 0, "a3": 0,
-            "broken": 0, "lost": 0, "blocked": 0, "pending": 0}
+    return {"req": 0, "wait": 0, "rgiven": 0, "given": 0, "inst": 0, "notinst": 0, "a1": 0, "a2": 0, "a3": 0,
+            "broken": 0, "lost": 0, "blocked": 0, "pending": 0, "dcu": 0, "meter": 0, "on": 0, "off": 0}
 
 
 def svod(db: Session, allowed: set[int] | None) -> dict:
@@ -134,15 +134,18 @@ def svod(db: Session, allowed: set[int] | None) -> dict:
     def cell(did, op):
         return cells.setdefault((did, op), _empty())
 
-    for did, op, st, qty in db.execute(select(ZvRequest.district_id, ZvReqLine.oper, ZvRequest.status, ZvReqLine.qty)
-                                       .join(ZvRequest, ZvRequest.id == ZvReqLine.request_id)
-                                       .where(ZvRequest.status != "cancel", ZvReqLine.qty > 0)):
+    for did, op, st, qty, iss in db.execute(select(ZvRequest.district_id, ZvReqLine.oper, ZvRequest.status, ZvReqLine.qty,
+                                                   ZvReqLine.issued)
+                                            .join(ZvRequest, ZvRequest.id == ZvReqLine.request_id)
+                                            .where(ZvRequest.status != "cancel", ZvReqLine.qty > 0)):
         if did not in ids or op not in OPERS:
             continue
         c = cell(did, op)
         c["req"] += qty
-        if st in ACTIVE:
+        if st in ACTIVE:                          # zayavka qilingan, hozircha berilmagan
             c["wait"] += qty
+        elif st in GIVEN:                         # shu vaqtgacha berilganlar (zayavka bo'yicha)
+            c["rgiven"] += iss or qty
     for did, op, st, n, pend in db.execute(
             select(ZvSim.district_id, ZvSim.oper, ZvSim.status, func.count(), func.count(ZvSim.report_kind))
             .where(ZvSim.status.in_(OWNED)).group_by(ZvSim.district_id, ZvSim.oper, ZvSim.status)):
@@ -157,6 +160,17 @@ def svod(db: Session, allowed: set[int] | None) -> dict:
             c["notinst"] += n
         else:
             c[st] += n
+    # o'rnatilganlar: qurilma turi (CAS fayli bo'yicha: konsentrator / hisoblagich) va holati (Online / Offline)
+    inst = db.execute(select(ZvSim.district_id, ZvSim.oper, ZvSim.device_no, ZvSim.cas_state).where(ZvSim.status == "installed")).all()
+    kinds = C.dev_kinds(db, {x.device_no for x in inst})
+    for did, op, dev, state in inst:
+        if did not in ids:
+            continue
+        c = cell(did, op)
+        if kinds.get(dev) in ("dcu", "meter"):
+            c[kinds[dev]] += 1
+        if state in ("on", "off"):
+            c[state] += 1
     today = date.today()
     for did, op, at in db.execute(select(ZvSim.district_id, ZvSim.oper, ZvSim.issued_at).where(ZvSim.status == "issued")):
         if did not in ids:
@@ -227,6 +241,8 @@ def list_requests(db: Session, allowed: set[int] | None, status: str = "", distr
         q = q.where(ZvRequest.id.in_(select(ZvReqLine.request_id).where(ZvReqLine.oper == oper_key(oper), ZvReqLine.qty > 0)))
     if status == "active":
         q = q.where(ZvRequest.status.in_(("new", "sign")))
+    elif status == "given":                      # svoddagi «Berilgan» — berilgan (imzo kutilmoqda / yakunlangan)
+        q = q.where(ZvRequest.status.in_(GIVEN))
     elif status == "live":                       # svoddagi «Zayavka» — bekor qilinganidan boshqa barchasi
         q = q.where(ZvRequest.status != "cancel")
     elif status:
@@ -943,8 +959,10 @@ def table_xlsx(title: str, head: list[tuple[str, int]], rows: list[list]) -> byt
 
 
 def svod_xlsx(d: dict) -> bytes:
-    """Svod — foydalanuvchining Excel namunasi ko'rinishida: T(SH)ET | Zayavka (Jami + 4 operator) | Berilgan |
-    shundan: O'rnatilgan | O'rnatilmagan (Jami + 4 operator + 0–7 / 8–30 / 30+ kun)."""
+    """Svod — foydalanuvchi namunasidagi 3 ta jadval ketma-ket:
+    1) Zayavka: Jami | Berilgan (Jami + 4 operator) | Berilmagan (Jami + 4 operator);
+    2) O'rnatilgan: Jami | shundan 4 operator, DCU, Meter, Online, Offline;
+    3) O'rnatilmagan: Jami | shundan 4 operator, 0–7 / 8–30 / 30+ kun."""
     import xlsxwriter
     bio = io.BytesIO()
     wb = xlsxwriter.Workbook(bio, {"in_memory": True})
@@ -954,8 +972,8 @@ def svod_xlsx(d: dict) -> bytes:
 
     def hd(bg, **kw):
         return wb.add_format({**base, "bold": True, "text_wrap": True, "font_size": 10, "bg_color": bg, **kw})
-    h_name, h_zv, h_ber = hd("#dce6f1", font_size=14), hd("#ddd9c4"), hd("#dce6f1")
-    h_sh, h_orn, h_no = hd("#d8e4bc"), hd("#d8e4bc"), hd("#e6b8b7")
+    h_name, h_zv, h_ber, h_no_z = hd("#dce6f1", font_size=14), hd("#ddd9c4"), hd("#c4d79b"), hd("#fabf8f")
+    h_orn, h_no = hd("#d8e4bc"), hd("#e6b8b7")
     h_830, h_30 = hd("#da9694"), hd("#ff0000", font_color="#ffffff")
     nm = wb.add_format({**base, "align": "left"})
     nb = wb.add_format({**base, "align": "left", "bold": True, "bg_color": "#fff2cc", "font_size": 12})
@@ -964,42 +982,58 @@ def svod_xlsx(d: dict) -> bytes:
     red = wb.add_format({**base, "num_format": num, "bold": True, "font_color": "#c00000"})
     ops = [(k, OPERS[k] if k != "mobiuz" else "MobiUz") for k in VIEW_OPS]
     ws.write(0, 0, f"SIM kartalar svodi — {_dtx(d['at'])} holatiga", wb.add_format({"font_name": "Times New Roman", "bold": True, "font_size": 13}))
-    R0 = 2
-    ws.merge_range(R0, 0, R0 + 2, 0, "T(SH)ET", h_name)
-    ws.merge_range(R0, 1, R0 + 1, 5, "Zayavka", h_zv)
-    for j, (_k, n) in enumerate([("all", "Jami")] + ops):
-        ws.write(R0 + 2, 1 + j, n, h_zv)
-    ws.merge_range(R0, 6, R0 + 2, 6, "Berilgan", h_ber)
-    ws.merge_range(R0, 7, R0, 15, "shundan", h_sh)
-    ws.merge_range(R0 + 1, 7, R0 + 2, 7, "O'rnatilgan", h_orn)
-    ws.merge_range(R0 + 1, 8, R0 + 1, 15, "O'rnatilmagan", h_no)
-    for j, (_k, n) in enumerate([("all", "Jami")] + ops):
-        ws.write(R0 + 2, 8 + j, n, h_no)
-    ws.write(R0 + 2, 13, "0-7 kun", h_no)
-    ws.write(R0 + 2, 14, "8-30 kun", h_830)
-    ws.write(R0 + 2, 15, "30+", h_30)
     ws.set_column(0, 0, 22)
-    ws.set_column(1, 15, 10)
-    ws.set_row(R0 + 2, 34)
+    ws.set_column(1, 11, 10)
 
-    def line(r, name, c, fn, ft):
-        allc = c["all"]
-        vals = [allc["req"]] + [c[k]["req"] for k, _ in ops] + [allc["given"], allc["inst"], allc["notinst"]] + \
-               [c[k]["notinst"] for k, _ in ops] + [allc["a1"], allc["a2"], allc["a3"]]
-        ws.write(r, 0, name, fn)
-        for j, v in enumerate(vals, 1):
-            ws.write_number(r, j, v, red if ft is nu and v and j in (8, 15) else ft)
+    def table(r0, title, h_top, groups, getv, red_cols=()):
+        """groups: [(sarlavha, format, [(ustun nomi, format), ...])]; getv(c) → qiymatlar ro'yxati."""
+        ncol = sum(len(g[2]) for g in groups)
+        ws.merge_range(r0, 0, r0 + 2, 0, "T(SH)ET", h_name)
+        ws.merge_range(r0, 1, r0, ncol, title, h_top) if ncol > 1 else ws.write(r0, 1, title, h_top)
+        col = 1
+        for gname, gfmt, cols in groups:
+            if gname is None:                       # «Jami» — ikki qatorni egallaydi
+                ws.merge_range(r0 + 1, col, r0 + 2, col, cols[0][0], cols[0][1])
+            else:
+                if len(cols) > 1:
+                    ws.merge_range(r0 + 1, col, r0 + 1, col + len(cols) - 1, gname, gfmt)
+                else:
+                    ws.write(r0 + 1, col, gname, gfmt)
+                for j, (cn, cf) in enumerate(cols):
+                    ws.write(r0 + 2, col + j, cn, cf)
+            col += len(cols)
+        ws.set_row(r0 + 2, 30)
 
-    line(R0 + 3, "Jami", d["total"], nb, tu)
-    for i, row in enumerate(d["rows"], R0 + 4):
-        line(i, row["name"], {"all": row["all"], **row["ops"]}, nm, nu)
-    r = R0 + 5 + len(d["rows"])
+        def line(r, name, c, fn, ft):
+            ws.write(r, 0, name, fn)
+            for j, v in enumerate(getv(c), 1):
+                ws.write_number(r, j, v, red if ft is nu and v and j in red_cols else ft)
+        line(r0 + 3, "Jami", d["total"], nb, tu)
+        for i, row in enumerate(d["rows"], r0 + 4):
+            line(i, row["name"], {"all": row["all"], **row["ops"]}, nm, nu)
+        return r0 + 4 + len(d["rows"]) + 1
+
+    opc = lambda f: [(n, f) for _k, n in ops]  # noqa: E731
+    r = table(2, "Zayavka", h_zv,
+              [(None, h_zv, [("Jami", h_zv)]), ("Berilgan", h_ber, [("Jami", h_ber)] + opc(h_ber)),
+               ("Berilmagan", h_no_z, [("Jami", h_no_z)] + opc(h_no_z))],
+              lambda c: [c["all"]["req"], c["all"]["rgiven"], *[c[k]["rgiven"] for k, _ in ops],
+                         c["all"]["wait"], *[c[k]["wait"] for k, _ in ops]])
+    r = table(r + 1, "O'rnatilgan", h_orn,
+              [(None, h_orn, [("Jami", h_orn)]),
+               ("shundan", h_orn, opc(h_orn) + [("DCU", h_orn), ("Meter", h_orn), ("Online", h_orn), ("Offline", h_orn)])],
+              lambda c: [c["all"]["inst"], *[c[k]["inst"] for k, _ in ops], c["all"]["dcu"], c["all"]["meter"],
+                         c["all"]["on"], c["all"]["off"]], red_cols=(9,))
+    r = table(r + 1, "O'rnatilmagan", h_no,
+              [(None, h_no, [("Jami", h_no)]),
+               ("shundan", h_no, opc(h_no) + [("0-7 kun", h_no), ("8-30 kun", h_830), ("30+", h_30)])],
+              lambda c: [c["all"]["notinst"], *[c[k]["notinst"] for k, _ in ops], c["all"]["a1"], c["all"]["a2"], c["all"]["a3"]],
+              red_cols=(1, 8))
     if d.get("stock") is not None:
-        ws.write(r, 0, "Markaziy omborda", nb)
+        ws.write(r + 1, 0, "Markaziy omborda", nb)
         for j, (k, n) in enumerate(ops):
-            ws.write(r + 1 + j, 0, n, nm)
-            ws.write_number(r + 1 + j, 1, d["stock"][k], nu)
-    ws.freeze_panes(R0 + 3, 1)
+            ws.write(r + 2 + j, 0, n, nm)
+            ws.write_number(r + 2 + j, 1, d["stock"][k], nu)
     wb.close()
     return bio.getvalue()
 

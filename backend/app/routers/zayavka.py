@@ -426,11 +426,13 @@ def cas_info(db: Session = Depends(get_db), user: User = Depends(need("zv.view")
     out = C.summary(db, _allowed(db, user))
     out["history"] = C.history(db) if has_perm(user, "zv.cas") else []
     out["devices"] = C.count_devices(db)
+    out["jobs"] = C.jobs(db) if has_perm(user, "zv.cas") else []
     return out
 
 
 @router.post("/cas/upload")
 async def cas_upload(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(need("zv.cas"))):
+    """Fayl serverga olinadi (tez), o'qish va tekshiruv orqa fonda — holati /cas/jobs/{id} da (foizda)."""
     S.deny_if_restricted(db, user, "CAS faylini yuklash")
     name = file.filename or "cas.xlsx"
     if not name.lower().endswith(".xlsx"):
@@ -438,20 +440,21 @@ async def cas_upload(file: UploadFile = File(...), db: Session = Depends(get_db)
     blob = await file.read(MAX_CAS + 1)
     if len(blob) > MAX_CAS:
         raise HTTPException(413, "Fayl juda katta (40 MB dan oshmasin)")
-    kinds = await run_in_threadpool(C.parse_xlsx, blob)
-    res = C.upload_parsed(db, kinds, name, user.username)
-    log(db, user.username, "zv_cas", f"{name}: " + ", ".join(f"{u['kind']} {u['rows']}" for u in res["uploads"]) +
-        f"; avto o'rnatildi {res['auto']}, ogohlantirish {res['warn']}")
-    db.commit()
-    return res
+    return C.job_out(C.start_job(db, user.username, name, blob))
 
 
 @router.post("/cas/recheck")
 def cas_recheck(db: Session = Depends(get_db), user: User = Depends(need("zv.cas"))):
-    res = C.sync(db, user.username, "qayta tekshiruv")
-    log(db, user.username, "zv_cas", f"qayta tekshiruv: avto {res['auto']}, ogohlantirish {res['warn']}")
-    db.commit()
-    return res
+    return C.job_out(C.start_job(db, user.username))
+
+
+@router.get("/cas/jobs/{jid}")
+def cas_job(jid: int, db: Session = Depends(get_db), user: User = Depends(need("zv.cas"))):
+    from ..models import PdfJob
+    j = db.get(PdfJob, jid)
+    if not j or j.kind != C.JOB_KIND:
+        raise HTTPException(404, "Vazifa topilmadi")
+    return C.job_out(j)
 
 
 @router.get("/search")

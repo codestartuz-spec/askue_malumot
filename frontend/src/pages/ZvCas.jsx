@@ -9,6 +9,7 @@ import { dt } from '../fmt'
 import { f0 } from '../kit'
 
 const W_ICON = { dist: MapPinned, dev: ArrowRightLeft, busy: Lock, none: CircleAlert }
+const out1 = (name, j) => (j?.status === 'done' ? { name, ok: true, ...j.result } : { name, ok: false, err: j?.error || 'Xatolik' })
 
 // Jadval katagi: holat nishoni + qurilma ma'lumoti (DCU: tuman · fider · TP; hisoblagich: tuman · hisob raqami) + ogohlantirishlar
 export function CasCell({ s, meta }) {
@@ -77,40 +78,66 @@ export function CasKpi({ cas, onOpen }) {
 export default function CasPage({ meta, ListModal }) {
   const toast = useToast()
   const [d, setD] = useState(null)
-  const [busy, setBusy] = useState(null)
+  const [busy, setBusy] = useState(null)        // { name, p (0–100), stage } — yuklash va orqa fondagi ish
   const [res, setRes] = useState(null)
   const [lst, setLst] = useState(null)
   const [drag, setDrag] = useState(false)
   const inp = useRef(null)
-  const load = useCallback(() => api.get('/zayavka/cas').then(setD).catch((e) => toast(e.message, 'err')), [toast])
-  useEffect(() => { load() }, [load])
-  const can = meta.can.cas
-  const send = async (files) => {
-    const list = [...files].filter((f) => /\.xlsx$/i.test(f.name))
-    if (!list.length) { toast('Faqat .xlsx fayl yuklanadi', 'err'); return }
-    // fayl nomidagi vaqt bo'yicha tartiblab yuklanadi (eskisi oldin)
-    list.sort((a, b) => a.name.localeCompare(b.name))
-    const out = []
-    for (const f of list) {
-      setBusy({ name: f.name, p: 0 })
-      try {
-        const fd = new FormData()
-        fd.append('file', f)
-        const r = await uploadForm('/zayavka/cas/upload', fd, (p) => setBusy({ name: f.name, p }))
-        out.push({ name: f.name, ok: true, ...r })
-      } catch (e) { out.push({ name: f.name, ok: false, err: e.message }) }
+  const alive = useRef(true)
+  const load = useCallback(() => api.get('/zayavka/cas').then((x) => { setD(x); return x }).catch((e) => toast(e.message, 'err')), [toast])
+  useEffect(() => () => { alive.current = false }, [])
+  // Orqa fondagi vazifa tugaguncha holatini (foizda) kuzatadi. Sahifadan chiqib ketilsa ham server ishni davom ettiradi.
+  const follow = useCallback(async (job, name) => {
+    let j = job
+    while (alive.current && j && (j.status === 'queued' || j.status === 'running')) {
+      setBusy({ name: name || j.filename, p: j.progress, stage: j.stage })
+      await new Promise((r) => setTimeout(r, 900))
+      try { j = await api.get(`/zayavka/cas/jobs/${j.id}`) } catch { /* tarmoq uzilishi — qayta urinadi */ }
     }
+    return j
+  }, [])
+  const busyRef = useRef(false)
+  useEffect(() => {
+    load().then((x) => {
+      const act = x?.jobs?.find((j) => j.status === 'queued' || j.status === 'running')
+      if (act && !busyRef.current) {                       // sahifaga qaytilganda — davom etayotgan ishni ko'rsatish
+        busyRef.current = true
+        follow(act).then((j) => { busyRef.current = false; setBusy(null); if (j) { setRes([out1(j.filename, j)]); load() } })
+      }
+    })
+  }, [load, follow])
+  const can = meta.can.cas
+  const run = async (items) => {
+    busyRef.current = true
+    const out = []
+    for (const it of items) {
+      try {
+        setBusy({ name: it.name, p: 0, stage: it.file ? 'Serverga yuklanmoqda…' : 'Navbatga qo\'yilmoqda…' })
+        let job
+        if (it.file) {
+          const fd = new FormData()
+          fd.append('file', it.file)
+          job = await uploadForm('/zayavka/cas/upload', fd, (p) => setBusy({ name: it.name, p: 0, up: Math.round(p * 100), stage: 'Serverga yuklanmoqda…' }))
+        } else job = await api.post('/zayavka/cas/recheck', {})
+        out.push(out1(it.name, await follow(job, it.name)))
+      } catch (e) { out.push({ name: it.name, ok: false, err: e.message }) }
+    }
+    busyRef.current = false
+    if (!alive.current) return
     setBusy(null)
     setRes(out)
     const bad = out.filter((x) => !x.ok).length
-    if (bad) toast(`${bad} ta fayl yuklanmadi`, 'err')
-    else toast('CAS fayllari yuklandi va tekshirildi')
+    if (bad) toast(`${bad} ta ish xato bilan tugadi`, 'err')
+    else toast('Tayyor: CAS fayllari tekshirildi')
     load()
   }
-  const recheck = async () => {
-    setBusy({ name: 'Qayta tekshiruv', p: 1 })
-    try { const r = await api.post('/zayavka/cas/recheck', {}); setRes([{ name: 'Qayta tekshiruv', ok: true, ...r }]); load() } catch (e) { toast(e.message, 'err') } finally { setBusy(null) }
+  const send = (files) => {
+    const list = [...files].filter((f) => /\.xlsx$/i.test(f.name))
+    if (!list.length) { toast('Faqat .xlsx fayl yuklanadi', 'err'); return }
+    list.sort((a, b) => a.name.localeCompare(b.name))       // fayl nomidagi vaqt bo'yicha (eskisi oldin)
+    run(list.map((f) => ({ name: f.name, file: f })))
   }
+  const recheck = () => run([{ name: 'Qayta tekshiruv' }])
   if (!d) return <Spinner />
   const k = d.counts
   const open = (cas, title) => setLst({ params: { cas }, title: `CAS: ${title}` })
@@ -155,7 +182,10 @@ export default function CasPage({ meta, ListModal }) {
               <button className="btn ghost" disabled={!!busy || !(d.last.dcu || d.last.meter)} onClick={recheck} title="SIMlarni amaldagi fayllar bilan qayta solishtirish"><RefreshCw size={15} />Qayta tekshirish</button>
             </div>
             <input ref={inp} type="file" accept=".xlsx" multiple hidden onChange={(e) => { send(e.target.files); e.target.value = '' }} />
-            {busy && <div className="zc-prog"><span>{busy.name}</span><i style={{ width: `${Math.round(busy.p * 100)}%` }} />{busy.p >= 1 && <em>tekshirilmoqda…</em>}</div>}
+            {busy && <div className="zc-prog">
+              <div className="zc-prog-h"><span>{busy.name}</span><b>{busy.up != null ? `${busy.up}%` : `${Math.round(busy.p)}%`}</b></div>
+              <div className="zc-bar"><i style={{ width: `${busy.up != null ? busy.up : busy.p}%` }} className={busy.up != null ? 'up' : ''} /></div>
+              <em>{busy.stage}{busy.up == null && ' · orqa fonda ishlamoqda — sahifadan chiqib ketsangiz ham davom etadi'}</em></div>}
           </div>)}
         {res && <ul className="zc-res">{res.map((r, i) => (
           <li key={i} className={r.ok ? 'ok' : 'bad'}>{r.ok ? <CheckCircle2 size={15} /> : <CircleAlert size={15} />}<b>{r.name}</b>

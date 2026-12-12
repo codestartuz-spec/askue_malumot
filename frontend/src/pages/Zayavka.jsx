@@ -244,31 +244,44 @@ function Svod({ meta }) {
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!d) return <Spinner />
   const name = (row, op, t) => [row?.name || 'Jami', op === 'all' ? '' : meta.opers[op], t].filter(Boolean).join(' • ')
+  const REQ = { req: ['live', 'Zayavkalar'], rgiven: ['given', 'Berilgan zayavkalar'], wait: ['new', 'Berilmagan zayavkalar'] }
+  const CASL = { dcu: "O'rnatilgan — DCU (konsentrator)", meter: "O'rnatilgan — Meter (hisoblagich)", on: "O'rnatilgan — Online", off: "O'rnatilgan — Offline" }
   const open = (row, op, k) => {
-    if (k === 'req') {
-      setLst({ kind: 'req', params: { status: 'live', district_id: row?.id || '', oper: op === 'all' ? '' : op }, title: name(row, op, 'Zayavkalar') })
+    const base = { district_id: row?.id || '', oper: op === 'all' ? '' : op }
+    if (REQ[k]) {
+      setLst({ kind: 'req', params: { ...base, status: REQ[k][0] }, title: name(row, op, REQ[k][1]) })
+      return
+    }
+    if (CASL[k]) {
+      setLst({ kind: 'sim', params: { ...base, status: 'installed', cas: k }, title: name(row, op, CASL[k]) })
       return
     }
     const L = LIST[k]
     if (!L) return
-    setLst({ kind: 'sim', params: { status: L.status, age: L.age || '', district_id: row?.id || '', oper: op === 'all' ? '' : op }, title: name(row, op, L.t) })
+    setLst({ kind: 'sim', params: { status: L.status, age: L.age || '', ...base }, title: name(row, op, L.t) })
   }
   const cell = (row, op, k, v, cls = '') => (
     <td key={`${op}-${k}`} className={cls}>
       {v > 0 ? <button type="button" className="cell-link" onClick={() => open(row, op, k)}>{f0(v)}</button> : ''}</td>)
-  const line = (row, c, ops, tot) => (
-    <tr key={row?.id || 'tot'} className={tot ? 'tot' : ''}>
-      <td className="l">{row ? row.name : 'Jami'}</td>
-      {cell(row, 'all', 'req', c.all.req, 'zv-c-zv b')}
-      {VOPS.map((op) => cell(row, op, 'req', ops[op].req, 'zv-c-zv'))}
-      {cell(row, 'all', 'given', c.all.given, 'zv-c-ber b')}
-      {cell(row, 'all', 'inst', c.all.inst, 'zv-c-orn b')}
-      {cell(row, 'all', 'notinst', c.all.notinst, `zv-c-no b ${c.all.notinst ? 'zv-red' : ''}`)}
-      {VOPS.map((op) => cell(row, op, 'notinst', ops[op].notinst, 'zv-c-no'))}
-      {cell(row, 'all', 'a1', c.all.a1, 'zv-c-no')}
-      {cell(row, 'all', 'a2', c.all.a2, 'zv-c-830')}
-      {cell(row, 'all', 'a3', c.all.a3, `zv-c-30 ${c.all.a3 ? 'zv-red' : ''}`)}
-    </tr>)
+  // 3 ta jadval: har biri uchun qatorlar (Jami + tumanlar)
+  const rows = (fn) => [<tr key="tot" className="tot"><td className="l">Jami</td>{fn(null, d.total.all, d.total)}</tr>,
+    ...d.rows.map((r) => <tr key={r.id}><td className="l">{r.name}</td>{fn(r, r.all, r.ops)}</tr>)]
+  const t1 = (row, a, ops) => [cell(row, 'all', 'req', a.req, 'zv-c-zv b'),
+    cell(row, 'all', 'rgiven', a.rgiven, 'zv-c-ber2 b'), ...VOPS.map((op) => cell(row, op, 'rgiven', ops[op].rgiven, 'zv-c-ber2')),
+    cell(row, 'all', 'wait', a.wait, `zv-c-wait b ${a.wait ? 'zv-red' : ''}`), ...VOPS.map((op) => cell(row, op, 'wait', ops[op].wait, 'zv-c-wait'))]
+  const t2 = (row, a, ops) => [cell(row, 'all', 'inst', a.inst, 'zv-c-orn b'), ...VOPS.map((op) => cell(row, op, 'inst', ops[op].inst, 'zv-c-orn')),
+    cell(row, 'all', 'dcu', a.dcu, 'zv-c-dev'), cell(row, 'all', 'meter', a.meter, 'zv-c-dev'),
+    cell(row, 'all', 'on', a.on, 'zv-c-on'), cell(row, 'all', 'off', a.off, `zv-c-off ${a.off ? 'zv-red' : ''}`)]
+  const t3 = (row, a, ops) => [cell(row, 'all', 'notinst', a.notinst, `zv-c-no b ${a.notinst ? 'zv-red' : ''}`),
+    ...VOPS.map((op) => cell(row, op, 'notinst', ops[op].notinst, 'zv-c-no')),
+    cell(row, 'all', 'a1', a.a1, 'zv-c-no'), cell(row, 'all', 'a2', a.a2, 'zv-c-830'), cell(row, 'all', 'a3', a.a3, `zv-c-30 ${a.a3 ? 'zv-red' : ''}`)]
+  const opH = (cls) => VOPS.map((o) => <th key={o} className={`${cls} zv-hop ${o}`}>{OP_SHORT[o]}</th>)
+  const table = (n, head, body) => (
+    <section className="card tcard zv-svt">
+      <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-svod zv-svod2 zv-svod3">
+        <colgroup><col className="zv-c-name" />{Array.from({ length: n }, (_, i) => <col key={i} />)}</colgroup>
+        <thead>{head}</thead><tbody>{rows(body)}</tbody></table></div>
+    </section>)
   const dl = async () => { try { await download('/zayavka/svod/download', 'SIM_svod.xlsx') } catch (e) { toast(e.message, 'err') } }
   const T = d.total.all
   const pctInst = T.given ? Math.round((T.inst / T.given) * 100) : 0
@@ -291,22 +304,18 @@ function Svod({ meta }) {
         <button className="btn ghost sm" onClick={load}><RefreshCw size={14} />Yangilash</button>
         {meta.can.download && <button className="btn ghost sm" onClick={dl}><Download size={14} />Excel</button>}
       </div>
-      <section className="card tcard">
-        <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-svod zv-svod2">
-          <colgroup><col className="zv-c-name" />{Array.from({ length: 15 }, (_, i) => <col key={i} />)}</colgroup>
-          <thead>
-            <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={5} rowSpan={2} className="zv-h-zv">Zayavka</th>
-              <th rowSpan={3} className="zv-h-ber">Berilgan</th><th colSpan={9} className="zv-h-sh">shundan</th></tr>
-            <tr><th rowSpan={2} className="zv-h-orn">O'rnatilgan</th><th colSpan={8} className="zv-h-no">O'rnatilmagan</th></tr>
-            <tr><th className="zv-h-zv">Jami</th>{VOPS.map((o) => <th key={o} className={`zv-h-zv zv-hop ${o}`}>{OP_SHORT[o]}</th>)}
-              <th className="zv-h-no">Jami</th>{VOPS.map((o) => <th key={o} className={`zv-h-no zv-hop ${o}`}>{OP_SHORT[o]}</th>)}
-              <th className="zv-h-no">0-7 kun</th><th className="zv-h-830">8-30 kun</th><th className="zv-h-30">30+</th></tr>
-          </thead>
-          <tbody>
-            {line(null, { all: d.total.all }, d.total, true)}
-            {d.rows.map((r) => line(r, r, r.ops, false))}
-          </tbody></table></div>
-      </section>
+      {table(11, <>
+        <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={11} className="zv-h-zv">Zayavka</th></tr>
+        <tr><th rowSpan={2} className="zv-h-zv">Jami</th><th colSpan={5} className="zv-h-ber2">Berilgan</th><th colSpan={5} className="zv-h-wait">Berilmagan</th></tr>
+        <tr><th className="zv-h-ber2">Jami</th>{opH('zv-h-ber2')}<th className="zv-h-wait">Jami</th>{opH('zv-h-wait')}</tr></>, t1)}
+      {table(9, <>
+        <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={9} className="zv-h-orn">O'rnatilgan</th></tr>
+        <tr><th rowSpan={2} className="zv-h-orn">Jami</th><th colSpan={8} className="zv-h-orn">shundan</th></tr>
+        <tr>{opH('zv-h-orn')}<th className="zv-h-orn">DCU</th><th className="zv-h-orn">Meter</th><th className="zv-h-orn">Online</th><th className="zv-h-orn">Offline</th></tr></>, t2)}
+      {table(8, <>
+        <tr><th rowSpan={3} className="zv-h-name">T(SH)ET</th><th colSpan={8} className="zv-h-no">O'rnatilmagan</th></tr>
+        <tr><th rowSpan={2} className="zv-h-no">Jami</th><th colSpan={7} className="zv-h-no">shundan</th></tr>
+        <tr>{opH('zv-h-no')}<th className="zv-h-no">0-7 kun</th><th className="zv-h-830">8-30 kun</th><th className="zv-h-30">30+</th></tr></>, t3)}
       {lst?.kind === 'sim' && <SimListModal meta={meta} params={lst.params} title={lst.title} onClose={() => setLst(null)} />}
       {lst?.kind === 'req' && <ReqListModal meta={meta} params={lst.params} title={lst.title} onClose={() => setLst(null)} />}
     </>)
@@ -700,23 +709,23 @@ function Sims({ meta, initial }) {
         {!d ? <Spinner /> : !d.total ? <Empty icon={Smartphone}>SIM karta topilmadi</Empty> : (
           <>
             <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl">
-              <thead><tr><th>ICCID (shtrix-kod)</th><th>Omborga kirim</th><th>Holat</th>{!one && <th>Tuman</th>}<th>Qurilma</th><th>CAS holati</th><th>Berilgan</th><th>O'rnatilgan</th><th>Kun</th><th>Amallar</th></tr></thead>
+              <thead><tr><th>ICCID (shtrix-kod) / kirim</th><th>Holat</th>{!one && <th>Tuman</th>}<th>Qurilma va CAS holati</th><th>Berilgan / o'rnatilgan</th><th>Amallar</th></tr></thead>
               <tbody>{d.items.map((s) => {
                 const free = !s.report_kind
                 return (
                   <tr key={s.id} className={s.report_kind ? 'zv-pend' : ''}>
-                    <td className="l"><button type="button" className="cell-link" title="Tarixni ko'rish" onClick={() => setModal({ t: 'hist', s })}><code>{s.iccid}</code></button>
-                      <div className="zv-sub"><span className={`zv-dot ${s.oper}`} />{s.oper_name}</div></td>
-                    <td className="l zv-who">{s.received_at ? <>{dt(s.received_at)}<small className="mut">{s.receipt_doc}{s.received_by && ` · ${s.received_by}`}</small></> : ''}</td>
-                    <td className="l"><Badge tone={ST_TONE[s.status]}>{s.status_name}</Badge>
+                    <td className="l zv-c-id"><button type="button" className="cell-link" title="Tarixni ko'rish" onClick={() => setModal({ t: 'hist', s })}><code>{s.iccid}</code></button>
+                      <div className="zv-sub"><span className={`zv-dot ${s.oper}`} />{s.oper_name}
+                        {s.received_at && <small className="mut" title={`Omborga kirim: ${s.receipt_doc}${s.received_by ? ` · ${s.received_by}` : ''}`}> · kirim {dt(s.received_at)}</small>}</div></td>
+                    <td className="l zv-c-st"><Badge tone={ST_TONE[s.status]}>{s.status_name}</Badge>
+                      {s.days != null && <small className={`zv-days ${s.days > 30 ? 'zv-red' : ''}`}>{s.days} kun</small>}
                       {s.report_kind && <div className="zv-rep"><CircleAlert size={13} />{meta.status[s.report_kind]} — tasdiq kutilmoqda<small className="mut"> ({s.report_by}, {dt(s.report_at)}{s.report_note && `: ${s.report_note}`})</small></div>}</td>
                     {!one && <td className="l">{s.district}</td>}
-                    <td className="l">{s.device_no ? <b>{s.device_no}</b> : s.last_device ? <small className="mut">oxirgi: {s.last_device}</small> : ''}</td>
-                    <td className="l zc-td"><CasCell s={s} meta={meta} /></td>
-                    <td className="l">{s.issued_at ? <>{dt(s.issued_at)}<small className="mut"> · {s.issued_by}</small></> : ''}</td>
-                    <td className="l">{s.status === 'installed' ? <>{dt(s.installed_at)}<small className="mut"> · {s.installed_by}</small></> : ''}</td>
-                    <td className={s.days > 30 ? 'zv-red' : ''}>{s.days ?? ''}</td>
-                    <td className="l zv-acts">
+                    <td className="l zc-td">{s.device_no ? <b className="zv-devno">{s.device_no}</b> : s.last_device ? <small className="mut">oxirgi: {s.last_device}</small> : ''}
+                      <CasCell s={s} meta={meta} /></td>
+                    <td className="l zv-when">{s.issued_at && <div><small className="mut">Berildi:</small> {dt(s.issued_at)}<small className="mut"> · {s.issued_by}</small></div>}
+                      {s.status === 'installed' && <div><small className="mut">O'rnatildi:</small> {dt(s.installed_at)}<small className="mut"> · {s.installed_by}</small></div>}</td>
+                    <td className="l zv-acts zv-acts1">
                       {c.install && free && s.status === 'issued' && <button className="btn primary sm" onClick={() => setModal({ t: 'install', s })}><Wrench size={14} />O'rnatish</button>}
                       {c.install && free && s.status === 'installed' && <button className="btn ghost sm" title="Boshqa qurilmaga ko'chirish" onClick={() => setModal({ t: 'install', s })}><ArrowRightLeft size={14} /></button>}
                       {c.install && free && s.status === 'installed' && <button className="btn ghost sm" title="Demontaj (qurilmadan olish)" onClick={() => setModal({ t: 'uninstall', s })}><Unplug size={14} /></button>}

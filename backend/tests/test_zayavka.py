@@ -414,9 +414,17 @@ def test_stats_and_lists(client, admin, clean):
     assert client.get(f"/api/zayavka/stats?district_id={d2}", headers=ht).status_code == 403
     # svod Excel: namuna ko'rinishidagi sarlavhalar
     ws = openpyxl.load_workbook(io.BytesIO(client.get("/api/zayavka/svod/download", headers=admin).content)).active
-    assert ws.cell(3, 1).value == "T(SH)ET" and ws.cell(3, 2).value == "Zayavka" and ws.cell(3, 7).value == "Berilgan"
-    assert [ws.cell(5, c).value for c in range(2, 7)] == ["Jami", "Ucell", "Beeline", "Uzmobile", "MobiUz"]
-    assert ws.cell(5, 16).value == "30+" and ws.cell(6, 1).value == "Jami" and ws.cell(6, 2).value == 6
+    # 1-jadval: Zayavka | Berilgan (Jami + 4 operator) | Berilmagan (Jami + 4 operator)
+    assert ws.cell(3, 1).value == "T(SH)ET" and ws.cell(3, 2).value == "Zayavka" and ws.cell(4, 3).value == "Berilgan"
+    assert ws.cell(4, 8).value == "Berilmagan" and ws.cell(4, 2).value == "Jami"
+    assert [ws.cell(5, c).value for c in range(3, 8)] == ["Jami", "Ucell", "Beeline", "Uzmobile", "MobiUz"]
+    assert ws.cell(6, 1).value == "Jami" and (ws.cell(6, 2).value, ws.cell(6, 3).value, ws.cell(6, 8).value) == (6, 4, 2)
+    # 2- va 3-jadval ketma-ket: O'rnatilgan (… DCU, Meter, Online, Offline), O'rnatilmagan (… 0-7, 8-30, 30+)
+    tops = {ws.cell(r, 2).value: r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "T(SH)ET"}
+    assert set(tops) == {"Zayavka", "O'rnatilgan", "O'rnatilmagan"}
+    r2, r3 = tops["O'rnatilgan"], tops["O'rnatilmagan"]
+    assert [ws.cell(r2 + 2, c).value for c in range(7, 11)] == ["DCU", "Meter", "Online", "Offline"]
+    assert ws.cell(r2 + 3, 2).value == 1 and ws.cell(r3 + 2, 9).value == "30+" and ws.cell(r3 + 3, 2).value == 2
 
 
 def test_archive_clear(client, admin, clean, monkeypatch):

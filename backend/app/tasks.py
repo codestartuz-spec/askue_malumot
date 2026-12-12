@@ -34,6 +34,7 @@ def load_all() -> None:
     """Vazifa funksiyalari ro'yxatdan o'tishi uchun ularni saqlovchi modullarni import qiladi."""
     from .routers import ag, agq, daily, nation, reports, republic, telegram  # noqa: F401
     from .services import telegram as _t  # noqa: F401
+    from .services import zv_cas as _zc  # noqa: F401
 
 
 def _execute(raw: str) -> None:

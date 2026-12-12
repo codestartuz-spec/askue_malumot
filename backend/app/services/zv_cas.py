@@ -13,14 +13,18 @@ alohida yuklanadi — «Aloqa operatorlari» bo'limi jadvallariga hech qanday al
    Ogohlantirishlar (cas_warn): dist — qurilma CAS'da boshqa tumanda; dev — SIM CAS'da boshqa qurilmada;
    busy — ICCID CAS'da topildi, lekin o'sha qurilmada boshqa SIM o'rnatilgan (avtomatik o'rnatilmadi)."""
 import io
+import json
 import re
 from datetime import date, datetime
+from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import delete as sql_delete, func, insert, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import DistrictKey, ZvCasDevice, ZvCasUpload, ZvSim
+from ..db import SessionLocal
+from ..models import DistrictKey, PdfJob, ZvCasDevice, ZvCasUpload, ZvSim
+from ..tasks import task
 from .districts import nk
 
 KINDS = {"dcu": "Konsentratorlar (DCU)", "meter": "GPRS hisoblagichlar"}
@@ -81,7 +85,7 @@ def stamp_from_name(name: str) -> datetime | None:
         return None
 
 
-def parse_xlsx(blob: bytes) -> dict[str, list[dict]]:
+def parse_xlsx(blob: bytes, progress=None) -> dict[str, list[dict]]:
     """{kind: [qurilma…]}. Sarlavha qidirilmaydi: 12 xonali raqam va Online/Offline holati bor qatorlar o'qiladi.
     Bir qurilma bir necha marta uchrasa — oxirgi aloqa vaqti eng kechi olinadi."""
     from openpyxl import load_workbook
@@ -95,8 +99,12 @@ def parse_xlsx(blob: bytes) -> dict[str, list[dict]]:
     except AttributeError:
         pass
     out: dict[str, dict[str, dict]] = {k: {} for k in KINDS}
-    n = 0
+    n = seen = 0
+    est = max(1000, len(blob) // 120)              # taxminiy qatorlar soni (CAS faylida ~120 bayt/qator)
     for row in ws.iter_rows(values_only=True):
+        seen += 1
+        if progress and seen % 2000 == 0:
+            progress(min(0.97, seen / est))
         if len(row) <= IX["status"]:
             continue
         devno = re.sub(r"\D", "", _s(row[IX["devno"]]))
@@ -135,7 +143,7 @@ def upload(db: Session, blob: bytes, filename: str, user: str) -> dict:
     return upload_parsed(db, parse_xlsx(blob), filename, user)
 
 
-def upload_parsed(db: Session, kinds: dict[str, list[dict]], filename: str, user: str) -> dict:
+def upload_parsed(db: Session, kinds: dict[str, list[dict]], filename: str, user: str, progress=None) -> dict:
     stamp = stamp_from_name(filename) or datetime.now().replace(microsecond=0)
     for k in kinds:
         lu = last_upload(db, k)
@@ -144,18 +152,23 @@ def upload_parsed(db: Session, kinds: dict[str, list[dict]], filename: str, user
                                      f"({lu.stamp:%d.%m.%Y %H:%M}) eski. Eng oxirgi faylni yuklang")
     emap = _esp_map(db)
     ups = []
+    total = sum(len(v) for v in kinds.values()) or 1
+    done = 0
     for k, rows in kinds.items():
         db.execute(sql_delete(ZvCasDevice).where(ZvCasDevice.kind == k))
         for r in rows:
             r["district_id"] = emap.get(nk(r["esp"]))
         for i in range(0, len(rows), 5000):
             db.execute(insert(ZvCasDevice), rows[i:i + 5000])
+            done += len(rows[i:i + 5000])
+            if progress:
+                progress(0.5 * done / total)
         up = ZvCasUpload(kind=k, filename=(filename or "")[:200], stamp=stamp, uploaded_at=datetime.now(), username=user,
                          n_rows=len(rows), n_sim=sum(1 for r in rows if r["iccid"]))
         db.add(up)
         ups.append(up)
     db.flush()
-    res = sync(db, user, filename)
+    res = sync(db, user, filename, (lambda p: progress(0.5 + 0.5 * p)) if progress else None)
     for up in ups:
         up.n_auto, up.n_warn = res["auto"], res["warn"]
     db.flush()
@@ -228,7 +241,7 @@ def refresh_one(db: Session, s: ZvSim) -> None:
     _set(s, _calc(s, dev, icc, both_loaded(db)))
 
 
-def sync(db: Session, user: str, filename: str = "") -> dict:
+def sync(db: Session, user: str, filename: str = "", progress=None) -> dict:
     """Barcha berilgan/o'rnatilgan SIMlarni oxirgi CAS fayllari bilan solishtiradi, ICCID aynan mos kelsa avtomatik o'rnatadi."""
     from . import zayavka as Z                      # aylanma importdan qochish
     by_dev, by_icc = {}, {}
@@ -241,6 +254,8 @@ def sync(db: Session, user: str, filename: str = "") -> dict:
             if o is None or _better(r, o):
                 by_icc[r.iccid] = r
     both = both_loaded(db)
+    if progress:
+        progress(0.3)
     sims = db.scalars(select(ZvSim).where(ZvSim.status.in_(("issued", "installed"))).with_for_update()).all()
     taken = {s.device_no: s for s in sims if s.device_no}
     taken.update({x.device_no: x for x in db.scalars(select(ZvSim).where(ZvSim.device_no.is_not(None),
@@ -263,6 +278,8 @@ def sync(db: Session, user: str, filename: str = "") -> dict:
         Z._event(db, s, "cas_install", user, "issued", f"CAS orqali avtomatik o'rnatildi ({filename})"[:300], cas=False)
         auto += 1
     db.flush()
+    if progress:
+        progress(0.7)
     changed = warn = 0
     for s in sims:
         v = _calc(s, by_dev.get(s.device_no) if s.device_no else None, by_icc.get(s.iccid), both, busy.get(s.id))
@@ -317,6 +334,17 @@ def history(db: Session, limit: int = 60) -> list[dict]:
     return [up_out(u) for u in db.scalars(select(ZvCasUpload).order_by(ZvCasUpload.uploaded_at.desc(), ZvCasUpload.id.desc()).limit(limit))]
 
 
+def dev_kinds(db: Session, devnos) -> dict[str, str]:
+    """qurilma raqami → turi (dcu / meter) — oxirgi CAS fayllari bo'yicha (svod uchun)."""
+    devnos = [d for d in {*devnos} if d]
+    out: dict[str, str] = {}
+    for i in range(0, len(devnos), 2000):
+        for no, kind in db.execute(select(ZvCasDevice.devno, ZvCasDevice.kind).where(ZvCasDevice.devno.in_(devnos[i:i + 2000]))):
+            if out.get(no) != "dcu":                # ikkala faylda bo'lsa — konsentrator
+                out[no] = kind
+    return out
+
+
 def cas_filter(qq, cas: str):
     """SIM ro'yxati filtri: on | off | none | warn (barcha ogohlantirishlar) | dist | dev | busy | unchecked."""
     if not cas:
@@ -331,8 +359,126 @@ def cas_filter(qq, cas: str):
         return qq.where(ZvSim.cas_warn.like(f"%{cas}%"))
     if cas == "auto":
         return qq.where(ZvSim.status == "installed", ZvSim.installed_by == AUTO_BY)
+    if cas in ("dcu", "meter"):
+        sub = select(ZvCasDevice.devno).where(ZvCasDevice.kind == cas)
+        if cas == "meter":
+            sub = sub.where(ZvCasDevice.devno.not_in(select(ZvCasDevice.devno).where(ZvCasDevice.kind == "dcu")))
+        return qq.where(ZvSim.status == "installed", ZvSim.device_no.in_(sub))
     raise HTTPException(400, "CAS filtri noto'g'ri")
 
 
 def count_devices(db: Session) -> dict[str, int]:
     return {k: n for k, n in db.execute(select(ZvCasDevice.kind, func.count()).group_by(ZvCasDevice.kind))}
+
+
+
+# ----------------------------------------------------------------------------- fon vazifasi (yuklash va tekshiruv, % bilan)
+JOB_KIND = "zvcas"                                  # pdf_jobs jadvalidagi vazifa turi (umumiy vazifalar jadvali)
+
+
+def pending_dir() -> Path:
+    from ..config import settings
+    p = Path(settings.data_dir) / "zayavka" / "cas_pending"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def job_out(j: PdfJob) -> dict:
+    try:
+        res = json.loads(j.message) if j.status == "done" and j.message else None
+    except ValueError:
+        res = None
+    return {"id": j.id, "status": j.status, "progress": round(j.progress or 0, 1), "stage": j.stage,
+            "error": j.message if j.status == "error" else None, "result": res, "filename": j.filename, "by": j.created_by,
+            "at": j.created_at.isoformat(), "finished_at": j.finished_at.isoformat() if j.finished_at else None}
+
+
+def active_job(db: Session) -> PdfJob | None:
+    j = db.scalar(select(PdfJob).where(PdfJob.kind == JOB_KIND, PdfJob.status.in_(("queued", "running")))
+                  .order_by(PdfJob.id.desc()).limit(1))
+    if j and (datetime.now() - j.created_at).total_seconds() > 1800:     # 30 daqiqadan oshgan — osilib qolgan
+        j.status, j.stage, j.message, j.finished_at = "error", "Xatolik", "Vazifa tugamay qoldi (server qayta ishga tushgan bo'lishi mumkin)", datetime.now()
+        db.commit()
+        return None
+    return j
+
+
+def jobs(db: Session, limit: int = 8) -> list[dict]:
+    return [job_out(j) for j in db.scalars(select(PdfJob).where(PdfJob.kind == JOB_KIND).order_by(PdfJob.id.desc()).limit(limit))]
+
+
+def start_job(db: Session, user: str, filename: str = "", blob: bytes | None = None) -> PdfJob:
+    """Faylni serverga saqlaydi va vazifani navbatga qo'yadi (blob yo'q — faqat qayta tekshiruv)."""
+    from ..tasks import submit
+    if active_job(db):
+        raise HTTPException(409, "Boshqa CAS fayli hozir qayta ishlanmoqda — tugashini kuting")
+    path = None
+    if blob is not None:
+        path = pending_dir() / f"{int(datetime.now().timestamp() * 1000)}.xlsx"
+        path.write_bytes(blob)
+    j = PdfJob(kind=JOB_KIND, filename=(filename or "Qayta tekshiruv")[:200], path=str(path) if path else None, created_by=user,
+               status="queued", progress=2, stage="Navbatda" if path else "Qayta tekshiruv navbatda")
+    db.add(j)
+    db.commit()
+    submit("zvcas.run", j.id)
+    return j
+
+
+@task("zvcas.run")
+def run_job(job_id: int) -> None:
+    """Orqa fonda: Excel'ni o'qish (5–55%), bazaga yozish (55–75%), SIMlarni tekshirish (75–100%)."""
+    with SessionLocal() as db:
+        j = db.get(PdfJob, job_id)
+        if not j:
+            return
+        path = Path(j.path) if j.path else None
+        fname, by = j.filename, j.created_by
+        db.expunge(j)                                   # vazifa qatori faqat alohida sessiyada yangilanadi (qulf bo'lmasin)
+        last = [0.0, ""]
+
+        def st(p: float, stage: str, force: bool = False) -> None:
+            p = round(max(last[0], min(p, 99.0)), 1)
+            if force or p - last[0] >= 1 or stage != last[1]:
+                last[0], last[1] = p, stage
+                with SessionLocal() as s2:              # asosiy tranzaksiyaga tegmasdan holatni yozish
+                    s2.query(PdfJob).filter(PdfJob.id == job_id).update({"progress": p, "stage": stage, "status": "running"})
+                    s2.commit()
+
+        try:
+            if path:
+                st(5, "Excel fayl o'qilmoqda…", True)
+                kinds = parse_xlsx(path.read_bytes(), lambda f: st(5 + 50 * f, "Excel fayl o'qilmoqda…"))
+                n = sum(len(v) for v in kinds.values())
+                st(55, f"{n:,} ta qurilma bazaga yozilmoqda…".replace(",", " "), True)
+
+                def up_p(f: float) -> None:
+                    st(55 + 45 * f, "Bazaga yozilmoqda…" if f < 0.5 else "SIM kartalar tekshirilmoqda…")
+                res = upload_parsed(db, kinds, fname, by, up_p)
+            else:
+                st(10, "SIM kartalar tekshirilmoqda…", True)
+                res = sync(db, by, "qayta tekshiruv", lambda f: st(10 + 89 * f, "SIM kartalar tekshirilmoqda…"))
+            from ..deps import log
+            log(db, by, "zv_cas", f"{fname}: " + ", ".join(f"{u['kind']} {u['rows']}" for u in res.get("uploads", [])) +
+                f"; avto o'rnatildi {res['auto']}, ogohlantirish {res['warn']}")
+            db.commit()
+            with SessionLocal() as s2:
+                s2.query(PdfJob).filter(PdfJob.id == job_id).update({
+                    "status": "done", "progress": 100, "stage": "Tayyor", "finished_at": datetime.now(),
+                    "message": json.dumps(res, ensure_ascii=False, default=str)})
+                s2.commit()
+        except HTTPException as e:
+            db.rollback()
+            _fail(job_id, str(e.detail))
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            _fail(job_id, f"Kutilmagan xato: {str(e)[:200]}")
+        finally:
+            if path:
+                path.unlink(missing_ok=True)
+
+
+def _fail(job_id: int, msg: str) -> None:
+    with SessionLocal() as s2:
+        s2.query(PdfJob).filter(PdfJob.id == job_id).update({"status": "error", "stage": "Xatolik", "message": msg,
+                                                             "finished_at": datetime.now()})
+        s2.commit()

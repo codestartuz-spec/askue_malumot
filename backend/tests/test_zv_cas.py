@@ -42,8 +42,34 @@ def cas_clean(clean):
     yield
 
 
+class Res:
+    def __init__(self, code, body):
+        self.status_code, self._b = code, body
+
+    def json(self):
+        return self._b
+
+
+def _wait(client, h, job):
+    """Orqa fondagi vazifa tugashini kutadi; foiz o'sib boradi, oxiri 100."""
+    import time
+    for _ in range(300):
+        j = client.get(f"/api/zayavka/cas/jobs/{job['id']}", headers=h).json()
+        if j["status"] in ("done", "error"):
+            return j
+        time.sleep(0.1)
+    raise AssertionError("vazifa tugamadi")
+
+
 def _up(client, h, name, blob):
-    return client.post("/api/zayavka/cas/upload", files={"file": (name, blob)}, headers=h)
+    r = client.post("/api/zayavka/cas/upload", files={"file": (name, blob)}, headers=h)
+    if r.status_code != 200:
+        return r
+    j = _wait(client, h, r.json())
+    if j["status"] == "error":
+        return Res(409, {"detail": j["error"]})
+    assert j["progress"] == 100 and j["stage"] == "Tayyor"
+    return Res(200, j["result"])
 
 
 def _esp(client, admin, did):
@@ -119,7 +145,11 @@ def test_cas_flow(client, admin, cas_clean):
     sm = client.get("/api/zayavka/cas", headers=admin).json()
     assert sm["counts"]["installed"] == 4 and sm["counts"]["on"] == 1 and sm["counts"]["off"] == 2 and sm["counts"]["none"] == 1
     assert sm["counts"]["warn"] == 3 and sm["both"] and len(sm["history"]) == 2 and sm["devices"] == {"dcu": 3, "meter": 1}
-    assert client.get("/api/zayavka/svod", headers=admin).json()["cas"]["counts"]["auto"] == 1
+    sv = client.get("/api/zayavka/svod", headers=admin).json()
+    assert sv["cas"]["counts"]["auto"] == 1
+    t1 = sv["total"]["all"]
+    assert (t1["inst"], t1["dcu"], t1["meter"], t1["on"], t1["off"]) == (4, 2, 1, 1, 2)
+    assert ids("dcu") == {a, c} and ids("meter") == {e}
     # tuman cheklovi: boshqa tuman rahbari hech narsa ko'rmaydi, tarixni ham ko'rmaydi
     s2 = client.get("/api/zayavka/cas", headers=ht2).json()
     assert s2["counts"]["installed"] == 0 and s2["history"] == [] and ids("warn", ht2) == set()
@@ -138,5 +168,6 @@ def test_cas_flow(client, admin, cas_clean):
     sa2 = one(a)
     assert sa2["status"] == "issued" and sa2["cas_state"] is None and sa2["cas_warn"] == []
     # qayta tekshiruv — a yana CAS bo'yicha avtomatik o'rnatiladi
-    rr = client.post("/api/zayavka/cas/recheck", headers=admin).json()
-    assert rr["auto"] == 1 and one(a)["status"] == "installed"
+    rr = _wait(client, admin, client.post("/api/zayavka/cas/recheck", headers=admin).json())
+    assert rr["status"] == "done" and rr["result"]["auto"] == 1 and one(a)["status"] == "installed"
+    assert len(client.get("/api/zayavka/cas", headers=admin).json()["jobs"]) == 4
