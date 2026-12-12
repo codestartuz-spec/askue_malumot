@@ -63,5 +63,9 @@ if (dist / "index.html").exists():
             return JSONResponse({"detail": "Topilmadi"}, status_code=404)
         f = (dist / path).resolve()
         if path and f.is_file() and dist in f.parents:
+            if path == "sw.js":             # service worker: har safar tekshirilsin (yangilanish darhol yetib borsin)
+                return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+            if path == "manifest.webmanifest":
+                return FileResponse(f, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
             return FileResponse(f)
         return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})

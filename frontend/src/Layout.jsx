@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, RadioTower, Smartphone, Warehouse, Search, BarChart3, Bot, ClipboardCheck } from 'lucide-react'
+import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, RadioTower, Smartphone, Warehouse, Search, BarChart3, Bot, ClipboardCheck, Download, RotateCw } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
 import { api } from './api'
 import { dmy, dt } from './fmt'
+import { promptInstall, usePwa } from './pwa'
+import { InstallHelp } from './pages/InstallApp'
 import SignBox from './pages/ZvSign'
 
 const NAV = [
@@ -110,6 +112,11 @@ export default function Layout({ children }) {
   const [pw, setPw] = useState(false)
   const [prof, setProf] = useState(false)
   const [bye, setBye] = useState(false)
+  const [inst, setInst] = useState(false)
+  const [spin, setSpin] = useState(false)
+  const pwa = usePwa()
+  const installApp = async () => { setMenu(false); if (!pwa.canPrompt || (await promptInstall()) === 'none') setInst(true) }
+  const reload = () => { setSpin(true); window.location.reload() }
   const loc = useLocation()
   useEffect(() => { setOpen(false); setMenu(false) }, [loc.pathname])
   const items = NAV.filter((n) => n.group || (n.sadmin ? user.is_super : n.any ? n.any.some(can) : !n.perm || can(n.perm)))
@@ -150,6 +157,7 @@ export default function Layout({ children }) {
           <button className="icon-btn menu-btn" onClick={toggleSide} aria-label="Menyu" title="Menyu"><Menu size={22} /></button>
           <h1 className="top-title">{title}</h1>
           <div className="top-right">
+            {pwa.standalone && <button className={`icon-btn pwa-reload ${spin ? 'spin' : ''}`} onClick={reload} aria-label="Yangilash" title="Sahifani yangilash"><RotateCw size={19} /></button>}
             {lu && <div className="chip" title={`Yuklagan: ${lu.by}, ${dt(lu.finished_at)}`}><Database size={15} /><span>Ma'lumot: {dmy(lu.snap_date)}</span></div>}
             <div className="user" onClick={() => setMenu(!menu)}>
               <div className="avatar">{(user.full_name || user.username).slice(0, 1).toUpperCase()}</div>
@@ -159,6 +167,7 @@ export default function Layout({ children }) {
                 <div className="user-menu" onClick={(e) => e.stopPropagation()}>
                   <button onClick={() => { setProf(true); setMenu(false) }}><UserRound size={16} />Mening profilim</button>
                   <button onClick={() => { setPw(true); setMenu(false) }}><KeyRound size={16} />Parolni almashtirish</button>
+                  {!pwa.standalone && <button onClick={installApp}><Download size={16} />Ilovani o'rnatish</button>}
                   <button onClick={() => { setBye(true); setMenu(false) }}><LogOut size={16} />Chiqish</button>
                 </div>
               )}
@@ -170,6 +179,7 @@ export default function Layout({ children }) {
       </div>
       {pw && <PasswordModal onClose={() => setPw(false)} />}
       {prof && <ProfileModal onClose={() => setProf(false)} />}
+      {inst && <InstallHelp onClose={() => setInst(false)} />}
       {bye && <Confirm icon={LogOut} title="Tizimdan chiqish" ok="Ha, chiqish" cancel="Qolish" danger onOk={logout} onCancel={() => setBye(false)}>
         Haqiqatan ham tizimdan chiqmoqchimisiz? <small className="hint">Saqlanmagan o'zgarishlar bo'lsa, yo'qolishi mumkin.</small></Confirm>}
     </div>

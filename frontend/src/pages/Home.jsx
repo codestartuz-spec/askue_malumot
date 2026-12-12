@@ -5,6 +5,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Spinner, useCountUp } from '../ui'
 import { dmy, num } from '../fmt'
+import { InstallBanner } from './InstallApp'
 import { ColBars, Donut, HBars, LineChart } from '../charts'
 
 const dm = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7)
@@ -205,10 +206,11 @@ export default function Home() {
     can('nation.view') && { k: 'respublika_all', label: 'R-Dinamika', icon: Globe2 },
     can('republic.view') && { k: 'respublika', label: 'Dinamika', icon: Globe2 },
   ].filter(Boolean)
-  if (!tabs.length) return <div className="home-blank" />
+  if (!tabs.length) return <div className="home-blank"><InstallBanner /></div>
   const tab = tabs.find((t) => t.k === sp.get('t'))?.k || tabs[0].k
   return (
     <div className="home">
+      <InstallBanner />
       <div className="tabs" role="tablist">
         {tabs.map((t) => (
           <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => setSp({ t: t.k }, { replace: true })}>

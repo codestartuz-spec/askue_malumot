@@ -5,6 +5,9 @@ import App from './App'
 import { AuthProvider } from './auth'
 import { ToastProvider } from './ui'
 import './styles/index.css'
+import { initPwa } from './pwa'
+
+initPwa()
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -1,0 +1,43 @@
+/* Ilova (PWA): bosh sahifadagi o'rnatish taklifi, yo'riqnoma, ilova rejimidagi «Yangilash» tugmasi va xavfsiz hududlar. */
+.pwa-banner{position:relative;display:flex;align-items:center;gap:14px;margin-bottom:16px;padding:14px 52px 14px 16px;border-radius:16px;color:#e8f0ff;
+  background:radial-gradient(circle at 12% 20%,#1d4fae 0,#0d2c66 45%,#061226 100%);box-shadow:0 10px 28px rgba(6,18,38,.28);overflow:hidden;
+  animation:pwaIn .45s cubic-bezier(.2,.8,.2,1) both}
+.pwa-banner::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.08) 45%,transparent 60%);
+  transform:translateX(-100%);animation:pwaShine 3.2s ease-in-out 1s infinite;pointer-events:none}
+.pwa-ic{width:54px;height:54px;border-radius:14px;flex:none;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.pwa-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pwa-tx b{display:flex;align-items:center;gap:6px;font-size:16px;color:#fff}.pwa-tx b svg{color:#fbbf24}
+.pwa-tx span{font-size:13.5px;color:#b9c8e6;line-height:1.4}
+.btn.pwa-go{flex:none;background:#fff;color:#0b3f94;border:0;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.25);position:relative;z-index:1}
+.btn.pwa-go:hover{background:#eaf1ff}
+.pwa-x{position:absolute;top:10px;right:10px;z-index:1;width:32px;height:32px;border-radius:50%;border:0;display:grid;place-items:center;
+  background:rgba(255,255,255,.1);color:#cfdcf5;cursor:pointer}
+.pwa-x:hover{background:rgba(255,255,255,.2);color:#fff}
+@keyframes pwaIn{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes pwaShine{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+
+.pwa-help{display:flex;flex-direction:column;gap:14px}
+.pwa-help-head{display:flex;align-items:center;gap:12px}
+.pwa-help-head img{width:52px;height:52px;border-radius:13px}
+.pwa-help-head b{display:block;font-size:16px;color:var(--gov)}.pwa-help-head small{color:#5b6b82}
+.pwa-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.pwa-steps li{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #e3eaf5;border-radius:10px;background:#f8fbff;line-height:1.45}
+.pwa-steps .n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--gov2);color:#fff;font-weight:800;font-size:13px}
+.pwa-steps .ic{vertical-align:-3px;color:var(--gov2)}
+
+.pwa-reload.spin svg{animation:pwaSpin .8s linear infinite}
+@keyframes pwaSpin{to{transform:rotate(360deg)}}
+
+/* ilova oynasida: iPhone «chelka»si va status bar ostida qolmasin */
+@media (display-mode: standalone){
+  .top{padding-top:calc(11px + env(safe-area-inset-top))}
+  .side{padding-top:env(safe-area-inset-top)}
+  .app-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+}
+
+@media (max-width:640px){
+  .pwa-banner{flex-wrap:wrap;padding:12px 46px 12px 12px;gap:10px}
+  .pwa-ic{width:44px;height:44px;border-radius:11px}
+  .pwa-tx{flex:1 1 calc(100% - 60px)}.pwa-tx b{font-size:15px}.pwa-tx span{font-size:12.5px}
+  .btn.pwa-go{width:100%;justify-content:center}
+}
