@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..models import District, User, ZvEvent, ZvReceipt, ZvReqLine, ZvRequest, ZvSim
+from . import zv_cas as C
 
 OPERS = {"ucell": "Ucell", "beeline": "Beeline", "mobiuz": "Mobiuz", "uzmobile": "Uzmobile"}
 STATUS = {"stock": "Omborda", "issued": "Tumanga berilgan (o'rnatilmagan)", "installed": "O'rnatilgan",
@@ -29,7 +30,7 @@ ACTIONS = {"receive": "Omborga kirim", "issue": "Tumanga berildi", "install": "O
            "confirm": "Markaz tasdiqladi", "reject": "Markaz rad etdi", "block": "Bloklandi", "return": "Omborga qaytarildi",
            "delete": "Ombordan o'chirildi", "req_new": "Zayavka ochildi", "req_reduce": "Zayavka soni kamaytirildi",
            "req_cancel": "Zayavka bekor qilindi", "req_issue": "Zayavka berildi (faktura)", "req_signed": "Faktura imzolandi",
-           "req_unsign": "Faktura imzosi bekor qilindi"}
+           "req_unsign": "Faktura imzosi bekor qilindi", "cas_install": "CAS orqali avtomatik o'rnatildi"}
 ACTIVE = ("new",)
 VIEW_OPS = ("ucell", "beeline", "uzmobile", "mobiuz")                 # svod jadvalidagi ustunlar tartibi (Excel namunasi)
 GIVEN = ("sign", "done")                                            # berilgan zayavkalar
@@ -110,10 +111,13 @@ def _sim(db: Session, sid: int, allowed: set[int] | None, lock: bool = True) -> 
     return s
 
 
-def _event(db: Session, s: ZvSim, action: str, user: str, frm: str | None, note: str = "", device: str | None = None) -> None:
+def _event(db: Session, s: ZvSim, action: str, user: str, frm: str | None, note: str = "", device: str | None = None,
+           cas: bool = True) -> None:
     db.add(ZvEvent(sim_id=s.id, iccid=s.iccid, action=action, from_status=frm, to_status=s.status, district_id=s.district_id,
                    request_id=s.request_id, device_no=device if device is not None else s.device_no, username=user,
                    at=datetime.now(), note=_txt(note, 300)))
+    if cas:                                         # holat/qurilma o'zgardi — CAS holatini yangilash
+        C.refresh_one(db, s)
 
 
 # ----------------------------------------------------------------------------- svod (real vaqt)
@@ -177,7 +181,7 @@ def svod(db: Session, allowed: set[int] | None) -> dict:
     pend = db.scalar(select(func.count()).select_from(ZvSim).where(ZvSim.report_kind.is_not(None),
                      *( [ZvSim.district_id.in_(ids)] if allowed is not None else []))) or 0
     return {"rows": rows, "total": total, "stock": stock, "stock_all": sum(stock.values()), "pending": pend,
-            "opers": OPERS, "at": datetime.now().isoformat(timespec="seconds")}
+            "opers": OPERS, "at": datetime.now().isoformat(timespec="seconds"), "cas": C.summary(db, allowed)}
 
 
 # ----------------------------------------------------------------------------- zayavkalar
@@ -549,7 +553,8 @@ def parse_xlsx(blob: bytes) -> list[str]:
 
 
 # ----------------------------------------------------------------------------- SIM kartalar
-def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None, rcp: dict[int, tuple] | None = None) -> dict:
+def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None, rcp: dict[int, tuple] | None = None,
+            cas: dict[str, dict] | None = None) -> dict:
     rc = (rcp or {}).get(s.receipt_id) if s.receipt_id else None
     iso = lambda v: v.isoformat() if v else None  # noqa: E731
     return {"id": s.id, "iccid": s.iccid, "oper": s.oper, "oper_name": OPERS.get(s.oper, s.oper), "status": s.status,
@@ -562,11 +567,13 @@ def sim_out(s: ZvSim, names: dict[int, str], fak: dict[int, int] | None = None, 
             "installed_at": iso(s.installed_at), "installed_by": s.installed_by, "report_kind": s.report_kind,
             "report_note": s.report_note, "report_by": s.report_by, "report_at": iso(s.report_at),
             "days": (date.today() - s.issued_at.date()).days if s.status == "issued" and s.issued_at else None,
-            "updated_at": iso(s.updated_at)}
+            "updated_at": iso(s.updated_at), "auto": s.installed_by == C.AUTO_BY,
+            "cas_state": s.cas_state, "cas_warn": [w for w in (s.cas_warn or "").split(",") if w], "cas_note": s.cas_note,
+            "cas": (cas or {}).get(s.device_no) if s.device_no else None}
 
 
-def _sim_query(allowed, status="", district_id=None, oper="", q="", age="", receipt_id=None, in_from=None, in_to=None):
-    qq = select(ZvSim)
+def _sim_query(allowed, status="", district_id=None, oper="", q="", age="", receipt_id=None, in_from=None, in_to=None, cas=""):
+    qq = C.cas_filter(select(ZvSim), cas)
     if receipt_id:
         qq = qq.where(ZvSim.receipt_id == receipt_id)
     if in_from:                                    # omborga kirim sanasi (SIM yozuvi yaratilgan vaqt)
@@ -608,7 +615,8 @@ def list_sims(db: Session, allowed, page: int = 1, size: int = 100, **flt) -> di
     items = db.scalars(qq.order_by(ZvSim.updated_at.desc(), ZvSim.id.desc()).offset((page - 1) * size).limit(size)).all()
     fak = fakturas(db, {s.request_id for s in items})
     rcp = receipt_map(db, {s.receipt_id for s in items})
-    return {"total": total, "page": page, "size": size, "items": [sim_out(s, names, fak, rcp) for s in items]}
+    cm = C.dev_map(db, {s.device_no for s in items})
+    return {"total": total, "page": page, "size": size, "items": [sim_out(s, names, fak, rcp, cm) for s in items]}
 
 
 def receipt_map(db: Session, ids) -> dict[int, tuple]:
@@ -637,7 +645,8 @@ def all_sims(db: Session, allowed, **flt) -> list[dict]:
     items = db.scalars(_sim_query(allowed, **flt).order_by(ZvSim.district_id, ZvSim.oper, ZvSim.iccid)).all()
     fak = fakturas(db, {s.request_id for s in items})
     rcp = receipt_map(db, {s.receipt_id for s in items})
-    return [sim_out(s, names, fak, rcp) for s in items]
+    cm = C.dev_map(db, {s.device_no for s in items})
+    return [sim_out(s, names, fak, rcp, cm) for s in items]
 
 
 def install(db: Session, user: str, allowed, sid: int, device) -> dict:
@@ -757,13 +766,18 @@ def search(db: Session, allowed, q: str) -> dict:
         qq = qq.where(ZvSim.district_id.in_(allowed or {-1}))
     sims = db.scalars(qq.order_by(ZvSim.updated_at.desc()).limit(20)).all()
     names = dnames(db)
+    cm = C.dev_map(db, {s.device_no for s in sims} | {s.last_device for s in sims} | ({t} if len(t) == 12 else set()))
     out = []
     for s in sims:
         evs = db.scalars(select(ZvEvent).where(ZvEvent.sim_id == s.id).order_by(ZvEvent.at, ZvEvent.id)).all()
         if allowed is not None:                       # tuman rahbari — o'z tumaniga tegishli tarix
             evs = [e for e in evs if e.district_id in allowed or e.action == "receive"]
-        out.append({**sim_out(s, names), "events": [ev_out(e, names) for e in evs]})
-    return {"q": t, "items": out}
+        out.append({**sim_out(s, names, cas=cm), "events": [ev_out(e, names) for e in evs]})
+    # qurilma raqami bilan qidirilsa — u CAS fayllarida bormi (SIM topilmasa ham ko'rsatiladi)
+    dev = cm.get(t) if len(t) == 12 else None
+    if dev and allowed is not None and dev.get("district_id") not in allowed:      # boshqa tuman qurilmasi ko'rsatilmaydi
+        dev = None
+    return {"q": t, "items": out, "cas_device": dev, "cas_both": C.both_loaded(db)}
 
 
 def events(db: Session, allowed, date_from: date | None = None, date_to: date | None = None) -> list[dict]:
@@ -792,7 +806,7 @@ def _series_key(action: str, to: str | None) -> str | None:
         return "berilgan"
     if action == "return":
         return "qaytarilgan"
-    if action == "install":
+    if action in ("install", "cas_install"):
         return "ornatilgan"
     if action == "confirm" and to in ("broken", "lost"):
         return "buzilgan"
@@ -993,7 +1007,9 @@ def svod_xlsx(d: dict) -> bytes:
 SIM_HEAD = [("ICCID (shtrix-kod)", 24), ("Operator", 11), ("Omborga kirim vaqti", 16), ("Kirim hujjati", 22), ("Kiritgan", 14),
             ("Holat", 22), ("Tuman", 18), ("Zayavka №", 10), ("Faktura №", 10),
             ("Berilgan vaqti", 16), ("Bergan", 14), ("Qurilma raqami", 15), ("O'rnatilgan vaqti", 16), ("O'rnatgan", 14),
-            ("Oxirgi qurilma", 15), ("O'rnatilmagan (kun)", 11), ("Tasdiq kutilmoqda", 16)]
+            ("Oxirgi qurilma", 15), ("O'rnatilmagan (kun)", 11), ("Tasdiq kutilmoqda", 16),
+            ("CAS holati", 14), ("CAS: qurilma turi", 14), ("CAS: tuman", 16), ("CAS: fider", 18), ("CAS: TP", 9),
+            ("CAS: hisob raqami", 13), ("CAS: oxirgi aloqa", 16), ("CAS ogohlantirishi", 34)]
 
 
 def sims_rows(items: list[dict]) -> list[list]:
@@ -1002,8 +1018,19 @@ def sims_rows(items: list[dict]) -> list[list]:
              _dtx(s["issued_at"]),
              s["issued_by"] or "", s["device_no"] or "", _dtx(s["installed_at"]), s["installed_by"] or "", s["last_device"] or "",
              s["days"] if s["days"] is not None else "",
-             (STATUS.get(s["report_kind"], "") + f" ({s['report_by']}, {_dtx(s['report_at'])})") if s["report_kind"] else ""]
+             (STATUS.get(s["report_kind"], "") + f" ({s['report_by']}, {_dtx(s['report_at'])})") if s["report_kind"] else "",
+             *_cas_cells(s)]
             for s in items]
+
+
+def _cas_cells(s: dict) -> list:
+    c = s.get("cas") or {}
+    st = C.STATES.get(s.get("cas_state") or "", "")
+    if st and c.get("days") is not None and not c.get("online"):
+        st += f" ({c['days']} kun)"
+    warn = "; ".join(filter(None, [", ".join(C.WARNS.get(w, w) for w in s.get("cas_warn") or []), s.get("cas_note") or ""]))
+    return [st, c.get("kind_name", ""), c.get("esp", ""), c.get("feeder", "") if c.get("kind") == "dcu" else "",
+            c.get("tr", "") if c.get("kind") == "dcu" else "", c.get("account", ""), _dtx(c.get("seen_at")), warn]
 
 
 REQ_HEAD = [("№", 7), ("Tuman", 18), ("Ucell", 8), ("Beeline", 8), ("Mobiuz", 8), ("Uzmobile", 9), ("Jami", 8),

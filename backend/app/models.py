@@ -735,7 +735,11 @@ class ZvSim(Base):
     report_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-    __table_args__ = (Index("ix_zv_sim_scope", "status", "district_id", "oper"),)
+    # CAS tekshiruvi (oxirgi yuklangan CAS fayllari bo'yicha): on|off|none (CAS'da yo'q) | NULL (tekshirilmagan / tegishli emas)
+    cas_state: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    cas_warn: Mapped[str | None] = mapped_column(String(40), nullable=True)       # ogohlantirish kodlari, vergul bilan: dist,dev,busy
+    cas_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    __table_args__ = (Index("ix_zv_sim_scope", "status", "district_id", "oper"), Index("ix_zv_sim_cas", "cas_state"))
 
 
 class ZvEvent(Base):
@@ -753,3 +757,39 @@ class ZvEvent(Base):
     username: Mapped[str] = mapped_column(String(64), default="")
     at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
     note: Mapped[str] = mapped_column(String(300), default="")
+
+
+
+class ZvCasUpload(Base):
+    """Zayavkalar → CAS tekshiruvi: yuklangan CAS «Online Device Monitoring» fayli (konsentrator yoki hisoblagich).
+    Aloqa operatorlari bo'limidan mustaqil. Har tur bo'yicha eng oxirgi (fayl nomidagi vaqt) fayl amalda."""
+    __tablename__ = "zv_cas_uploads"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(6))                        # dcu|meter
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    stamp: Mapped[datetime] = mapped_column(DateTime)                   # fayl holati vaqti (nomidan)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    username: Mapped[str] = mapped_column(String(64), default="")
+    n_rows: Mapped[int] = mapped_column(Integer, default=0)
+    n_sim: Mapped[int] = mapped_column(Integer, default=0)              # ICCID ko'rsatilgan qurilmalar
+    n_auto: Mapped[int] = mapped_column(Integer, default=0)             # avtomatik o'rnatilgan SIMlar
+    n_warn: Mapped[int] = mapped_column(Integer, default=0)             # ogohlantirishli SIMlar (tekshiruvdan keyin)
+
+
+class ZvCasDevice(Base):
+    """Oxirgi CAS faylidagi qurilma: konsentrator (tuman, podstansiya, fider, TP, ICCID) yoki GPRS hisoblagich (tuman,
+    hisob raqami). Har yangi yuklashda shu turdagi yozuvlar to'liq almashtiriladi."""
+    __tablename__ = "zv_cas_devices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(6))
+    devno: Mapped[str] = mapped_column(String(12))
+    esp: Mapped[str] = mapped_column(String(80), default="")
+    district_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sub: Mapped[str] = mapped_column(String(150), default="")
+    feeder: Mapped[str] = mapped_column(String(150), default="")
+    tr: Mapped[str] = mapped_column(String(60), default="")
+    online: Mapped[bool] = mapped_column(Boolean, default=False)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    iccid: Mapped[str | None] = mapped_column(String(22), nullable=True, index=True)
+    account: Mapped[str] = mapped_column(String(40), default="")
+    __table_args__ = (UniqueConstraint("kind", "devno", name="uq_zv_cas_dev"), Index("ix_zv_cas_devno", "devno"))

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutDashboard, ClipboardList, Smartphone, Warehouse, Search, Plus, Download, X, Database, ScanBarcode, PackagePlus,
   FileSpreadsheet, History, ShieldCheck, Ban, Undo2, Wrench, Unplug, ArrowRightLeft, CircleAlert, Trash2, Send, Clock, RefreshCw,
   CheckCircle2, XCircle, MapPinned, Eye, FileText, MinusCircle, Settings2, Wand2, ListOrdered, PenLine, Signature,
-  BarChart3, Eraser, Hourglass, Inbox, PackageCheck, ShieldAlert, Lock } from 'lucide-react'
+  BarChart3, Eraser, Hourglass, Inbox, PackageCheck, ShieldAlert, Lock, RadioTower } from 'lucide-react'
 import { api, download, openFile, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
@@ -11,6 +11,7 @@ import { f0 } from '../kit'
 import SignBox from './ZvSign'
 import SignPad from './ZvSignPad'
 import ZvStats from './ZvStats'
+import CasPage, { CasBox, CasCell, CasKpi, CasOpts } from './ZvCas'
 
 // ---------------------------------------------------------------- umumiy
 const OPS = ['ucell', 'beeline', 'mobiuz', 'uzmobile']
@@ -25,6 +26,7 @@ const SECTIONS = {
   sim: { icon: Smartphone, title: 'SIM kartalar', sub: "Barcha SIM kartalar: holati, tumani, qurilmasi, kim va qachon bergan/o'rnatgan. O'rnatish, demontaj, buzilgan/yo'qolgan xabari va tasdiqlash." },
   ombor: { icon: Warehouse, title: 'Markaziy ombor', sub: "Omborda qolgan SIMlar va kirim: raqamlar oralig'i (birinchi–oxirgi), Excel, nusxa-joylash yoki skaner; kirimlar tarixi." },
   qidiruv: { icon: Search, title: 'Qidiruv', sub: "SIM kartaning shtrix-kod raqami (ICCID) yoki qurilma raqami bo'yicha: hozir qayerda, qaysi qurilmada va to'liq tarixi." },
+  cas: { icon: RadioTower, title: 'CAS tekshiruvi', sub: "CAS «Online Device Monitoring» fayllari (konsentratorlar va GPRS hisoblagichlar) bilan solishtirish: tumanga berilgan SIMning ICCID'i CAS'da aynan topilsa — avtomatik o'rnatiladi; o'rnatilgan qurilmalar holati (Online/Offline) va ogohlantirishlar." },
   sozlamalar: { icon: Settings2, title: 'Sozlamalar', sub: "Hisob varaq faktura: ta'minotchi, bo'lim nomi, rahbar F.I.Sh. va imzosi, matnlar, faktura raqami boshlanishi hamda arxivni tozalash." },
 }
 const digits = (s) => String(s || '').replace(/\D/g, '')
@@ -172,7 +174,7 @@ function SimListModal({ meta, params, title, onClose }) {
         <>
           <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl zv-list">
             <thead><tr><th>№</th><th>ICCID</th><th>Operator</th><th>Omborga kirim</th><th>Holat</th><th>Tuman</th><th>Zayavka / faktura</th><th>Olingan (berilgan)</th>
-              <th>Qurilma</th><th>O'rnatilgan</th><th title="O'rnatilmaganlar: berilganidan beri kun">Kun</th></tr></thead>
+              <th>Qurilma</th><th>CAS holati</th><th>O'rnatilgan</th><th title="O'rnatilmaganlar: berilganidan beri kun">Kun</th></tr></thead>
             <tbody>{d.items.map((s, i) => (
               <tr key={s.id}><td>{(page - 1) * d.size + i + 1}</td><td className="l"><code>{s.iccid}</code></td>
                 <td className="l"><span className={`zv-dot ${s.oper}`} />{s.oper_name}</td>
@@ -182,6 +184,7 @@ function SimListModal({ meta, params, title, onClose }) {
                 <td className="l">{s.request_id ? <>№{s.request_id}{s.faktura_no && <small className="mut"> · faktura №{s.faktura_no}</small>}</> : ''}</td>
                 <td className="l">{s.issued_at ? <>{dt(s.issued_at)}<small className="mut"> · {s.issued_by}</small></> : ''}</td>
                 <td className="l">{s.device_no ? <code>{s.device_no}</code> : s.last_device ? <small className="mut">oxirgi: {s.last_device}</small> : ''}</td>
+                <td className="l zc-td"><CasCell s={s} meta={meta} /></td>
                 <td className="l">{s.installed_at && s.status === 'installed' ? <>{dt(s.installed_at)}<small className="mut"> · {s.installed_by}</small></> : ''}</td>
                 <td className={s.days > 30 ? 'zv-red' : ''}>{s.days ?? ''}</td></tr>))}</tbody></table></div>
           <div className="zv-foot"><small className="hint">Jami: <b>{f0(d.total)}</b> ta SIM</small><span className="grow" />
@@ -279,6 +282,7 @@ function Svod({ meta }) {
         <div className="zv-kpi zv-anim red"><small><Hourglass size={14} />O'rnatilmagan</small><b>{f0(T.notinst)}</b><em>30 kundan ortiq: <b className="zv-in">{f0(T.a3)}</b></em></div>
         {!meta.restricted && <div className="zv-kpi zv-anim blue"><small><Warehouse size={14} />Markaziy omborda</small><b>{f0(d.stock_all)}</b>
           <em>{VOPS.map((o) => `${OP_SHORT[o]}: ${f0(d.stock[o])}`).join(' · ')}</em></div>}
+        <CasKpi cas={d.cas} onOpen={(cas, t) => setLst({ kind: 'sim', params: { cas }, title: `CAS: ${t}` })} />
         {d.pending > 0 && <button type="button" className="zv-kpi zv-anim amber zv-kbtn" onClick={() => open(null, 'all', 'pending')}><small><ShieldAlert size={14} />Buzilgan / yo'qolgan — tasdiq kutilmoqda</small><b>{f0(d.pending)}</b></button>}
       </div>
       <div className="home-bar akt-bar">
@@ -647,17 +651,17 @@ function QuickInstall({ onDone }) {
     </div>)
 }
 
-function HistoryModal({ iccid, onClose }) {
+function HistoryModal({ iccid, meta, onClose }) {
   const toast = useToast()
   const [d, setD] = useState(null)
   useEffect(() => { api.get(`/zayavka/search${qs({ q: iccid })}`).then(setD).catch((e) => toast(e.message, 'err')) }, [iccid, toast])
   const s = d?.items.find((x) => x.iccid === iccid)
-  return <Modal wide title={`SIM ${iccid}`} icon={History} onClose={onClose}>{!d ? <Spinner /> : s ? <SimCard s={s} /> : <Empty icon={Smartphone}>Topilmadi</Empty>}</Modal>
+  return <Modal wide title={`SIM ${iccid}`} icon={History} onClose={onClose}>{!d ? <Spinner /> : s ? <SimCard s={s} meta={meta} /> : <Empty icon={Smartphone}>Topilmadi</Empty>}</Modal>
 }
 
 function Sims({ meta, initial }) {
   const toast = useToast()
-  const EMPTY = { status: '', district_id: '', oper: '', q: '', age: '', in_from: '', in_to: '' }
+  const EMPTY = { status: '', district_id: '', oper: '', q: '', age: '', in_from: '', in_to: '', cas: '' }
   const [flt, setFlt] = useState({ ...EMPTY, ...initial })
   const dq = useDebounced(flt.q, 400)
   const [page, setPage] = useState(1)
@@ -683,6 +687,7 @@ function Sims({ meta, initial }) {
         {meta.districts.length > 1 && <Sel label="Tuman:" value={flt.district_id} onChange={(v) => setFlt({ ...flt, district_id: v })}>
           <option value="">Hammasi</option><DistrictOpts meta={meta} /></Sel>}
         <Sel label="Operator:" value={flt.oper} onChange={(v) => setFlt({ ...flt, oper: v })}><option value="">Hammasi</option><OperOpts meta={meta} /></Sel>
+        <Sel label="CAS:" value={flt.cas} onChange={(v) => setFlt({ ...flt, cas: v })}><CasOpts /></Sel>
         <label><Search size={14} /><input value={flt.q} onChange={(e) => setFlt({ ...flt, q: e.target.value })} placeholder="ICCID yoki qurilma" inputMode="numeric" /></label>
         <label className="zv-dates" title="Omborga kirim qilingan sana (dan — gacha)">Kirim sanasi:<input type="date" value={flt.in_from} onChange={(e) => setFlt({ ...flt, in_from: e.target.value })} />
           <span>—</span><input type="date" value={flt.in_to} onChange={(e) => setFlt({ ...flt, in_to: e.target.value })} /></label>
@@ -695,7 +700,7 @@ function Sims({ meta, initial }) {
         {!d ? <Spinner /> : !d.total ? <Empty icon={Smartphone}>SIM karta topilmadi</Empty> : (
           <>
             <div className="tbl-scroll"><table className="loss-tbl akt-tbl zv-tbl">
-              <thead><tr><th>ICCID (shtrix-kod)</th><th>Omborga kirim</th><th>Holat</th>{!one && <th>Tuman</th>}<th>Qurilma</th><th>Berilgan</th><th>O'rnatilgan</th><th>Kun</th><th>Amallar</th></tr></thead>
+              <thead><tr><th>ICCID (shtrix-kod)</th><th>Omborga kirim</th><th>Holat</th>{!one && <th>Tuman</th>}<th>Qurilma</th><th>CAS holati</th><th>Berilgan</th><th>O'rnatilgan</th><th>Kun</th><th>Amallar</th></tr></thead>
               <tbody>{d.items.map((s) => {
                 const free = !s.report_kind
                 return (
@@ -707,6 +712,7 @@ function Sims({ meta, initial }) {
                       {s.report_kind && <div className="zv-rep"><CircleAlert size={13} />{meta.status[s.report_kind]} — tasdiq kutilmoqda<small className="mut"> ({s.report_by}, {dt(s.report_at)}{s.report_note && `: ${s.report_note}`})</small></div>}</td>
                     {!one && <td className="l">{s.district}</td>}
                     <td className="l">{s.device_no ? <b>{s.device_no}</b> : s.last_device ? <small className="mut">oxirgi: {s.last_device}</small> : ''}</td>
+                    <td className="l zc-td"><CasCell s={s} meta={meta} /></td>
                     <td className="l">{s.issued_at ? <>{dt(s.issued_at)}<small className="mut"> · {s.issued_by}</small></> : ''}</td>
                     <td className="l">{s.status === 'installed' ? <>{dt(s.installed_at)}<small className="mut"> · {s.installed_by}</small></> : ''}</td>
                     <td className={s.days > 30 ? 'zv-red' : ''}>{s.days ?? ''}</td>
@@ -727,7 +733,7 @@ function Sims({ meta, initial }) {
             <div className="zv-foot"><small className="hint">Jami: {f0(d.total)}</small><Pager page={page} size={d.size} total={d.total} onPage={setPage} /></div>
           </>)}
       </section>
-      {modal?.t === 'hist' && <HistoryModal iccid={modal.s.iccid} onClose={() => setModal(null)} />}
+      {modal?.t === 'hist' && <HistoryModal iccid={modal.s.iccid} meta={meta} onClose={() => setModal(null)} />}
       {modal?.t === 'install' && <InstallModal sim={modal.s} onClose={() => setModal(null)} onDone={() => { setModal(null); load() }} />}
       {modal?.t === 'report' && <ReportModal sim={modal.s} onClose={() => setModal(null)} onDone={() => { setModal(null); load() }} />}
       {modal?.t === 'uninstall' && <ReasonModal title={`Demontaj: ${modal.s.iccid} (${modal.s.device_no})`} okLabel="Demontaj" onClose={() => setModal(null)}
@@ -808,7 +814,7 @@ function Stock({ meta }) {
 }
 
 // ---------------------------------------------------------------- qidiruv
-function SimCard({ s }) {
+function SimCard({ s, meta }) {
   return (
     <div className="zv-card">
       <div className="zv-card-h">
@@ -822,6 +828,7 @@ function SimCard({ s }) {
         <div><small>Berilgan</small><b>{s.issued_at ? dt(s.issued_at) : '—'}</b>{s.issued_by && <em>{s.issued_by}{s.request_id && ` · zayavka №${s.request_id}`}</em>}</div>
         <div><small>O'rnatilgan</small><b>{s.status === 'installed' ? dt(s.installed_at) : '—'}</b>{s.status === 'installed' && <em>{s.installed_by}</em>}</div>
       </div>
+      {meta && <CasBox s={s} meta={meta} />}
       <ol className="zv-tl">{s.events.slice().reverse().map((e) => (
         <li key={e.id}><span className="t">{dt(e.at)}</span><b>{e.action_name}</b>
           <span className="mut">{[e.district, e.device_no && `qurilma ${e.device_no}`, e.request_id && `zayavka №${e.request_id}`].filter(Boolean).join(' · ')}</span>
@@ -829,7 +836,7 @@ function SimCard({ s }) {
     </div>)
 }
 
-function SearchPage() {
+function SearchPage({ meta }) {
   const toast = useToast()
   const [q, setQ] = useState('')
   const [d, setD] = useState(null)
@@ -847,8 +854,9 @@ function SearchPage() {
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && run()} placeholder="SIM shtrix-kodi (ICCID) yoki 12 xonali qurilma raqami" inputMode="numeric" />
         <button className="btn primary" disabled={busy} onClick={run}><Search size={16} />Qidirish</button>
       </div>
-      {d && (!d.items.length ? <div className="card pad"><Empty icon={Search}>«{d.q}» bo'yicha SIM karta topilmadi</Empty></div>
-        : d.items.map((s) => <section key={s.id} className="card pad"><SimCard s={s} /></section>))}
+      {d && (!d.items.length ? <div className="card pad"><Empty icon={Search}>«{d.q}» bo'yicha SIM karta topilmadi</Empty>
+        {d.cas_device ? <CasBox dev={d.cas_device} meta={meta} /> : d.q.length === 12 && d.cas_both && <div className="alert warn zc-al"><CircleAlert size={15} />{d.q} qurilmasi CAS fayllarida yo'q (CAS dasturiga kiritilmagan)</div>}</div>
+        : d.items.map((s) => <section key={s.id} className="card pad"><SimCard s={s} meta={meta} /></section>))}
     </>)
 }
 
@@ -945,7 +953,8 @@ export default function Zayavka({ section }) {
       {section === 'royxat' && <Requests meta={meta} />}
       {section === 'sim' && <Sims meta={meta} initial={{}} />}
       {section === 'ombor' && (can('zv.stock') ? <Stock meta={meta} /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
-      {section === 'qidiruv' && <SearchPage />}
+      {section === 'qidiruv' && <SearchPage meta={meta} />}
+      {section === 'cas' && <CasPage meta={meta} ListModal={SimListModal} />}
       {section === 'statistika' && <ZvStats meta={meta} />}
       {section === 'sozlamalar' && (can('zv.settings') ? <ZvSettings meta={meta} /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
     </div>)

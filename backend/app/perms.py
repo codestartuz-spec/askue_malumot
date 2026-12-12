@@ -140,6 +140,9 @@ PERMS = [
      "Tuman xabar bergan buzilgan / yo'qolgan SIMni tasdiqlaydi yoki rad etadi, SIMni bloklaydi", "zv.view"),
     ("zv.settings", "Zayavkalar", "Bo'lim sozlamalari",
      "Hisob varaq faktura: ta'minotchi, bo'lim nomi, rahbar F.I.Sh. va imzo rasmi, matnlar va faktura raqami boshlanishi", "zv.view"),
+    ("zv.cas", "Zayavkalar", "CAS fayllarini yuklash (CAS tekshiruvi)",
+     "CAS «Online Device Monitoring» fayllarini (konsentratorlar va GPRS hisoblagichlar) yuklaydi: berilgan SIMlar ICCID bo'yicha "
+     "avtomatik o'rnatiladi, qurilmalar holati (Online/Offline) va ogohlantirishlar yangilanadi", "zv.view"),
 
     ("gen.view", "Generatsiya", "Generatsiya bo'limini ko'rish",
      "Ma'lumot yuklash → Generatsiya: ishlar tarixi, holati va jurnalini ko'radi", None),
@@ -190,7 +193,7 @@ MODULES = [
     # tuman_input — Tuman rahbari roliga qo'shimcha beriladigan kiritish ruxsatlari (faqat shu bo'limda)
     {"key": "zv", "title": "Zayavkalar (SIM kartalar)", "scoped": True,
      "view": ["zv.view"], "download": ["zv.download"], "full": [],
-     "manage": ["zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm", "zv.settings"],
+     "manage": ["zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm", "zv.settings", "zv.cas"],
      "tuman_input": ["zv.request", "zv.install"]},
     {"key": "gen", "title": "Generatsiya (xom hisobotlardan Area/Details)", "scoped": False, "view": [], "download": [], "full": [],
      "manage": ["gen.view", "gen.upload", "gen.run", "gen.apply", "gen.download", "gen.delete"]},
@@ -296,7 +299,7 @@ PRESETS = [
     {"name": "Ombor", "group": "Zayavkalar", "hint": "Ko'ruvchi + omborga kirim va zayavka bo'yicha SIM berish",
      "codes": ["zv.view", "zv.download", "zv.stock", "zv.issue"]},
     {"name": "To'liq", "group": "Zayavkalar", "hint": "Ombor + buzilgan/yo'qolgan SIMni tasdiqlash, zayavka berish, o'rnatish va sozlamalar",
-     "codes": ["zv.view", "zv.download", "zv.stock", "zv.issue", "zv.confirm", "zv.request", "zv.install", "zv.settings"]},
+     "codes": ["zv.view", "zv.download", "zv.stock", "zv.issue", "zv.confirm", "zv.request", "zv.install", "zv.settings", "zv.cas"]},
     {"name": "Ko'ruvchi", "group": "Generatsiya", "hint": "Ishlar tarixi va jurnalini ko'radi",
      "codes": ["gen.view"]},
     {"name": "Operator", "group": "Generatsiya", "hint": "Fayllarni yuklaydi va generatsiya qiladi (bazani yangilamaydi)",

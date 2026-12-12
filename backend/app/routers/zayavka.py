@@ -15,11 +15,13 @@ from ..deps import has_perm, log, need, need_any, sadmin_only
 from ..models import User, ZvRequest
 from ..services import scope as S
 from ..services import zayavka as Z
+from ..services import zv_cas as C
 from ..services import zv_faktura as F
 
 router = APIRouter(prefix="/zayavka", tags=["zayavka"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_XLSX = 10 * 1048576
+MAX_CAS = 40 * 1048576
 
 
 def _allowed(db: Session, user: User):
@@ -135,7 +137,8 @@ def meta(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
             "restricted": allowed is not None, "is_super": user.is_super, "me": user.username, "needs_sign": needs_sign(user), "sign_ok": F.has_sign(user.id),
             "setup": F.ready(db) if has_perm(user, "zv.issue") else "",
             "can": {c.split(".")[1]: has_perm(user, c) for c in
-                    ("zv.download", "zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm", "zv.settings")}}
+                    ("zv.download", "zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm", "zv.settings", "zv.cas")},
+            "cas_states": C.STATES, "cas_warns": C.WARNS}
 
 
 @router.get("/svod")
@@ -339,18 +342,18 @@ def delete_stock(sid: int, db: Session = Depends(get_db), user: User = Depends(n
 # ----------------------------------------------------------------------------- SIM kartalar
 @router.get("/sims")
 def sims(status: str = "", district_id: int | None = None, oper: str = "", q: str = "", age: str = "", page: int = 1,
-         size: int = 100, receipt_id: int | None = None, in_from: str = "", in_to: str = "", db: Session = Depends(get_db),
-         user: User = Depends(need("zv.view"))):
+         size: int = 100, receipt_id: int | None = None, in_from: str = "", in_to: str = "", cas: str = "",
+         db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
     return Z.list_sims(db, _allowed(db, user), page, size, status=status, district_id=district_id, oper=oper, q=q, age=age,
-                       receipt_id=receipt_id, in_from=_day(in_from), in_to=_day(in_to))
+                       receipt_id=receipt_id, in_from=_day(in_from), in_to=_day(in_to), cas=cas)
 
 
 @router.get("/sims/download")
 def sims_download(status: str = "", district_id: int | None = None, oper: str = "", q: str = "", age: str = "",
-                  receipt_id: int | None = None, in_from: str = "", in_to: str = "",
+                  receipt_id: int | None = None, in_from: str = "", in_to: str = "", cas: str = "",
                   db: Session = Depends(get_db), user: User = Depends(need("zv.download"))):
     items = Z.all_sims(db, _allowed(db, user), status=status, district_id=district_id, oper=oper, q=q, age=age,
-                       receipt_id=receipt_id, in_from=_day(in_from), in_to=_day(in_to))
+                       receipt_id=receipt_id, in_from=_day(in_from), in_to=_day(in_to), cas=cas)
     log(db, user.username, "zv_eksport", f"SIM kartalar ({len(items)})")
     db.commit()
     return _file(Z.table_xlsx(f"SIM kartalar — {datetime.now():%d.%m.%Y %H:%M}", Z.SIM_HEAD, Z.sims_rows(items)),
@@ -417,6 +420,40 @@ def return_stock(sid: int, body: NoteIn, db: Session = Depends(get_db), user: Us
 
 
 # ----------------------------------------------------------------------------- qidiruv va tarix
+# ----------------------------------------------------------------------------- CAS tekshiruvi
+@router.get("/cas")
+def cas_info(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    out = C.summary(db, _allowed(db, user))
+    out["history"] = C.history(db) if has_perm(user, "zv.cas") else []
+    out["devices"] = C.count_devices(db)
+    return out
+
+
+@router.post("/cas/upload")
+async def cas_upload(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(need("zv.cas"))):
+    S.deny_if_restricted(db, user, "CAS faylini yuklash")
+    name = file.filename or "cas.xlsx"
+    if not name.lower().endswith(".xlsx"):
+        raise HTTPException(400, "Faqat .xlsx fayl yuklanadi")
+    blob = await file.read(MAX_CAS + 1)
+    if len(blob) > MAX_CAS:
+        raise HTTPException(413, "Fayl juda katta (40 MB dan oshmasin)")
+    kinds = await run_in_threadpool(C.parse_xlsx, blob)
+    res = C.upload_parsed(db, kinds, name, user.username)
+    log(db, user.username, "zv_cas", f"{name}: " + ", ".join(f"{u['kind']} {u['rows']}" for u in res["uploads"]) +
+        f"; avto o'rnatildi {res['auto']}, ogohlantirish {res['warn']}")
+    db.commit()
+    return res
+
+
+@router.post("/cas/recheck")
+def cas_recheck(db: Session = Depends(get_db), user: User = Depends(need("zv.cas"))):
+    res = C.sync(db, user.username, "qayta tekshiruv")
+    log(db, user.username, "zv_cas", f"qayta tekshiruv: avto {res['auto']}, ogohlantirish {res['warn']}")
+    db.commit()
+    return res
+
+
 @router.get("/search")
 def search(q: str = "", db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
     return Z.search(db, _allowed(db, user), q)

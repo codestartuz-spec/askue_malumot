@@ -33,6 +33,7 @@ const NAV = [
   { to: '/zayavkalar/sim', icon: Smartphone, label: 'SIM kartalar', perm: 'zv.view' },
   { to: '/zayavkalar/ombor', icon: Warehouse, label: 'Ombor', perm: 'zv.stock' },
   { to: '/zayavkalar/qidiruv', icon: Search, label: 'Qidiruv', perm: 'zv.view' },
+  { to: '/zayavkalar/cas', icon: RadioTower, label: 'CAS tekshiruvi', perm: 'zv.view' },
   { to: '/zayavkalar/statistika', icon: BarChart3, label: 'Statistika', perm: 'zv.view' },
   { to: '/zayavkalar/sozlamalar', icon: SlidersHorizontal, label: 'Sozlamalar', perm: 'zv.settings' },
   { group: 'Boshqaruv' },
