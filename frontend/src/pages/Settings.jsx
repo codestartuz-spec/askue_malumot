@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Bot, Megaphone, Plus, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText } from 'lucide-react'
+import { Bot, Megaphone, Plus, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText, BookOpenCheck } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Confirm, Spinner, useToast } from '../ui'
@@ -10,6 +10,7 @@ import Backup from './Backup'
 import Districts from './Districts'
 import Devices from './Devices'
 import Audit from './Audit'
+import TermsAdmin from './Terms'
 
 export default function Settings() {
   const { user, can, reload } = useAuth()
@@ -30,6 +31,7 @@ export default function Settings() {
     can('districts.manage') && { k: 'tumanlar', label: 'Tumanlar', icon: MapPinned },
     user.is_super && { k: 'qurilmalar', label: 'Qurilmalar', icon: MonitorSmartphone },
     can('audit.view') && { k: 'jurnal', label: 'Harakatlar jurnali', icon: ScrollText },
+    can('terms.manage') && { k: 'shartlar', label: 'Shartlar', icon: BookOpenCheck },
   ].filter(Boolean)
   const tab = TABS.find((t) => t.k === sp.get('t'))?.k || TABS[0].k
 
@@ -42,7 +44,7 @@ export default function Settings() {
   const addChat = () => run('chat', async () => { const r = await api.post('/telegram/chats', { chat }); setChat(''); if (r.warning) toast(r.warning, 'err'); return r }, (r) => `Qo'shildi: ${r.title}`)
   const delChat = (c) => setAsk({ title: 'Kanalni olib tashlash', text: `«${c.title}» ro'yxatdan olib tashlansinmi?`, ok: 'Olib tashlash', run: () => run('del' + c.id, () => api.del(`/telegram/chats/${c.id}`), "O'chirildi") })
 
-  if (!d) return <Spinner />
+  if (!d && tab === 'bot') return <Spinner />
   return (
     <div className="settings">
       <div className="card head-card">
@@ -62,6 +64,7 @@ export default function Settings() {
       {tab === 'tumanlar' && <Districts />}
       {tab === 'qurilmalar' && <Devices />}
       {tab === 'jurnal' && <Audit />}
+      {tab === 'shartlar' && <TermsAdmin />}
 
       {tab === 'bot' && (
         <div className="set-halves">

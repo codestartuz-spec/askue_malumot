@@ -167,6 +167,9 @@ def _run_msg(job_id: int, chats: list, msg: str, file_meta: list, items: dict, a
                 P.item_done(iid, False, None, str(e))
                 lines.append(f"✗ {title}: {e}")
                 fails += 1
+                if re.search(r"blocked|deactivated|chat not found|forbidden", str(e), re.I):   # botni bloklagan shaxsiy chat
+                    with engine.begin() as c:
+                        c.execute(text("UPDATE tg_users SET blocked=1 WHERE chat_id=:c"), {"c": str(chat_id)})
             done += 1
             flush()
             time.sleep(min(1.0, settings.send_delay_sec))

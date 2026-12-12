@@ -232,13 +232,22 @@ def _handle_message(m: dict) -> None:
     frm = m.get("from", {})
     name = " ".join(x for x in (frm.get("first_name"), frm.get("last_name")) if x)
     with engine.begin() as c:
-        c.execute(text("INSERT INTO tg_users (chat_id,name,username,last_seen) VALUES (:i,:n,:u,:t) "
+        c.execute(text("INSERT INTO tg_users (chat_id,name,username,last_seen,first_seen,blocked) VALUES (:i,:n,:u,:t,:t,0) "
                        "ON DUPLICATE KEY UPDATE name=VALUES(name), username=VALUES(username), "
-                       "last_seen=VALUES(last_seen)"),
+                       "last_seen=VALUES(last_seen), blocked=0, first_seen=COALESCE(first_seen, VALUES(first_seen))"),
                   {"i": cid, "n": name[:200], "u": frm.get("username"), "t": datetime.now()})
         user = c.execute(text("SELECT id, username, full_name FROM users WHERE chat_id=:i AND is_active=1"),
                          {"i": cid}).mappings().first()
     cmd = txt.split()[0].split("@")[0].lower() if txt.startswith("/") else ""
+    arg = txt.split()[1] if cmd == "/start" and len(txt.split()) > 1 else ""
+    if m.get("contact"):                                  # ro'yxatdan o'tish: «Raqamni yuborish» tugmasi
+        from .reg import bot_contact
+        bot_contact(cid, frm, m["contact"])
+        return
+    if arg.startswith("reg_"):                            # ro'yxatdan o'tish formasidagi havola
+        from .reg import bot_start
+        bot_start(cid, frm, arg[4:])
+        return
     if cmd in ("/start", "/id"):
         msg = (f"Assalomu alaykum{', ' + name if name else ''}!\n\n"
                f"Sizning Telegram chat ID raqamingiz:\n{cid}\n\n"

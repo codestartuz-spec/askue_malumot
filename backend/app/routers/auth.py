@@ -26,11 +26,14 @@ def user_out(u: User) -> dict:
     from ..perms import effective_codes
     db = object_session(u)
     ids = sorted(d for (d,) in db.execute(select(UserDistrict.district_id).where(UserDistrict.user_id == u.id))) if db and u.id else []
+    from ..services import terms as T
     return {"id": u.id, "username": u.username, "full_name": u.full_name, "is_super": u.is_super,
             "role": "sadmin" if u.is_super else (u.role or "admin"), "district_mode": u.district_mode or "all", "districts": ids,
             "is_active": u.is_active, "phone": u.phone or "", "chat_id": u.chat_id or "",
             "perms": sorted(effective_codes(u)), "own_perms": [] if u.is_super else sorted(u.perms or []),
-            "last_login": u.last_login.isoformat() if u.last_login else None}
+            "last_login": u.last_login.isoformat() if u.last_login else None, "tabel": u.tabel or "",
+            "must_change_pw": bool(u.must_change_pw) and not u.is_super, "terms_ver": u.terms_ver or 0,
+            "terms_pending": bool(db and u.id and T.pending(db, u))}
 
 
 class LoginIn(BaseModel):
@@ -119,10 +122,36 @@ def change_password(body: PwIn, user: User = Depends(current_user), db: Session 
         raise HTTPException(400, "Joriy parol noto'g'ri")
     if len(body.new_password) < 6:
         raise HTTPException(400, "Yangi parol kamida 6 belgidan iborat bo'lsin")
+    if body.new_password == body.old_password:
+        raise HTTPException(400, "Yangi parol joriy paroldan farq qilsin")
     user.password_hash = hash_password(body.new_password)
+    user.must_change_pw = False
     log(db, user.username, "parol", "Parol almashtirildi")
     db.commit()
     return {"ok": True}
+
+
+# ----------------------------------------------------------------- foydalanish shartlari (tuman xodimlari)
+@router.get("/terms")
+def my_terms(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..services import terms as T
+    return {"terms": T.public(db), "pending": T.pending(db, user), "accepted": user.terms_ver or 0}
+
+
+class TermsAcceptIn(BaseModel):
+    version: int
+    agree: bool = False
+
+
+@router.post("/terms/accept")
+def accept_terms(body: TermsAcceptIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..services import terms as T
+    if not body.agree:
+        raise HTTPException(400, "«Tanishdim va roziman» belgisini qo'ying")
+    T.accept(db, user, body.version, client_ip(request))
+    log(db, user.username, "shartlar", f"Foydalanish shartlari {body.version}-versiyasi tasdiqlandi")
+    db.commit()
+    return user_out(user)
 
 
 # ----------------------------------------------------------------- profil

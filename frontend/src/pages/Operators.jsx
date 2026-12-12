@@ -240,7 +240,7 @@ const PCODES = [['op.view', "Jadvallarni ko'rish", "Ko'rish"], ['op.list', "Nomm
   ['op.download', 'Excelga yuklab olish', 'Excel'], ['op.upload', 'Fayl yuklash', 'Yuklash'], ['op.delete', "Arxivdan o'chirish", "O'chirish"]]
 const PSETS = [['Hech biri', []], ["Ko'ruvchi", ['op.view', 'op.list', 'op.compare']], ['Yuklovchi', ['op.view', 'op.list', 'op.compare', 'op.download', 'op.upload']],
   ["To'liq", PCODES.map(([c]) => c)]]
-const ROLE_NAME = { sadmin: 'Sadmin', admin: 'Admin', rahbar: 'Rahbar', tuman: 'Tuman rahbari' }
+const ROLE_NAME = { sadmin: 'Sadmin', admin: 'Admin', rahbar: 'Rahbar', tuman: 'Tuman rahbari', muhandis: 'Tuman muhandisi' }
 
 function Chips({ codes }) {
   return <span className="op-chips">{PCODES.map(([c, t, sh]) => <i key={c} className={codes.includes(c) ? 'on' : ''} title={t}>{sh}</i>)}</span>
@@ -299,7 +299,7 @@ function Access() {
                   <td className="l"><b>{u.full_name || u.username}</b><small className="mut"> {u.username}</small></td>
                   <td><span className={`op-role r-${u.role}`}>{ROLE_NAME[u.role] || u.role}</span></td>
                   <td className="l">{none ? <span className="mut">Ruxsat yo'q</span> : <Chips codes={own} />}</td>
-                  <td>{u.role === 'tuman' ? (u.district_mode === 'selected' ? `${u.districts.length} ta` : 'Hammasi') : 'Hammasi'}</td>
+                  <td>{['tuman', 'muhandis'].includes(u.role) ? (u.district_mode === 'selected' ? `${u.districts.length} ta` : 'Hammasi') : 'Hammasi'}</td>
                   <td className="op-acts">{u.role !== 'sadmin' && (u.role === 'admin' ? me.is_super && u.id !== me.id : true) && <button className="btn ghost sm" onClick={() => edit(u)}>{open === u.id ? 'Yopish' : "O'zgartirish"}</button>}</td>
                 </tr>
                 {open === u.id && f && (
@@ -311,7 +311,7 @@ function Access() {
                           <label key={c} className={f.ops.includes(c) ? 'on' : ''}><input type="checkbox" checked={f.ops.includes(c)} onChange={() => togOp(c)} />{t}</label>))}</div>
                       </div>)}
                     {u.role === 'rahbar' && <div className="mut">Rahbar roli: jadvallar, nomma-nom ro'yxat, solishtirish va Excel — barcha hududlar bo'yicha. Fayl yuklash va arxivdan o'chirish rolda yo'q.</div>}
-                    {u.role === 'tuman' && (
+                    {['tuman', 'muhandis'].includes(u.role) && (
                       <div className="op-edit">
                         <div className="rl-seg"><button type="button" className={f.mode === 'all' ? 'on' : ''} onClick={() => setF({ ...f, mode: 'all' })}>Barcha hududlar</button>
                           <button type="button" className={f.mode === 'selected' ? 'on' : ''} onClick={() => setF({ ...f, mode: 'selected' })}>Tanlangan hududlar</button></div>

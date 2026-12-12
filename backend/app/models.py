@@ -33,6 +33,9 @@ class User(Base):
     # Rol: admin (ruxsatlarni sadmin belgilaydi) | rahbar (hamma ko'rish va yuklab olish) | tuman (biriktirilgan tumanlar)
     role: Mapped[str] = mapped_column(String(10), default="admin", server_default="admin")
     district_mode: Mapped[str] = mapped_column(String(10), default="all", server_default="all")   # all | selected
+    tabel: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)               # tabel raqami
+    must_change_pw: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")      # birinchi kirishda parolni almashtirish
+    terms_ver: Mapped[int] = mapped_column(Integer, default=0, server_default="0")               # tasdiqlagan shartlar versiyasi
 
 
 class District(Base):
@@ -242,6 +245,84 @@ class TgUser(Base):
     name: Mapped[str] = mapped_column(String(200), default="")
     username: Mapped[str | None] = mapped_column(String(100), nullable=True)
     last_seen: Mapped[datetime] = mapped_column(DateTime, default=now)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)          # «Raqamni ulashish» orqali tasdiqlangan
+    blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")   # botni bloklagan (yuborishda aniqlanadi)
+    first_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class TgGroup(Base):
+    """Bot guruhi: botga /start bosganlardan tuzilgan ro'yxat — xabar har bir a'zoga bot orqali shaxsan yuboriladi."""
+    __tablename__ = "tg_groups"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class TgGroupMember(Base):
+    __tablename__ = "tg_group_members"
+    group_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chat_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    added_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    __table_args__ = (Index("ix_tg_gm_chat", "chat_id"),)
+
+
+class RegApp(Base):
+    """Ro'yxatdan o'tish arizasi (tuman xodimi). draft — telefon Telegram'da tasdiqlanmoqda; new — ko'rib chiqilmoqda;
+    approved — xodim yaratildi; rejected — rad etildi."""
+    __tablename__ = "reg_apps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(String(40), unique=True)
+    status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    chat_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    tg_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    tg_name: Mapped[str] = mapped_column(String(200), default="")
+    tg_username: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    mismatch: Mapped[bool] = mapped_column(Boolean, default=False)
+    full_name: Mapped[str] = mapped_column(String(150), default="")
+    tabel: Mapped[str] = mapped_column(String(20), default="", index=True)
+    role: Mapped[str] = mapped_column(String(10), default="tuman")
+    district_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    terms_ver: Mapped[int] = mapped_column(Integer, default=0)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_by: Mapped[str] = mapped_column(String(64), default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    username: Mapped[str] = mapped_column(String(64), default="")
+    notify: Mapped[str] = mapped_column(String(300), default="")        # natija xabari: yuborildi / xato matni
+
+
+class TermsVersion(Base):
+    """Foydalanish shartlari versiyalari. minor=True — kichik tuzatish (qayta tasdiqlash so'ralmaydi)."""
+    __tablename__ = "terms_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, unique=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    minor: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class TermsLog(Base):
+    """Foydalanish shartlari bilan tanishish jurnali (faqat tuman xodimlari): arizada yoki tizimga kirganda."""
+    __tablename__ = "terms_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    app_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    username: Mapped[str] = mapped_column(String(64), default="")
+    full_name: Mapped[str] = mapped_column(String(150), default="")
+    place: Mapped[str] = mapped_column(String(10), default="kirish")         # ariza | kirish
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    accepted_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
 
 class PwReset(Base):

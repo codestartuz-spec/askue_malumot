@@ -52,7 +52,7 @@ function Preview({ title, text, files, ack }) {
   )
 }
 
-export default function Compose({ chats }) {
+export default function Compose({ chats, endpoint = '/telegram/send', statusPath = '/reports/send/', bot = false }) {
   const toast = useToast()
   const [sel, setSel] = useState(new Set())
   const [msg, setMsg] = useState('')
@@ -106,7 +106,7 @@ export default function Compose({ chats }) {
     clearInterval(timer.current)
     timer.current = setInterval(async () => {
       try {
-        const j = await api.get(`/reports/send/${id}`)
+        const j = await api.get(`${statusPath}${id}`)
         setJob(j)
         if (j.status !== 'running') {
           clearInterval(timer.current); setBusy(false)
@@ -123,20 +123,21 @@ export default function Compose({ chats }) {
       form.append('message', msg)
       form.append('ack', ack ? 'true' : 'false')
       files.forEach((f) => form.append('files', f.file, f.file.name))
-      const r = await uploadForm('/telegram/send', form, setUp)
+      const r = await uploadForm(endpoint, form, setUp)
       setJob({ status: 'running', progress: 0, log: '' }); poll(r.id)
     } catch (e) { toast(e.message, 'err'); setBusy(false) }
   }
   const ready = (msg.trim() || files.length) && sel.size && !busy && msg.length <= 4096
 
   if (active.length === 0) {
-    return <div className="card pad set-card"><p className="hint">Xabar yuborish uchun kamida bitta kanal yoki guruh bo'lishi kerak. Sozlamalar → «Bot va guruh sozlamalari» bo'limidan qo'shing.</p></div>
+    return <div className="card pad set-card"><p className="hint">{bot ? "Xabar yuborish uchun kamida bitta bot guruhi bo'lishi kerak. «Bot guruhlari» tabida guruh yarating va unga a'zo qo'shing."
+      : "Xabar yuborish uchun kamida bitta kanal yoki guruh bo'lishi kerak. Sozlamalar → «Bot va guruh sozlamalari» bo'limidan qo'shing."}</p></div>
   }
   return (
     <div className="compose">
       <section className="card pad set-card">
         <h3><Send size={20} />Yangi xabar </h3>
-        <div className="mp-sec dark">1. Qaysi kanal / guruhga</div>
+        <div className="mp-sec dark">{bot ? "1. Qaysi bot guruhiga (har bir a'zoga shaxsan)" : '1. Qaysi kanal / guruhga'}</div>
         <ChatTable chats={active} sel={sel} busy={busy} onToggle={toggle} onAll={(v) => setSel(v ? new Set(active.map((c) => c.id)) : new Set())} />
         <div className="mp-sec dark">2. Rasm yoki video <small>(ixtiyoriy, {MAX_FILES} tagacha, har biri {MAX_MB} MB gacha)</small></div>
         <div className={`cdrop ${drag ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
@@ -170,7 +171,8 @@ export default function Compose({ chats }) {
         <label className={`ack-opt ${ack ? 'on' : ''}`}><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} disabled={busy} />
           <i><MailCheck size={18} /></i><span><b>«Tanishdim» tugmasi</b><small>Xabar tagida tugma chiqadi. Kim va qachon bosgani jurnalga yoziladi; har bir foydalanuvchi bir marta tasdiqlay oladi.</small></span></label>
         <div className="row-btns"><button className="btn primary" disabled={!ready} onClick={send}><Send size={16} />{busy ? 'Yuborilmoqda…' : `Yuborish (${sel.size})`}</button>
-          <span className="hint">Hisobot fayllarini «CAS Dinamika» va «Dinamika» sahifalaridagi «Telegramga yuborish» tugmasi orqali yuborasiz.</span></div>
+          <span className="hint">{bot ? "Xabar tanlangan guruhlardagi har bir a'zoga bot orqali shaxsan yuboriladi (bir kishi bir necha guruhda bo'lsa ham bir marta). Botni bloklaganlar avtomatik belgilanadi."
+            : "Hisobot fayllarini «CAS Dinamika» va «Dinamika» sahifalaridagi «Telegramga yuborish» tugmasi orqali yuborasiz."}</span></div>
         {busy && !job && up < 1 && <div className="progress sm"><div className="bar" style={{ width: `${Math.round(up * 100)}%` }} /><span>Yuklanmoqda {Math.round(up * 100)}%</span></div>}
         {job && (
           <div className="send-prog">
@@ -184,7 +186,7 @@ export default function Compose({ chats }) {
       <section className="card pad set-card prev-card">
         <h3><Eye size={20} />Jonli ko'rinish <small className="mut">Telegram'da shunday chiqadi</small></h3>
         <Preview title={first?.title} text={msg} files={files} ack={ack} />
-        {sel.size > 1 && <p className="hint">Tanlangan {sel.size} ta kanal/guruhning hammasiga bir xil xabar yuboriladi.</p>}
+        {sel.size > 1 && <p className="hint">Tanlangan {sel.size} ta {bot ? 'bot guruhi a\'zolarining' : 'kanal/guruhning'} hammasiga bir xil xabar yuboriladi.</p>}
       </section>
     </div>
   )

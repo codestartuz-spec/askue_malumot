@@ -43,6 +43,16 @@ def client():
 
 
 @pytest.fixture(autouse=True)
+def _no_terms(client):
+    """Boshlang'ich foydalanuvchi shartlari (migratsiya yozadi) boshqa testlarda tuman xodimini to'smasin;
+    shartlar testlari (test_register) o'z versiyasini yozadi."""
+    from app.db import engine
+    with engine.begin() as cn:
+        cn.execute(text("DELETE FROM terms_versions"))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fresh_store():
     store.use_store(store.MemStore())
     yield

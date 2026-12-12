@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, RadioTower, Smartphone, Warehouse, Search, BarChart3 } from 'lucide-react'
+import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, RadioTower, Smartphone, Warehouse, Search, BarChart3, Bot, ClipboardCheck } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -38,8 +38,10 @@ const NAV = [
   { to: '/zayavkalar/sozlamalar', icon: SlidersHorizontal, label: 'Sozlamalar', perm: 'zv.settings' },
   { group: 'Boshqaruv' },
   { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
-  { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view'] },
+  { to: '/bot', icon: Bot, label: 'Bot foydalanuvchilari', perm: 'telegram.bot' },
+  { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view', 'terms.manage'] },
   { to: '/xodimlar', icon: Users, label: 'Xodimlar va ruxsatlar', perm: 'users.manage' },
+  { to: '/arizalar', icon: ClipboardCheck, label: 'Arizalar', perm: 'users.apply' },
 ]
 
 function ProfileModal({ onClose }) {

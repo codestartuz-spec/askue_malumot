@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { LogIn, User, Lock, Eye, EyeOff, Zap, Send, KeyRound, ShieldCheck, Ban } from 'lucide-react'
+import { LogIn, User, Lock, Eye, EyeOff, Zap, Send, KeyRound, ShieldCheck, Ban, UserPlus } from 'lucide-react'
 import { api, deviceId } from '../api'
 import { useAuth } from '../auth'
 import { Logo } from '../ui'
 import EnergyBackground from '../bg'
+import Register from './Register'
 
 function BotBtn({ bot }) {
   return bot
@@ -44,6 +45,7 @@ function Forgot({ onBack, bot }) {
 
 export default function Login() {
   const [forgot, setForgot] = useState(false)
+  const [reg, setReg] = useState(() => /^\/royxat/.test(window.location.pathname))
   const { login } = useAuth()
   const [u, setU] = useState('')
   const [p, setP] = useState('')
@@ -64,7 +66,8 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <EnergyBackground />
-      {forgot ? <Forgot onBack={() => setForgot(false)} bot={bot} /> : (
+      {reg ? <Register onBack={() => { setReg(false); if (window.location.pathname !== '/') window.history.replaceState(null, '', '/') }} />
+        : forgot ? <Forgot onBack={() => setForgot(false)} bot={bot} /> : (
       <form className="login-card" onSubmit={submit}>
         <div className="login-logo"><Logo theme="light" height={96} /></div>
         <div className="login-title"><Zap size={18} /><span>ASKUE ma'lumot</span></div>
@@ -78,6 +81,8 @@ export default function Login() {
           : err && <div className="login-err">{err}</div>}
         <button className="btn primary big" disabled={busy || !u || !p || !!blocked}><LogIn size={18} />{busy ? 'Kirilmoqda…' : 'Kirish'}</button>
         <button type="button" className="link-btn" onClick={() => setForgot(true)}>Parolni unutdingizmi?</button>
+        <div className="login-or"><span>yoki</span></div>
+        <button type="button" className="btn reg-btn" onClick={() => setReg(true)}><UserPlus size={18} />Ro'yxatdan o'tish (tuman xodimlari)</button>
       </form>)}
     <div className="login-foot">© {new Date().getFullYear()} • «CodeStart» MChJ tomonidan ishlab chiqilgan</div>
     </div>

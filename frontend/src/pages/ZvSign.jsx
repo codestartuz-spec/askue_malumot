@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PenLine, Trash2, Upload } from 'lucide-react'
+import { PenLine, Signature, Trash2, Upload } from 'lucide-react'
 import { api, getToken } from '../api'
 import { useToast } from '../ui'
+import DrawSignModal from './DrawSign'
 
 // Imzo rasmi (Zayavkalar — hisob varaq faktura uchun). path: /zayavka/sign/me | /zayavka/sign/user/<id> | /zayavka/settings/head-sign
 // Oq fon server tomonida avtomatik shaffof qilinadi va chetlari qirqiladi.
@@ -10,6 +11,7 @@ export default function SignBox({ path, title = 'Imzo rasmi', hint, onChange }) 
   const [url, setUrl] = useState('')
   const [has, setHas] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [draw, setDraw] = useState(false)
   const ref = useRef(null)
   const load = useCallback(async () => {
     try {
@@ -22,11 +24,11 @@ export default function SignBox({ path, title = 'Imzo rasmi', hint, onChange }) 
   }, [path])
   useEffect(() => { load() }, [load])
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-  const pick = async (f) => {
+  const pick = async (f, drawn = false) => {
     if (!f) return
     if (f.size > 2 * 1048576) { toast('Rasm 2 MB dan oshmasin', 'err'); return }
     const fd = new FormData()
-    fd.append('file', f)
+    fd.append('file', f, drawn ? 'imzo.png' : f.name)
     setBusy(true)
     try {
       const xhrPut = await new Promise((resolve, reject) => {          // PUT (uploadForm faqat POST qiladi)
@@ -37,7 +39,7 @@ export default function SignBox({ path, title = 'Imzo rasmi', hint, onChange }) 
         x.onerror = () => reject(new Error("Serverga ulanib bo'lmadi"))
         x.send(fd)
       })
-      toast('Imzo saqlandi'); await load(); onChange?.(xhrPut)
+      toast('Imzo saqlandi'); setDraw(false); await load(); onChange?.(xhrPut)
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
   const del = async () => {
@@ -50,9 +52,11 @@ export default function SignBox({ path, title = 'Imzo rasmi', hint, onChange }) 
       <div className="zv-sign-box">{has ? <img src={url} alt="Imzo" /> : <span className="mut">Imzo rasmi yo'q</span>}</div>
       <div className="zv-sign-a">
         <button type="button" className="btn ghost sm" disabled={busy} onClick={() => ref.current?.click()}><Upload size={14} />{has ? 'Almashtirish' : 'Yuklash'}</button>
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setDraw(true)}><Signature size={14} />Chizish</button>
         {has && <button type="button" className="btn ghost sm" disabled={busy} onClick={del}><Trash2 size={14} />O'chirish</button>}
         <input ref={ref} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { pick(e.target.files[0]); e.target.value = '' }} />
       </div>
-      <small className="hint">{hint || "Oq qog'ozdagi imzoning PNG (yoki JPG) rasmi, 2 MB gacha. Oq fon avtomatik olib tashlanadi."}</small>
+      <small className="hint">{hint || "Oq qog'ozdagi imzoning PNG (yoki JPG) rasmi, 2 MB gacha. Oq fon avtomatik olib tashlanadi."} Yoki «Chizish» tugmasi bilan imzoni ekranda qo'lda chizing.</small>
+      {draw && <DrawSignModal title={title} onClose={() => setDraw(false)} onSave={(blob) => pick(blob, true)} />}
     </div>)
 }

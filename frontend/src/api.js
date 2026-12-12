@@ -34,6 +34,10 @@ async function request(path, { method = 'GET', body, form, signal } = {}) {
   if (!res.ok) {
     let msg = `Xatolik (${res.status})`
     try { const j = await res.json(); if (j.detail) msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail) } catch { /* */ }
+    if (res.status === 403 && msg.startsWith('GATE:')) {          // vaqtinchalik parol / yangi foydalanish shartlari — to'siq oynasi
+      msg = msg.replace(/^GATE:\S+\s*/, '')
+      window.dispatchEvent(new Event('askue-gate'))
+    }
     throw new Error(msg)
   }
   return res

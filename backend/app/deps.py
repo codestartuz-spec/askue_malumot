@@ -28,6 +28,9 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     user = db.get(User, uid)
     if not user or not user.is_active:
         raise HTTPException(401, "Foydalanuvchi faol emas")
+    gate = gate_reason(db, user)
+    if gate and request.url.path.rstrip("/") not in GATE_OK:
+        raise HTTPException(403, gate)
     now = datetime.now()
     if now - ss.last_seen > timedelta(seconds=60):   # har so'rovda yozmaslik uchun
         ss.last_seen = now
@@ -36,6 +39,22 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
             dev.last_seen, dev.ip = now, ss.ip
         db.commit()
     return user
+
+
+# Vaqtinchalik parol yoki tasdiqlanmagan foydalanish shartlari bo'lsa, faqat shu so'rovlar ochiq (frontend to'siq oynasini ko'rsatadi)
+GATE_OK = {"/api/auth/me", "/api/auth/logout", "/api/auth/change-password", "/api/auth/terms", "/api/auth/terms/accept",
+           "/api/meta/bootstrap"}
+GATE_PW = "GATE:PAROL Avval vaqtinchalik parolni almashtiring"
+GATE_TERMS = "GATE:SHARTLAR Foydalanish shartlarining yangi versiyasi bilan tanishib, tasdiqlang"
+
+
+def gate_reason(db: Session, user: User) -> str:
+    if user.is_super:
+        return ""
+    if user.must_change_pw:
+        return GATE_PW
+    from .services import terms as T
+    return GATE_TERMS if T.pending(db, user) else ""
 
 
 def has_perm(user: User, code: str) -> bool:

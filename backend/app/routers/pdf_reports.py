@@ -137,6 +137,9 @@ class SendIn(BaseModel):
 def _allowed(kind: Kind, db: Session, user: User) -> set[str] | None:
     """Tuman bilan cheklangan xodim uchun ruxsat etilgan satr nomlari (faqat tuman kesimidagi hisobotlarda)."""
     from ..services import scope as S
+    from ..perms import TUMAN_OPEN_KEYS, is_tuman
+    if is_tuman(user) and kind.key in TUMAN_OPEN_KEYS:      # tuman xodimlari bu hisobotlarda — barcha tumanlar (Rahbar kabi)
+        return None
     if not kind.scoped:
         S.deny_if_restricted(db, user, "Bu hisobot")           # tuman kesimi yo'q — cheklangan xodimga yopiq
         return None

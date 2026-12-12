@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Send, ScrollText, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, ChevronRight, MailCheck, Globe2, Table2, RefreshCw, FileBarChart2 } from 'lucide-react'
+import { Send, ScrollText, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, ChevronRight, MailCheck, Globe2, Table2, RefreshCw, FileBarChart2, Bot } from 'lucide-react'
 import { api, qs } from '../api'
 import { Empty, Modal, Pager, Spinner, useToast } from '../ui'
 import { dt } from '../fmt'
 import { useAuth } from '../auth'
 import Compose from './Compose'
 
-const KIND = { xabar: { label: 'Xabar', icon: Send, cls: 'blue' }, hisobot: { label: 'Kunlik hisobot', icon: Table2, cls: 'green' }, respublika: { label: 'Qashqadaryo', icon: Globe2, cls: 'amber' }, republic: { label: 'Qashqadaryo', icon: Globe2, cls: 'amber' }, nation: { label: 'Respublika', icon: Globe2, cls: 'teal' }, ag: { label: 'AG', icon: FileBarChart2, cls: 'purple' } }
+const KIND = { xabar: { label: 'Xabar', icon: Send, cls: 'blue' }, hisobot: { label: 'Kunlik hisobot', icon: Table2, cls: 'green' }, respublika: { label: 'Qashqadaryo', icon: Globe2, cls: 'amber' }, republic: { label: 'Qashqadaryo', icon: Globe2, cls: 'amber' }, nation: { label: 'Respublika', icon: Globe2, cls: 'teal' }, ag: { label: 'AG', icon: FileBarChart2, cls: 'purple' }, bot: { label: 'Bot guruhi', icon: Bot, cls: 'teal' } }
 
 function PostModal({ id, onClose }) {
   const [p, setP] = useState(null)
@@ -24,7 +24,7 @@ function PostModal({ id, onClose }) {
           </div>
           {p.body && <div className="post-body" dangerouslySetInnerHTML={{ __html: p.body.replace(/<(?!\/?(b|i|u|s|code|pre|a)\b)[^>]*>/g, '').replace(/\n/g, '<br>') }} />}
           {p.files?.length > 0 && <div className="post-files">{p.files.map((f) => <span key={f}><FileText size={14} />{f}</span>)}</div>}
-          <h4>Kanal va guruhlar</h4>
+          <h4>{p.kind === 'bot' ? 'Qabul qiluvchilar (bot orqali shaxsan)' : 'Kanal va guruhlar'}</h4>
           {p.items.map((it) => (
             <div key={it.id} className={`post-item ${it.status}`}>
               <div className="pi-h">
@@ -44,8 +44,8 @@ function PostModal({ id, onClose }) {
   )
 }
 
-function Journal() {
-  const [kind, setKind] = useState('')
+export function Journal({ only }) {
+  const [kind, setKind] = useState(only || '')
   const [page, setPage] = useState(1)
   const [data, setData] = useState(null)
   const [open, setOpen] = useState(null)
@@ -56,8 +56,8 @@ function Journal() {
   return (
     <div className="card pad journal">
       <div className="jr-top">
-        <div className="chips">{[['', 'Hammasi'], ['xabar', 'Xabarlar'], ['hisobot', 'Kunlik hisobotlar'], ['republic', 'Qashqadaryo dinamikasi'], ['nation', 'Respublika dinamikasi'], ['ag', 'AG']].map(([k, l]) => (
-          <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => { setKind(k); setPage(1) }}>{l}</button>))}</div>
+        {only ? <div className="mut">Bot guruhlariga yuborilgan xabarlar</div> : <div className="chips">{[['', 'Hammasi'], ['xabar', 'Xabarlar'], ['hisobot', 'Kunlik hisobotlar'], ['republic', 'Qashqadaryo dinamikasi'], ['nation', 'Respublika dinamikasi'], ['ag', 'AG'], ['bot', 'Bot guruhlari']].map(([k, l]) => (
+          <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => { setKind(k); setPage(1) }}>{l}</button>))}</div>}
         <button className="icon-btn" title="Yangilash" onClick={load}><RefreshCw size={16} /></button>
       </div>
       {!data ? <Spinner /> : data.items.length === 0 ? <Empty icon={ScrollText}>Hali hech narsa yuborilmagan.</Empty> : (

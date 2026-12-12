@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
 import Layout from './Layout'
 import Login from './pages/Login'
+import { PasswordGate, TermsGate } from './pages/Terms'
 import EnergyBackground from './bg'
 import { Spinner } from './ui'
 
@@ -22,6 +23,8 @@ const Akt = lazy(() => import('./pages/Akt'))
 const Operators = lazy(() => import('./pages/Operators'))
 const Zayavka = lazy(() => import('./pages/Zayavka'))
 const UserDetail = lazy(() => import('./pages/UserDetail'))
+const Applications = lazy(() => import('./pages/Applications'))
+const BotUsers = lazy(() => import('./pages/BotUsers'))
 
 function Guard({ perm, any, sadmin, children }) {
   const { can, user } = useAuth()
@@ -33,6 +36,8 @@ export default function App() {
   const { user, loading } = useAuth()
   if (loading) return (<><EnergyBackground /><div className="boot"><Spinner label="Tizim yuklanmoqda…" /></div></>)
   if (!user) return <Login />
+  if (user.must_change_pw) return <PasswordGate />
+  if (user.terms_pending) return <TermsGate />
   return (
     <Layout>
       <Suspense fallback={<Spinner />}>
@@ -66,11 +71,14 @@ export default function App() {
           <Route path="/respublika-dinamikasi" element={<Guard any={['nation.view', 'nation.upload']}><Nation /></Guard>} />
           <Route path="/respublika" element={<Guard any={['republic.view', 'republic.upload']}><Republic /></Guard>} />
           <Route path="/ag" element={<Guard any={['ag.view', 'ag.upload', 'agq.view', 'agq.upload']}><Ag /></Guard>} />
-          <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view']}><Settings /></Guard>} />
+          <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view', 'terms.manage']}><Settings /></Guard>} />
           <Route path="/brigadalar" element={<Guard perm="brigade.view"><Brigades /></Guard>} />
           <Route path="/yuklash" element={<Navigate to="/ag?t=yuklash" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
           <Route path="/xodimlar/:id" element={<Guard perm="users.manage"><UserDetail /></Guard>} />
+          <Route path="/arizalar" element={<Guard perm="users.apply"><Applications /></Guard>} />
+          <Route path="/bot" element={<Guard perm="telegram.bot"><BotUsers /></Guard>} />
+          <Route path="/royxat" element={<Navigate to="/" replace />} />
           <Route path="/qurilmalar" element={<Navigate to="/sozlamalar?t=qurilmalar" replace />} />
           <Route path="/jurnal" element={<Navigate to="/sozlamalar?t=jurnal" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

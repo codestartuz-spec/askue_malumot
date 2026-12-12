@@ -133,8 +133,11 @@ def test_tuman_no_restricted_modules(client, admin):
     did = _did(client, admin, "10233")
     _new(client, admin, "rl_t2", "tuman", district_mode="selected", districts=[did])
     h, _ = _login(client, "rl_t2")
-    for url in ("/api/daily", "/api/users", "/api/districts", "/api/republic/compare", "/api/ag/compare"):
+    for url in ("/api/daily", "/api/users", "/api/districts"):
         assert client.get(url, headers=h).status_code in (403, 404), url
+    # Dinamika, R-Dinamika va R-AG — tuman xodimlari Rahbar kabi ko'radi (ma'lumot yo'q — 400, lekin 403 emas)
+    for url in ("/api/republic/compare", "/api/ag/compare", "/api/nation/compare", "/api/agq/compare"):
+        assert client.get(url, headers=h).status_code not in (401, 403), url
     assert client.get("/api/loss/meta", headers=h).status_code == 200
     ds = [d["key"] for d in client.get("/api/loss/meta", headers=h).json()["districts"]]
     assert ds == ["d01"]                                      # faqat o'z tumani

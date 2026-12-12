@@ -5,14 +5,15 @@ from pathlib import Path
 import pytest
 
 from app.perms import PERM_CODES, PRESETS, validate_catalog
-from app.routers import (ag, appsettings, audit, auth, brigades, devices, drill, dynamics, home, meta, posts, reports,
-                         republic, system, telegram, uploads, users)
+from app.routers import (ag, appsettings, audit, auth, botusers, brigades, devices, drill, dynamics, home, meta, posts,
+                         register, reports, republic, system, telegram, terms, uploads, users)
 from app.routers import map as map_router
 
-ROUTERS = (ag, appsettings, audit, auth, brigades, devices, drill, dynamics, home, map_router, meta, posts, reports,
-           republic, system, telegram, uploads, users)
+ROUTERS = (ag, appsettings, audit, auth, botusers, brigades, devices, drill, dynamics, home, map_router, meta, posts,
+           register, reports, republic, system, telegram, terms, uploads, users)
 PUBLIC = {("POST", "/api/auth/login"), ("POST", "/api/auth/ping"), ("POST", "/api/auth/forgot"),
-          ("POST", "/api/auth/reset")}
+          ("POST", "/api/auth/reset"), ("GET", "/api/reg/meta"), ("POST", "/api/reg/verify"),
+          ("GET", "/api/reg/verify/{token}"), ("POST", "/api/reg/apply")}
 FRONT = Path(__file__).resolve().parents[2] / "frontend" / "src"
 
 
@@ -47,7 +48,8 @@ def test_every_route_requires_auth_or_is_declared_public():
 
 def test_login_only_routes_check_permission_inside():
     """current_user bilan kelgan (need yo'q) route'lar — ro'yxat qo'lda ko'rib chiqilgan, yangisi qo'shilsa shu test ogohlantiradi."""
-    allowed = {"/api/auth/me", "/api/auth/logout", "/api/auth/change-password", "/api/auth/profile",
+    allowed = {"/api/auth/me", "/api/auth/logout", "/api/auth/change-password", "/api/auth/profile", "/api/auth/terms",
+               "/api/auth/terms/accept",
                "/api/meta/bootstrap", "/api/appsettings/public", "/api/dynamics"}
     found = set()
     for m, path, r in _routes():

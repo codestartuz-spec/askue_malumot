@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import need
+from ..deps import has_perm, need_any
 from ..models import User
 
 router = APIRouter(prefix="/posts", tags=["posts"])
@@ -22,11 +22,13 @@ def _files(v) -> list:
 
 
 @router.get("")
-def listing(kind: str = "", page: int = 1, size: int = 25, _: User = Depends(need("telegram.journal")),
+def listing(kind: str = "", page: int = 1, size: int = 25, me: User = Depends(need_any("telegram.journal", "telegram.bot")),
             db: Session = Depends(get_db)):
+    if not has_perm(me, "telegram.journal"):        # faqat bot ruxsati — faqat bot guruhlariga yuborilganlar
+        kind = "bot"
     size = max(5, min(size, 100))
     where, params = "", {"lim": size, "off": (max(page, 1) - 1) * size}
-    if kind in ("xabar", "hisobot", "respublika", "republic", "nation", "ag", "agq"):
+    if kind in ("xabar", "hisobot", "respublika", "republic", "nation", "ag", "agq", "bot"):
         where, params["k"] = "WHERE p.kind=:k", kind
     total = db.execute(text(f"SELECT COUNT(*) FROM tg_posts p {where}"), params).scalar() or 0
     rows = db.execute(text(
@@ -42,10 +44,10 @@ def listing(kind: str = "", page: int = 1, size: int = 25, _: User = Depends(nee
 
 
 @router.get("/{pid}")
-def detail(pid: int, _: User = Depends(need("telegram.journal")), db: Session = Depends(get_db)):
+def detail(pid: int, me: User = Depends(need_any("telegram.journal", "telegram.bot")), db: Session = Depends(get_db)):
     p = db.execute(text("SELECT id, kind, title, body, files, ack, created_by, created_at FROM tg_posts WHERE id=:i"),
                    {"i": pid}).mappings().first()
-    if not p:
+    if not p or (p["kind"] != "bot" and not has_perm(me, "telegram.journal")):
         raise HTTPException(404, "Topilmadi")
     items = []
     for i in db.execute(text("SELECT id, chat_title, status, error, sent_at FROM tg_post_items WHERE post_id=:i "

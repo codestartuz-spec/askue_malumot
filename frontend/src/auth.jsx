@@ -20,6 +20,11 @@ export function AuthProvider({ children }) {
     window.addEventListener('askue-logout', f)
     return () => window.removeEventListener('askue-logout', f)
   }, [])
+  useEffect(() => {
+    const g = () => { if (getToken()) load() }
+    window.addEventListener('askue-gate', g)
+    return () => window.removeEventListener('askue-gate', g)
+  }, [load])
 
   const login = async (username, password) => {
     const r = await api.post('/auth/login', { username, password, device_id: deviceId() })

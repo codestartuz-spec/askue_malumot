@@ -8,13 +8,13 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import log, need
 from ..models import District, User, UserDistrict
-from ..perms import PERM_CODES, ROLE_CODES, ROLES, effective_codes, needs_closure
+from ..perms import PERM_CODES, ROLE_CODES, ROLES, TUMAN_ROLES, effective_codes, needs_closure
 from ..security import hash_password
 from ..services import scope as S
 from .auth import clean_contact, user_out
 
 router = APIRouter(prefix="/users", tags=["users"])
-FIXED = ("rahbar", "tuman")      # ruxsatlari rol bilan belgilanadigan rollar
+FIXED = ("rahbar", "tuman", "muhandis")      # ruxsatlari rol bilan belgilanadigan rollar
 
 
 class UserIn(BaseModel):
@@ -27,6 +27,7 @@ class UserIn(BaseModel):
     districts: list[int] = []
     phone: str | None = None
     chat_id: str | None = None
+    tabel: str | None = None
 
 
 class UserPatch(BaseModel):
@@ -39,6 +40,19 @@ class UserPatch(BaseModel):
     password: str | None = None
     phone: str | None = None
     chat_id: str | None = None
+    tabel: str | None = None
+
+
+def _tabel(db: Session, v: str | None, uid: int | None) -> str | None:
+    from sqlalchemy import func
+    from ..services.reg import clean_tabel
+    t = (v or "").strip()
+    if not t:
+        return None
+    t = clean_tabel(t)
+    if db.scalar(select(User.id).where(func.lower(User.tabel) == t.lower(), User.id != (uid or 0))):
+        raise HTTPException(400, "Bu tabel raqami boshqa xodimga biriktirilgan")
+    return t
 
 
 def _clean(perms: list[str]) -> list[str]:
@@ -70,7 +84,7 @@ def _set_districts(db: Session, u: User, mode: str, ids: list[int], me: User | N
         valid &= mine
         mode = "selected"
     keep = sorted({i for i in ids if i in valid})
-    if u.role != "tuman":                    # tuman bilan cheklash faqat «Tuman rahbari» roliga tegishli
+    if u.role not in TUMAN_ROLES:            # tuman bilan cheklash faqat tuman xodimlariga (rahbari / muhandisi) tegishli
         mode = "all"
     u.district_mode = mode
     db.execute(delete(UserDistrict).where(UserDistrict.user_id == u.id))
@@ -146,7 +160,7 @@ def create_user(body: UserIn, me: User = Depends(need("users.manage")), db: Sess
     ph, cid = clean_contact(db, body.phone, body.chat_id, None)
     perms = [] if body.role in FIXED else _clean(body.perms)
     u = User(username=name, full_name=body.full_name.strip(), password_hash=hash_password(body.password),
-             role=body.role, perms=perms, phone=ph, chat_id=cid)
+             role=body.role, perms=perms, phone=ph, chat_id=cid, tabel=_tabel(db, body.tabel, None))
     db.add(u)
     db.flush()
     scope = _set_districts(db, u, body.district_mode, body.districts, me)
@@ -171,7 +185,7 @@ def patch_user(uid: int, body: UserPatch, me: User = Depends(need("users.manage"
         u.role = body.role
         if u.role in FIXED:
             u.perms = []
-        if u.role == "tuman" and body.district_mode is None:
+        if u.role in TUMAN_ROLES and body.district_mode is None:
             u.district_mode = "selected"
     if body.perms is not None and u.role not in FIXED:
         if not me.is_super:
@@ -192,6 +206,9 @@ def patch_user(uid: int, body: UserPatch, me: User = Depends(need("users.manage"
         if (ph, cid) != (u.phone, u.chat_id):
             u.phone, u.chat_id = ph, cid
             changes.append("telefon / chat ID")
+    if body.tabel is not None and (body.tabel.strip() or None) != u.tabel:
+        u.tabel = _tabel(db, body.tabel, u.id)
+        changes.append(f"tabel: {u.tabel or '—'}")
     if body.password:
         if len(body.password) < 6:
             raise HTTPException(400, "Parol kamida 6 belgidan iborat bo'lsin")

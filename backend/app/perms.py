@@ -80,6 +80,9 @@ PERMS = [
      "Yuborilgan xabar/hisobotlar tarixi, kim va qachon tanishgani", None),
     ("settings.manage", "Telegram va sozlamalar", "Bot va guruhlarni boshqarish",
      "Kanal/guruh qo'shadi va olib tashlaydi (bot tokenini faqat sadmin o'zgartiradi)", None),
+    ("telegram.bot", "Telegram va sozlamalar", "Bot foydalanuvchilari va bot guruhlari",
+     "Botga /start bosganlar ro'yxati (o'chirish), bot guruhlarini yaratadi, a'zo qo'shadi va guruhlarga bot orqali "
+     "shaxsiy xabar yuboradi («Tanishdim» va jurnal bilan)", None),
 
     ("loss.view", "Yo'qotishlar", "Yo'qotishlar sahifasi: oylik va yillik jadval",
      "«Yo'qotishlar» sahifasi: har oyning balans jadvali va yil boshidan jamlanma jadval", None),
@@ -164,7 +167,13 @@ PERMS = [
     ("backup.manage", "Tizim", "Zaxira nusxalarni boshqarish",
      "Sozlamalar → Zaxira nusxa: jadval, hozir olish, yuklab olish, o'chirish", None),
     ("users.manage", "Tizim", "Xodimlar va ruxsatlar bo'limi",
-     "Rahbar va Tuman rahbari xodimlarini yaratadi, o'zgartiradi, bloklaydi (admin ruxsatlarini faqat sadmin beradi)", None),
+     "Rahbar, Tuman rahbari va Tuman muhandisi xodimlarini yaratadi, o'zgartiradi, bloklaydi (admin ruxsatlarini faqat sadmin beradi)", None),
+    ("users.apply", "Tizim", "Ro'yxatdan o'tish arizalari",
+     "«Arizalar» sahifasi: tuman xodimlarining barcha arizalarini ko'radi, lavozim/tumanni o'zgartirib tasdiqlaydi yoki "
+     "sababini yozib rad etadi (login va parol xodimga Telegram bot orqali yuboriladi)", None),
+    ("terms.manage", "Tizim", "Foydalanish shartlari",
+     "Sozlamalar → Foydalanish shartlari: matnni tahrirlaydi (yangi versiya yoki kichik tuzatish), versiyalar va "
+     "tuman xodimlarining tanishish jurnalini ko'radi", None),
     ("districts.manage", "Tizim", "Tumanlar bo'limi",
      "Tuman qo'shadi, o'chiradi, nomi va bo'limlardagi kalitlarini (CAS, akt, yo'qotishlar) moslashtiradi", None),
 ]
@@ -197,27 +206,30 @@ MODULES = [
      "tuman_input": ["zv.request", "zv.install"]},
     {"key": "gen", "title": "Generatsiya (xom hisobotlardan Area/Details)", "scoped": False, "view": [], "download": [], "full": [],
      "manage": ["gen.view", "gen.upload", "gen.run", "gen.apply", "gen.download", "gen.delete"]},
-    {"key": "agq", "title": "R-AG: Qashqadaryo AG", "scoped": True,
+    # tuman_open — tuman xodimlari (Tuman rahbari / muhandisi) bu bo'limni Rahbar kabi to'liq oladi: barcha tumanlar va asl PDF
+    {"key": "agq", "title": "R-AG: Qashqadaryo AG", "scoped": True, "tuman_open": True,
      "view": ["agq.view"], "download": [], "full": ["agq.original"], "manage": ["agq.upload"]},
-    {"key": "republic", "title": "Dinamika (Qashqadaryo PDF)", "scoped": False,
+    {"key": "republic", "title": "Dinamika (Qashqadaryo PDF)", "scoped": False, "tuman_open": True,
      "view": ["republic.view"], "download": [], "full": ["republic.original"], "manage": ["republic.upload"]},
-    {"key": "nation", "title": "R-Dinamika", "scoped": False,
+    {"key": "nation", "title": "R-Dinamika", "scoped": False, "tuman_open": True,
      "view": ["nation.view"], "download": [], "full": ["nation.original"], "manage": ["nation.upload"]},
-    {"key": "ag", "title": "R-AG: Respublika AG", "scoped": False,
+    {"key": "ag", "title": "R-AG: Respublika AG", "scoped": False, "tuman_open": True,
      "view": ["ag.view"], "download": [], "full": ["ag.original"], "manage": ["ag.upload"]},
     {"key": "daily", "title": "Kunlik topshiriq", "scoped": False,
      "view": ["daily.view"], "download": ["daily.download"], "full": ["daily.original"],
      "manage": ["daily.upload", "daily.recompute", "daily.send", "daily.settings", "daily.delete"]},
     {"key": "telegram", "title": "Telegram", "scoped": False, "view": [], "download": [], "full": [],
-     "manage": ["telegram.send", "telegram.message", "telegram.journal", "settings.manage"]},
+     "manage": ["telegram.send", "telegram.message", "telegram.journal", "settings.manage", "telegram.bot"]},
     {"key": "system", "title": "Tizim", "scoped": False, "view": [], "download": [], "full": [],
-     "manage": ["audit.view", "system.view", "backup.manage", "users.manage", "districts.manage"]},
+     "manage": ["audit.view", "system.view", "backup.manage", "users.manage", "districts.manage", "users.apply", "terms.manage"]},
 ]
 ROLES = {
     "admin": {"title": "Admin", "hint": "Ruxsatlarni sadmin belgilaydi"},
     "rahbar": {"title": "Rahbar", "hint": "Hamma ma'lumotni ko'radi, tahlil qiladi, solishtiradi va yuklab oladi"},
-    "tuman": {"title": "Tuman rahbari", "hint": "Faqat biriktirilgan tuman(lar) ma'lumotini ko'radi va yuklab oladi; Zayavkalarda zayavka beradi va SIM o'rnatishni kiritadi"},
+    "tuman": {"title": "Tuman rahbari", "hint": "Biriktirilgan tuman(lar) ma'lumotini ko'radi va yuklab oladi; Dinamika va R-AG — barcha tumanlar; Zayavkalarda zayavka beradi va SIM o'rnatishni kiritadi"},
+    "muhandis": {"title": "Tuman muhandisi", "hint": "Tuman rahbari bilan bir xil ruxsatlar: biriktirilgan tuman(lar), Dinamika va R-AG — barcha tumanlar, zayavka va SIM o'rnatish"},
 }
+TUMAN_ROLES = ("tuman", "muhandis")      # tuman xodimlari: ruxsatlari bir xil, tuman bilan cheklanadi
 
 
 def _codes(roles_levels: tuple[str, ...], scoped_only: bool) -> set[str]:
@@ -231,9 +243,17 @@ def _codes(roles_levels: tuple[str, ...], scoped_only: bool) -> set[str]:
 
 
 ROLE_CODES = {"rahbar": _codes(("view", "download", "full"), False), "tuman": _codes(("view", "download"), True)}
+ROLE_CODES["muhandis"] = ROLE_CODES["tuman"]
 # Tuman rahbari kiritadigan ruxsatlar (masalan, Zayavkalar: zayavka berish va o'rnatish). ROLE_CODES ga qo'shilmaydi —
 # shuning uchun admin Tuman rahbari yaratishi uchun bu ruxsatlarga ega bo'lishi shart emas.
 TUMAN_INPUT = {c for m in MODULES if m.get("scoped") for c in m.get("tuman_input", [])}
+# Dinamika, R-Dinamika va R-AG: tuman xodimlari Rahbar kabi barcha tumanlarni ko'radi va asl PDF'ni yuklab oladi
+TUMAN_OPEN_KEYS = {m["key"] for m in MODULES if m.get("tuman_open")}
+TUMAN_OPEN = {c for m in MODULES if m.get("tuman_open") for lv in ("view", "download", "full") for c in m[lv]}
+
+
+def is_tuman(user) -> bool:
+    return not getattr(user, "is_super", False) and (getattr(user, "role", None) or "admin") in TUMAN_ROLES
 
 
 def effective_codes(user) -> set[str]:
@@ -243,7 +263,7 @@ def effective_codes(user) -> set[str]:
         return set(PERM_CODES)
     role = getattr(user, "role", None) or "admin"
     if role in ROLE_CODES:
-        return set(ROLE_CODES[role]) | (TUMAN_INPUT if role == "tuman" else set())
+        return set(ROLE_CODES[role]) | (TUMAN_INPUT | TUMAN_OPEN if role in TUMAN_ROLES else set())
     return set(user.perms or [])
 NEEDS = {p[0]: p[4] for p in PERMS if p[4]}
 

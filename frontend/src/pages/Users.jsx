@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { UserPlus, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned, Save, ChevronRight } from 'lucide-react'
+import { UserPlus, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned, Save, ChevronRight, IdCard } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { Modal, Spinner, useToast } from '../ui'
@@ -70,7 +70,9 @@ export function PermEditor({ catalog, presets, value, onChange }) {
   )
 }
 
-export const ROLE_ORDER = ['admin', 'rahbar', 'tuman']
+export const ROLE_ORDER = ['admin', 'rahbar', 'tuman', 'muhandis']
+export const TUMAN_ROLES = ['tuman', 'muhandis']
+export const isTuman = (r) => TUMAN_ROLES.includes(r)
 
 /** Tuman rahbari uchun: «hamma tuman» yoki tanlangan tumanlar */
 export function DistrictPicker({ districts, mode, ids, onChange }) {
@@ -105,29 +107,30 @@ export function UserForm({ u, catalog, presets, roles, onSaved, onCancel }) {
   useEffect(() => { api.get('/districts').then((r) => setDistricts(r.items)).catch(() => {}) }, [])
   const [starters, setStarters] = useState([])
   useEffect(() => { api.get('/telegram/starters').then(setStarters).catch(() => {}) }, [])
-  const init = () => ({ username: '', full_name: u?.full_name || '', password: '', phone: u?.phone || '', chat_id: u?.chat_id || '',
+  const init = () => ({ username: '', full_name: u?.full_name || '', password: '', phone: u?.phone || '', chat_id: u?.chat_id || '', tabel: u?.tabel || '',
     role: u?.role || (me.is_super ? 'admin' : 'tuman'), district_mode: u?.district_mode || 'selected', districts: u?.districts || [],
     perms: u?.own_perms || ['view.konsentrator', 'view.aloqa', 'view.obxod', 'loss.view', 'loss.analysis'] })
   const [f, setF] = useState(init)
-  useEffect(() => { setF(init()) }, [u?.id, u?.role, u?.full_name, u?.phone, u?.chat_id, u?.district_mode, JSON.stringify(u?.districts), JSON.stringify(u?.own_perms)])  
+  useEffect(() => { setF(init()) }, [u?.id, u?.role, u?.full_name, u?.phone, u?.chat_id, u?.tabel, u?.district_mode, JSON.stringify(u?.districts), JSON.stringify(u?.own_perms)])  
   const [busy, setBusy] = useState(false)
   const self = u?.id === me.id
   const save = async () => {
     setBusy(true)
     try {
-      const roleBody = u?.is_super || self ? {} : { role: f.role, district_mode: f.role === 'tuman' ? f.district_mode : 'all', districts: f.districts,
+      const roleBody = u?.is_super || self ? {} : { role: f.role, district_mode: isTuman(f.role) ? f.district_mode : 'all', districts: f.districts,
         ...(f.role === 'admin' && me.is_super ? { perms: f.perms } : {}) }
-      if (isNew) await api.post('/users', { username: f.username, full_name: f.full_name, password: f.password, phone: f.phone, chat_id: f.chat_id, ...roleBody })
-      else await api.patch(`/users/${u.id}`, { full_name: f.full_name, phone: f.phone, chat_id: f.chat_id, ...roleBody, ...(f.password ? { password: f.password } : {}) })
+      if (isNew) await api.post('/users', { username: f.username, full_name: f.full_name, password: f.password, phone: f.phone, chat_id: f.chat_id, tabel: f.tabel, ...roleBody })
+      else await api.patch(`/users/${u.id}`, { full_name: f.full_name, phone: f.phone, chat_id: f.chat_id, tabel: f.tabel, ...roleBody, ...(f.password ? { password: f.password } : {}) })
       toast('Saqlandi'); setF((x) => ({ ...x, password: '' })); if (self) reload(); onSaved?.()
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
-  const bad = busy || (isNew && (!f.username || !f.password)) || (f.role === 'tuman' && f.district_mode === 'selected' && f.districts.length === 0 && !u?.is_super)
+  const bad = busy || (isNew && (!f.username || !f.password)) || (isTuman(f.role) && f.district_mode === 'selected' && f.districts.length === 0 && !u?.is_super)
   return (
     <>
       <div className="two">
         {isNew && <label className="field"><span>Login</span><input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} autoComplete="off" /></label>}
         <label className="field"><span>F.I.Sh.</span><input value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></label>
+        <label className="field"><span><IdCard size={14} />Tabel raqami</span><input value={f.tabel} onChange={(e) => setF({ ...f, tabel: e.target.value })} placeholder="masalan: 10229" autoComplete="off" /></label>
         <label className="field"><span><Phone size={14} />Telefon raqami</span><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+998 90 123 45 67" inputMode="tel" /></label>
         <label className="field"><span><Send size={14} />Telegram chat ID</span><input value={f.chat_id} onChange={(e) => setF({ ...f, chat_id: e.target.value })} placeholder="Botga /start bosganda keladi" inputMode="numeric" />
           {starters.length > 0 && <select className="sel-sm" value="" onChange={(e) => e.target.value && setF({ ...f, chat_id: e.target.value })}><option value="">Botga /start bosganlardan tanlash…</option>{starters.map((s) => <option key={s.chat_id} value={s.chat_id}>{s.name || s.username || s.chat_id} ({s.chat_id})</option>)}</select>}</label>
@@ -136,9 +139,9 @@ export function UserForm({ u, catalog, presets, roles, onSaved, onCancel }) {
       {u?.is_super ? <small className="hint">Sadmin barcha ruxsatlarga ega — ularni o'zgartirib bo'lmaydi.</small> : self ? <small className="hint">O'zingizning rol va ruxsatlaringizni o'zgartira olmaysiz.</small> : (<>
         <div className="perm-title"><ShieldCheck size={17} />Rol</div>
         <div className="rl-roles">{ROLE_ORDER.filter((r) => roles[r] && (me.is_super || r !== 'admin')).map((r) => (
-          <button key={r} className={`rl-role ${f.role === r ? 'on' : ''}`} onClick={() => setF({ ...f, role: r, district_mode: r === 'tuman' ? 'selected' : 'all' })}>
+          <button key={r} className={`rl-role ${f.role === r ? 'on' : ''}`} onClick={() => setF({ ...f, role: r, district_mode: isTuman(r) ? 'selected' : 'all' })}>
             <b>{roles[r].title}</b><small>{roles[r].hint}</small></button>))}</div>
-        {f.role === 'tuman' && <DistrictPicker districts={districts} mode={f.district_mode} ids={f.districts} onChange={(m, ids) => setF({ ...f, district_mode: m, districts: ids })} />}
+        {isTuman(f.role) && <DistrictPicker districts={districts} mode={f.district_mode} ids={f.districts} onChange={(m, ids) => setF({ ...f, district_mode: m, districts: ids })} />}
         {f.role === 'admin' && me.is_super && <PermEditor catalog={catalog} presets={presets} value={f.perms} onChange={(perms) => setF({ ...f, perms })} />}
         {f.role === 'admin' && !me.is_super && <small className="hint">Admin ruxsatlarini faqat sadmin belgilaydi.</small>}
         {f.role !== 'admin' && <small className="hint">Ruxsatlar rol bilan avtomatik belgilanadi: ko'rish, tahlil, solishtirish va yuklab olish. Yuklash, o'chirish, sozlamalar va Telegram — berilmaydi.</small>}
@@ -172,7 +175,7 @@ export function DeleteModal({ u, onClose, onDone }) {
   )
 }
 
-const ROLE_TAG = { admin: 'amber', rahbar: 'blue', tuman: 'green' }
+const ROLE_TAG = { admin: 'amber', rahbar: 'blue', tuman: 'green', muhandis: 'teal' }
 
 export default function Users() {
   const { boot } = useAuth()
@@ -217,7 +220,7 @@ export default function Users() {
               <td><div className="usr-who"><div className="uc-av sm" style={{ '--h': hue(u.username) }}>{initials(u)}</div>
                 <div><b>{u.full_name || u.username}</b><small>{u.is_super && <Crown size={12} className="crown" />}@{u.username}</small></div></div></td>
               <td>{u.is_super ? <span className="tag amber"><Crown size={12} />Sadmin</span> : <span className={`tag ${ROLE_TAG[u.role] || ''}`}>{roles[u.role]?.title || u.role}</span>}</td>
-              <td>{u.is_super || u.role !== 'tuman' ? <span className="mut">Hamma</span> : u.district_mode === 'all' ? <b>Hamma</b>
+              <td>{u.is_super || !isTuman(u.role) ? <span className="mut">Hamma</span> : u.district_mode === 'all' ? <b>Hamma</b>
                 : u.districts.length === 0 ? <em className="mut">yo'q</em>
                 : <span title={u.districts.map((id) => dnames[id]).join(', ')}>{u.districts.slice(0, 2).map((id) => dnames[id] || `#${id}`).join(', ')}{u.districts.length > 2 && <span className="tag blue">+{u.districts.length - 2}</span>}</span>}</td>
               <td>{u.is_super ? 'Barchasi' : `${u.perms.length} ta`}</td>

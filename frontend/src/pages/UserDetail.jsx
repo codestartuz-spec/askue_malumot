@@ -5,7 +5,7 @@ import { api, qs } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dt } from '../fmt'
-import { DeleteModal, UserForm, hue, initials } from './Users'
+import { DeleteModal, UserForm, hue, initials, isTuman } from './Users'
 import { label } from './Audit'
 import SignBox from './ZvSign'
 
@@ -22,6 +22,7 @@ function Overview({ u, catalog, roles, dnames }) {
       <div className="card pad ud-box">
         <h4><IdCard size={16} />Aloqa va kirish</h4>
         <dl className="ud-dl">
+          <dt><IdCard size={14} />Tabel raqami</dt><dd>{u.tabel || <em className="mut">kiritilmagan</em>}</dd>
           <dt><Phone size={14} />Telefon</dt><dd>{u.phone || <em className="mut">kiritilmagan</em>}</dd>
           <dt><Send size={14} />Telegram chat ID</dt><dd>{u.chat_id ? <span className="mono">{u.chat_id}</span> : <em className="mut">ulanmagan</em>}</dd>
           <dt><Clock size={14} />Oxirgi kirish</dt><dd>{u.last_login ? dt(u.last_login) : <em className="mut">hali kirmagan</em>}</dd>
@@ -30,7 +31,7 @@ function Overview({ u, catalog, roles, dnames }) {
       </div>
       <div className="card pad ud-box">
         <h4><MapPinned size={16} />Tumanlar</h4>
-        {u.is_super || u.role !== 'tuman' ? <p className="mut">Cheklov yo'q — barcha tumanlar.</p>
+        {u.is_super || !isTuman(u.role) ? <p className="mut">Cheklov yo'q — barcha tumanlar.</p>
           : u.district_mode === 'all' ? <p><b>Barcha tumanlar</b></p>
           : u.districts.length === 0 ? <p className="mut">Tuman biriktirilmagan — hech narsa ko'rinmaydi.</p>
           : <div className="tags">{u.districts.map((id) => <span key={id} className="tag green">{dnames[id] || `#${id}`}</span>)}</div>}
@@ -116,7 +117,7 @@ export default function UserDetail() {
         <i className="tab-glow" style={{ '--i': TABS.findIndex((x) => x.k === t), '--n': TABS.length }} />
       </div>
       {t === 'umumiy' && <Overview u={u} catalog={boot.perms} roles={roles} dnames={dnames} />}
-      {t === 'umumiy' && me.is_super && (u.is_super || u.role === 'admin') && <div className="card pad ud-sign">
+      {t === 'umumiy' && me.is_super && <div className="card pad ud-sign">
         <SignBox path={`/zayavka/sign/user/${u.id}`} title="Imzo (Zayavkalar — hisob varaq faktura uchun)"
           hint="SIM beruvchi xodim uchun majburiy: imzosiz SIM bera olmaydi va fakturani ocha olmaydi. PNG/JPG, 2 MB gacha — oq fon avtomatik olib tashlanadi." /></div>}
       {t === 'sozlamalar' && <div className="card pad"><UserForm u={u} catalog={boot.perms} presets={boot.presets || []} roles={roles} onSaved={load} /></div>}

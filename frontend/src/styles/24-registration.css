@@ -1,0 +1,128 @@
+/* v7: ro'yxatdan o'tish formasi, foydalanish shartlari, arizalar, bot foydalanuvchilari va guruhlari */
+.op-role.r-muhandis{background:#d9f5f2;color:#0b6b64}
+.settings>.tabs .tab{padding:11px 13px;gap:8px}
+.login-wrap:has(.reg-card) .login-foot,.gate-wrap .login-foot{position:static;margin-top:14px}
+
+/* kirish sahifasi: ro'yxatdan o'tish tugmasi */
+.login-or{display:flex;align-items:center;gap:10px;color:#8a9ab3;font-size:12px;margin:-4px 0}
+.login-or::before,.login-or::after{content:"";flex:1;height:1px;background:#dbe3ef}
+.login-card .btn.reg-btn{display:flex;align-items:center;justify-content:center;gap:8px;background:#eef4ff;color:#0a2a66;border:1.5px solid #b8cdf3;font-weight:700;padding:11px 14px}
+.login-card .btn.reg-btn:hover{background:#dce8fd;border-color:#1450c8}
+
+/* ro'yxatdan o'tish formasi */
+.login-wrap:has(.reg-card),.gate-wrap{place-items:start center;padding:28px 16px 56px}
+.login-card.reg-card{width:min(780px,100%);gap:12px}
+.reg-head{display:flex;align-items:center;gap:16px}
+.reg-head .login-title{justify-content:flex-start}.reg-head .login-sub{text-align:left;margin:2px 0 0}
+.reg-load{display:grid;place-items:center;padding:40px;color:var(--gov2)}
+.reg-sec{font-weight:800;color:var(--gov);font-size:14px;padding:8px 0 2px;border-bottom:2px solid #e3ebf7;margin-top:4px}
+.reg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.reg-grid .reg-wide{grid-column:1/-1}
+.reg-card .field{margin-bottom:6px}
+.reg-card .field input,.reg-card .field select{width:100%;padding:10px 12px;border:1.5px solid #c8d4e6;border-radius:8px;background:#fff;font-size:15px}
+.reg-card .field input:focus,.reg-card .field select:focus{outline:none;border-color:var(--gov2);box-shadow:0 0 0 3px rgba(20,80,200,.12)}
+.reg-roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.reg-role{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:1.5px solid #c8d4e6;border-radius:10px;background:#fff;font-weight:700;color:#34476a;transition:all .15s}
+.reg-role:hover{border-color:var(--gov2)}
+.reg-role.on{background:#e8f0ff;border-color:var(--gov2);color:var(--gov2);box-shadow:0 0 0 3px rgba(20,80,200,.1)}
+.reg-phone{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+.reg-phone .field{margin-bottom:0}
+.reg-phone .btn{height:44px;white-space:nowrap}
+.reg-card .btn.tg-link[disabled]{background:#9fb0c8;cursor:not-allowed}
+.reg-vstate{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid}
+.reg-vstate b{display:block}.reg-vstate small{display:block;color:inherit;opacity:.85;margin-top:2px}
+.reg-vstate svg{flex:none;margin-top:1px}
+.reg-vstate.wait{background:#eef4ff;border-color:#b8cdf3;color:#1d3f86}
+.reg-vstate.ok{background:#e6f6ec;border-color:#a9dcb9;color:#14602c}
+.reg-vstate.bad{background:#fdecea;border-color:#f1b5b0;color:#8a1c14}
+.reg-hint{color:#5b6b82}
+.reg-miss{text-align:center;color:#8a5a00;margin-top:-6px}
+.reg-done{align-items:center;text-align:center}
+.reg-done-ic{color:#16a34a;display:grid;place-items:center;animation:regPop .5s cubic-bezier(.2,.9,.3,1.4) both}
+@keyframes regPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+
+/* shartlar matni */
+.terms-box{max-height:330px;overflow:auto;border:1px solid #d3deee;border-radius:10px;background:#fbfdff;padding:14px 18px;scroll-behavior:smooth}
+.terms-box.tall{max-height:65vh}
+.terms-text{color:#1f2f4a;font-size:13.5px;line-height:1.55}
+.terms-text .terms-h,.terms-text h3{margin:0 0 10px;color:var(--gov);font-size:16px;text-align:center}
+.terms-text h4{margin:14px 0 6px;color:var(--gov2);font-size:14px}
+.terms-text p{margin:6px 0}
+.terms-text ul{margin:4px 0 8px;padding-left:20px}
+.terms-text li{margin:3px 0}
+.terms-ver{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:-4px}
+.terms-ok{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1.5px solid #c8d4e6;border-radius:10px;background:#fff;cursor:pointer;transition:all .15s}
+.terms-ok input{width:20px;height:20px;margin-top:1px;accent-color:#16a34a;flex:none}
+.terms-ok b{display:block;color:var(--gov)}.terms-ok small{display:block;color:#5b6b82}
+.terms-ok.on{border-color:#16a34a;background:#effaf3}
+.terms-ok.dim{opacity:.7;cursor:not-allowed}
+
+/* to'siq oynalari (vaqtinchalik parol, yangi shartlar) */
+.login-card.gate-card{width:min(760px,100%)}
+.gate-card .terms-box{max-height:48vh}
+.pw-rule{color:#5b6b82;font-size:12px;margin-top:-6px}.pw-rule.bad{color:#b42318;font-weight:700}
+
+/* Sozlamalar → Foydalanish shartlari */
+.terms-admin{display:flex;flex-direction:column;gap:12px}
+.terms-admin>.chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.terms-admin .chip{cursor:pointer;background:#fff;border:1px solid var(--line);color:#34476a}
+.terms-admin .chip.on{background:var(--gov2);border-color:var(--gov2);color:#fff}
+.terms-ed{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.terms-ed .prev-card{position:sticky;top:76px}
+.terms-ed .prev-card .terms-box{max-height:calc(100vh - 200px)}
+.terms-ta{width:100%;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px 12px;border:1.5px solid #c8d4e6;border-radius:8px;resize:vertical}
+.terms-ed .field input{width:100%;padding:9px 11px;border:1.5px solid #c8d4e6;border-radius:8px}
+.terms-pend h4{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.terms-pend.warn{border-left:4px solid #e0a100}.terms-pend.warn h4{color:#8a5a00}
+.terms-pend.ok{border-left:4px solid #16a34a}.terms-pend.ok h4{color:#14602c;margin:0}
+.terms-pend .tags small{font-weight:400;opacity:.8}
+.pad-f{padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
+.pad-f select,.pad-f input[type=date]{padding:7px 10px;border:1px solid #c8d4e6;border-radius:6px;background:#fff}
+@media (max-width:1000px){.terms-ed{grid-template-columns:1fr}.terms-ed .prev-card{position:static}}
+
+/* Arizalar */
+.ap-tbl td{vertical-align:middle}
+.ok-ic{color:#16a34a;vertical-align:-2px}
+.ap-d{display:flex;flex-direction:column;gap:14px}
+.ap-who{display:flex;align-items:center;gap:12px}
+.ap-who b{display:block;font-size:17px;color:var(--gov);margin-bottom:3px}
+.ap-av{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:#e8f0ff;color:var(--gov2);flex:none}
+.ap-edit{border:1px solid #d3deee;border-radius:10px;padding:12px 14px;background:#f8fbff}
+.ap-edit select{width:100%;padding:9px 10px;border:1.5px solid #c8d4e6;border-radius:8px;background:#fff}
+.ap-d textarea{width:100%;padding:9px 11px;border:1.5px solid #c8d4e6;border-radius:8px;font:inherit}
+.ap-pw,.ap-ok{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:10px}
+.ap-pw{background:#fff7e0;border:1px solid #f0d58a;color:#6b4a00}.ap-pw b,.ap-pw span{display:block}.ap-pw div{flex:1}
+.ap-ok{background:#e6f6ec;border:1px solid #a9dcb9;color:#14602c}
+.ud-dl dd.bad{color:#b42318;font-weight:700}
+
+/* Bot foydalanuvchilari va guruhlari */
+.bu-f .chips{display:flex;flex-wrap:wrap;gap:6px}
+.bu-f .chip{cursor:pointer;background:#fff;border:1px solid var(--line);color:#34476a}
+.bu-f .chip.on{background:var(--gov2);border-color:var(--gov2);color:#fff}
+.bu-f select{padding:7px 10px;border:1px solid #c8d4e6;border-radius:6px;background:#fff}
+.bu-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:#eef4ff;border-bottom:1px solid #c9d9f5;position:sticky;top:0;z-index:3}
+.bu-bar select{padding:6px 10px;border:1px solid #b8cdf3;border-radius:6px;background:#fff;font-weight:600}
+.bu-tbl td{vertical-align:middle}
+.bu-tbl tr{cursor:pointer}.bu-tbl tr.sel td{background:#eef4ff}
+.bu-tbl .ck{width:36px;text-align:center}.bu-tbl .ck input{width:16px;height:16px;accent-color:var(--gov2)}
+.bu-tbl .sm{font-size:11.5px}
+.bu-tbl .tags{display:flex;flex-wrap:wrap;gap:4px}
+.bu .row-btns{margin-bottom:12px}
+.bu-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.bu-g{display:flex;flex-direction:column;gap:8px;border-top:3px solid var(--gov2)}
+.bu-g-h{display:flex;align-items:center;gap:8px;color:var(--gov)}.bu-g-h b{font-size:15px}
+.bu-g-n{display:flex;align-items:center;gap:8px;color:#34476a}.bu-g-n b{font-size:22px;color:var(--gov2)}
+.bu-g .tags{display:flex;flex-wrap:wrap;gap:4px}
+.bu-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;max-height:46vh;overflow:auto;margin-top:10px;padding:2px}
+.bu-p{border:1px solid #d3deee;border-radius:8px;padding:7px 10px;background:#fff}
+.bu-p.on{border-color:var(--gov2);background:#eef4ff}
+.bu-p b{display:block;font-size:13px}.bu-p small{display:block;color:#5b6b82;font-size:11.5px}
+.perm-title .grow{flex:1}
+
+@media (max-width:640px){
+  .reg-grid,.reg-roles{grid-template-columns:1fr}
+  .reg-phone{grid-template-columns:1fr}
+  .reg-head{flex-direction:column;text-align:center}.reg-head .login-title{justify-content:center}.reg-head .login-sub{text-align:center}
+  .login-card.reg-card,.login-card.gate-card{padding:20px 16px}
+  .bu-bar{position:static}
+}
