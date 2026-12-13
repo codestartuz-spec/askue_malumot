@@ -46,7 +46,7 @@ export function PdfFilters({ st, region, perm, firstLabel, origHint, images = fa
       {dates.length > 0 && mode === 'oy' && (<label className="filter"><span><CalendarRange size={16} />Sana:</span>
         <select value={data?.b || ''} onChange={(e) => st.setB(e.target.value)}>{dates.map((d) => <option key={d} value={d}>{dmy(d)}</option>)}</select>
         <button className="icon-btn" title="Yangilash" onClick={st.load}><RefreshCw size={16} /></button></label>)}
-      {dates.length > 1 && mode === 'kunlik' && (<label className="filter"><span><GitCompareArrows size={16} />Solishtirish:</span>
+      {dates.length > 1 && mode === 'kunlik' && (<label className="filter cmp"><span><GitCompareArrows size={16} />Solishtirish:</span>
         <select value={data?.a || ''} onChange={(e) => st.setA(e.target.value)}>
           {dates.filter((d) => !data || d < data.b).map((d) => <option key={d} value={d}>{dmy(d)}</option>)}</select>
         <b>→</b>

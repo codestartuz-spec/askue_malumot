@@ -98,3 +98,43 @@
   .uf-ex > .perm-title,.uf-ex > .presets,.uf-ex > .perm-acc,.uf-ex > .btn{margin-left:8px;margin-right:8px}
 }
 .pl-tbl td:nth-child(3){min-width:210px}
+
+/* ---- Dinamika / R-Dinamika / R-AG «Jadval»: telefonda filtr kartasi ekrandan chiqib ketmasin */
+@media (max-width:760px){
+  .pt-all .head-card{overflow:hidden}
+  .pt-all .head-card .filters,.pt-all .head-card .filter{min-width:0;max-width:100%}
+  .pt-all .head-card .filter{width:100%}
+  .pt-all .head-card .filter select{min-width:0;width:0;flex:1 1 0}
+  .pt-all .head-card .filter.cmp{flex-wrap:wrap;gap:6px 8px}
+  .pt-all .head-card .filter.cmp>span{flex:1 1 100%}
+  .pt-all .head-card .filter.cmp>b{flex:none}
+  .pt-all .head-card .filter .icon-btn{flex:none}
+}
+@media (max-width:760px){
+  .pt-all .head-card .filter select{padding-left:8px;padding-right:22px;font-size:14px;background-position:right 6px center}
+  /* 3 tagacha tabli panel (Dashboard | Jadval | Ma'lumot yuklash va h.k.): telefonda nomlari ham ko'rinsin */
+  .tabs{scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+  .tabs:not(.tabs-sub):not(:has(> .tab:nth-of-type(4))) .tab{padding:10px 6px;gap:6px;font-size:12.5px;min-width:0}
+  .tabs:not(.tabs-sub):not(:has(> .tab:nth-of-type(4))) .tab span{display:inline;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:760px){
+  .pt-all .head-card .filter.cmp{gap:6px}
+  .pt-all .head-card .filter select{font-size:13.5px;padding-left:7px;padding-right:20px}
+  /* CAS dinamika «Jadval»: Dinamika sanalari bir qatorda: [sana] – [sana] [↻] */
+  .cas-all .head-card .dyn-range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;align-items:center;gap:6px;width:100%}
+  .cas-all .head-card .dyn-range>svg{display:none}
+  .cas-all .head-card .dyn-range>span{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-weight:700;color:#334155}
+  .cas-all .head-card .dyn-range>select{min-width:0;width:100%;font-size:13.5px;padding-left:7px;padding-right:20px}
+  .cas-all .head-card .dyn-range>b:only-of-type:not(:nth-child(4)){grid-column:1/-2}
+  /* ichki pill-tablar o'ralib, hammasi ko'rinsin */
+  .tabs.tabs-sub{flex-wrap:wrap;overflow:visible}
+}
+@media (max-width:760px){
+  .cas-all .head-card .dl{flex:1 1 100%}.cas-all .head-card .dl>.btn{width:100%;justify-content:center}
+}
+@media (max-width:360px){
+  .pt-all .head-card .seg button{white-space:nowrap;font-size:12.5px;padding-left:6px;padding-right:6px;gap:5px}
+  .pt-all .head-card .filter.cmp .icon-btn{display:none}
+  .pt-all .head-card .dl,.pt-all .head-card .filters>.btn{flex:1 1 100%}
+  .pt-all .head-card .filter select,.cas-all .head-card .dyn-range>select{font-size:13px;padding-left:5px;padding-right:16px}
+}
