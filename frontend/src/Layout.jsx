@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, HardHat, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, RadioTower, Smartphone, Warehouse, Search, Bot, ClipboardCheck, Download, RotateCw } from 'lucide-react'
+import { Home, Table2, MapPinned, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, Smartphone, Warehouse, Bot, ClipboardCheck, Download, RotateCw } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -16,10 +16,7 @@ const NAV = [
   { to: '/respublika-dinamikasi', icon: Globe2, label: 'R-Dinamika', any: ['nation.view', 'nation.upload'] },
   { to: '/respublika', icon: Globe2, label: 'Dinamika', any: ['republic.view', 'republic.upload'] },
   { to: '/ag', icon: FileBarChart2, label: 'R-AG', any: ['ag.view', 'ag.upload', 'agq.view', 'agq.upload'] },
-  { to: '/dinamika', icon: Table2, label: 'CAS Dinamika', any: ['view.konsentrator', 'view.aloqa', 'view.obxod', 'data.upload', 'gen.view', 'settings.manage'] },
-  { to: '/brigadalar', icon: HardHat, label: "UB bo'limlari", perm: 'brigade.view' },
-  { to: '/kunlik-topshiriq', icon: ClipboardList, label: 'Kunlik topshiriq', perm: 'daily.view' },
-  { to: '/aloqa-operatorlari', icon: RadioTower, label: 'Aloqa operatorlari', any: ['op.view', 'op.upload'] },
+  { to: '/dinamika', icon: Table2, label: 'CAS Dinamika', any: ['view.konsentrator', 'view.aloqa', 'view.obxod', 'data.upload', 'gen.view', 'settings.manage', 'brigade.view', 'daily.view', 'op.view', 'op.upload'] },
   { to: '/xarita', icon: MapPinned, label: 'Xarita', perm: 'map.view' },
   { group: "Yo'qotishlar" },
   { to: '/yoqotishlar/jadval', icon: TrendingDown, label: "Yo'qotishlar", perm: 'loss.view' },
@@ -34,8 +31,6 @@ const NAV = [
   { to: '/zayavkalar/royxat', icon: ClipboardList, label: 'Zayavkalar', perm: 'zv.view' },
   { to: '/zayavkalar/sim', icon: Smartphone, label: 'SIM kartalar', perm: 'zv.view' },
   { to: '/zayavkalar/ombor', icon: Warehouse, label: 'Ombor', perm: 'zv.stock' },
-  { to: '/zayavkalar/qidiruv', icon: Search, label: 'Qidiruv', perm: 'zv.view' },
-  { to: '/zayavkalar/cas', icon: RadioTower, label: 'CAS tekshiruvi', perm: 'zv.view' },
   { group: 'Boshqaruv' },
   { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
   { to: '/bot', icon: Bot, label: 'Bot foydalanuvchilari', perm: 'telegram.bot' },

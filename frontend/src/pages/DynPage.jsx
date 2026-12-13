@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
-import { Download, Search, MapPin, MapPinned, CalendarRange, List, RefreshCw, ArrowLeft, Users } from 'lucide-react'
+import { Download, Search, MapPin, MapPinned, CalendarRange, List, RefreshCw, ArrowLeft, Users, Radio, WifiOff, Gauge } from 'lucide-react'
 import { api, download, qs } from '../api'
 import { useAuth } from '../auth'
 import { TABLES, METRIC_TITLES } from '../tables'
@@ -111,32 +111,14 @@ export function Cell({ col, row, onDrill, canDrill, total, cream }) {
 }
 const CountNum = ({ v }) => num(useCountUp(v))
 
-export default function DynPage({ table, esp, setEsp, from, setFrom, to, setTo, tabs, actions }) {
+// Bitta jadval kartasi: o'z saralashi va drill (raqamga bosish) bilan
+function DynTable({ table, no, data, espName, esp, setEsp, onDrill, busy }) {
   const cfg = TABLES[table]
-  const { boot, can } = useAuth()
-  const [data, setData] = useState(null)
-  const [err, setErr] = useState('')
-  const [drill, setDrill] = useState(null)
-  const [tick, setTick] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const lastTable = useRef(table)
-
-  useEffect(() => {
-    const ac = new AbortController()
-    setErr('')
-    setLoading(true)
-    if (lastTable.current !== table) { setData(null); lastTable.current = table }
-    api.get(`/dynamics${qs({ table, esp_id: esp, date_from: from, date_to: to })}`, ac.signal)
-      .then((x) => { setData(x); setLoading(false) }).catch((e) => { if (e.name !== 'AbortError') { setErr(e.message); setLoading(false) } })
-    return () => ac.abort()
-  }, [table, esp, from, to, tick])
-
-  const espName = data?.esp?.label || boot?.region_name || ''
-  const dates = data?.dates || []
+  const { can } = useAuth()
   const byBrigade = !!esp
   const sort = useColSort()
   const sc = useMemo(() => headCols(cfg.head), [cfg])
-  useEffect(() => { sort.clear() }, [table, esp, sort.clear])
+  useEffect(() => { sort.clear() }, [esp, sort.clear])
   const rows = useMemo(() => {
     const r = data?.rows || []
     const k = sort.s?.k
@@ -144,25 +126,98 @@ export default function DynPage({ table, esp, setEsp, from, setFrom, to, setTo, 
     const col = k > 0 ? cfg.cols[k - 1] : null
     return sortRows(r, sort.s, (x) => (col ? colValue(col, x) : x.name))
   }, [data, sort.s, cfg])
+  const totalRow = useMemo(() => data?.total ? { cur: data.total.cur, base: data.total.base } : null, [data])
   const canDrill = can('drill.view')
+  const drill = (col, row) => onDrill(cfg.drill, col, row)
+  const Ic = TICONS[table]
+  return (
+    <section className={`card tcard pt-card ${busy ? 'busy' : ''}`} id={`dt-${table}`} style={{ animationDelay: `${(no - 1) * 70}ms` }}>
+      <header className="pt-h"><i className="pt-no">{no}</i><span className="pt-ic"><Ic size={18} /></span><h3>{espName} {cfg.title}</h3></header>
+      {!data ? <Spinner /> : data.error ? <div className="pad denied">{data.error}</div> : rows.length === 0 ? <Empty icon={CalendarRange}>Bu jadval uchun ma'lumot yo'q.</Empty> : (
+        <div className="tbl-scroll">
+          <table className={`dyn-table t-${table}`}>
+            <thead>
+              {cfg.head.map((hr, i) => (
+                <tr key={i}>{hr.map((h, j) => (
+                  <th key={j} rowSpan={h.rs} colSpan={h.cs} {...sortAttrs(sort, sc[i][j])} className={(h.c || '').split(' ').map((c) => 'h-' + c).join(' ')}><span>{h.l}</span><SortMark sort={sort} k={sc[i][j]} /></th>))}</tr>))}
+            </thead>
+            <tbody>
+              <tr className="total">
+                <td className="name">Jami</td>
+                {cfg.cols.map((c, i) => <Cell key={i} col={c} row={totalRow} total canDrill={canDrill} onDrill={(col) => drill(col, null)} />)}
+              </tr>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className={`name ${!byBrigade ? 'link' : ''} ${r.id === 0 && byBrigade ? 'warn' : ''}`}>
+                    {!byBrigade ? <button onClick={() => setEsp(String(r.id))}>{r.name}</button> : <>{r.name}{r.members?.length > 0 && <small className="staff"><Users size={11} />{r.members.join(', ')}</small>}</>}
+                  </td>
+                  {cfg.cols.map((c, i) => <Cell key={i} col={c} row={r} cream={CREAM[table]?.has(i + 1)} canDrill={canDrill} onDrill={(col) => drill(col, r)} />)}
+                </tr>))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
 
-  const openDrill = (col, row) => {
+const TICONS = { konsentrator: Radio, aloqa: WifiOff, obxod: Gauge }
+
+// «CAS Dinamika → Jadval»: ruxsat berilgan barcha jadvallar ketma-ket, bitta umumiy filtr bilan
+export default function DynPage({ tables, esp, setEsp, from, setFrom, to, setTo, tabs, actions, focus }) {
+  const { boot, can } = useAuth()
+  const [res, setRes] = useState({})
+  const [err, setErr] = useState('')
+  const [drill, setDrill] = useState(null)
+  const [tick, setTick] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const key = tables.join(',')
+  const focused = useRef('')
+
+  useEffect(() => {
+    const ac = new AbortController()
+    setErr('')
+    setLoading(true)
+    Promise.all(key.split(',').map((t) => api.get(`/dynamics${qs({ table: t, esp_id: esp, date_from: from, date_to: to })}`, ac.signal)
+      .then((x) => [t, x]).catch((e) => { if (e.name === 'AbortError') throw e; return [t, { error: e.message }] })))
+      .then((all) => {
+        const r = Object.fromEntries(all)
+        if (all.every(([, x]) => x.error)) setErr(all[0][1].error)
+        setRes(r); setLoading(false)
+      }).catch(() => {})
+    return () => ac.abort()
+  }, [key, esp, from, to, tick])
+
+  // eski havola (?t=aloqa va h.k.) — o'sha jadvalga bir marta aylantiriladi
+  useEffect(() => {
+    if (!focus || loading || focused.current === focus) return
+    focused.current = focus
+    setTimeout(() => document.getElementById(`dt-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+  }, [focus, loading])
+
+  const data = tables.map((t) => res[t]).find((x) => x && !x.error) || null
+  const espName = data?.esp?.label || boot?.region_name || ''
+  const dates = data?.dates || []
+  const byBrigade = !!esp
+  const empty = !!data && tables.every((t) => !res[t]?.rows?.length)
+  const jump = (t) => document.getElementById(`dt-${t}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  const openDrill = (kind, col, row) => {
     const isTotal = !row
     setDrill({
-      kind: cfg.drill, metric: col.m,
+      kind, metric: col.m,
       espId: byBrigade ? Number(esp) : (isTotal ? undefined : row.id),
       brigadeId: byBrigade && row ? row.id : undefined,
       scope: byBrigade ? `${espName}${row ? ', ' + row.name : ''}` : (isTotal ? (boot?.region_name || '') : row.name),
     })
   }
-  const totalRow = useMemo(() => data?.total ? { cur: data.total.cur, base: data.total.base } : null, [data])
 
   return (
-    <div className="dyn">
+    <div className="dyn cas-all">
       {tabs}
       <div className="card head-card">
         <div className="titles">
-          <h2 className="ttl">{espName} {cfg.title}</h2>
+          <h2 className="ttl">{espName} CAS dinamika jadvallari</h2>
           <div className="dinamika">{'DINAMIKA'.split('').join(' ')}</div>
         </div>
         <div className="filters">
@@ -185,42 +240,25 @@ export default function DynPage({ table, esp, setEsp, from, setFrom, to, setTo, 
                 {dates.map((d) => <option key={d} value={d}>{dmy(d)}</option>)}
               </select>
             </>) : <b>{data?.base ? `${dmy(data.base)} – ${dmy(data.to)}` : data?.to ? dmy(data.to) : ''}</b>}
-            <button className="icon-btn" title="Yangilash" onClick={() => setTick((t) => t + 1)}><RefreshCw size={16} /></button>
+            <button className="icon-btn" title="Yangilash" onClick={() => setTick((t) => t + 1)}><RefreshCw size={16} className={loading && data ? 'spin' : ''} /></button>
           </div>
           {actions?.(data)}
         </div>
       </div>
 
-      <div className={`card tcard ${loading && data ? 'busy' : ''}`}>
-        {err ? <div className="pad denied">{err}</div> : !data ? <Spinner /> : rows.length === 0 ? (
-          <Empty icon={CalendarRange}>Hali ma'lumot yuklanmagan. Fayllar «CAS Dinamika» → «Ma'lumot yuklash» tabidan yuklanadi.</Empty>
-        ) : (
-          <div className="tbl-scroll">
-            <table className={`dyn-table t-${table}`}>
-              <thead>
-                {cfg.head.map((hr, i) => (
-                  <tr key={i}>{hr.map((h, j) => (
-                    <th key={j} rowSpan={h.rs} colSpan={h.cs} {...sortAttrs(sort, sc[i][j])} className={(h.c || '').split(' ').map((c) => 'h-' + c).join(' ')}><span>{h.l}</span><SortMark sort={sort} k={sc[i][j]} /></th>))}</tr>))}
-              </thead>
-              <tbody>
-                <tr className="total">
-                  <td className="name">Jami</td>
-                  {cfg.cols.map((c, i) => <Cell key={i} col={c} row={totalRow} total canDrill={canDrill} onDrill={(col) => openDrill(col, null)} />)}
-                </tr>
-                {rows.map((r) => (
-                  <tr key={r.id} >
-                    <td className={`name ${!byBrigade ? 'link' : ''} ${r.id === 0 && byBrigade ? 'warn' : ''}`}>
-                      {!byBrigade ? <button onClick={() => setEsp(String(r.id))}>{r.name}</button> : <>{r.name}{r.members?.length > 0 && <small className="staff"><Users size={11} />{r.members.join(', ')}</small>}</>}
-                    </td>
-                    {cfg.cols.map((c, i) => <Cell key={i} col={c} row={r} cream={CREAM[table]?.has(i + 1)} canDrill={canDrill} onDrill={(col) => openDrill(col, r)} />)}
-                  </tr>))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {data?.base === null && rows.length > 0 && <div className="note">Dinamika (↑↓) ko'rinishi uchun kamida ikki xil sanadagi ma'lumot yuklangan bo'lishi kerak.</div>}
-        {!byBrigade && rows.length > 0 && <div className="note">Tuman nomiga bosing — o'sha tuman brigadalar kesimida ochiladi. Raqam ustiga bosing — nomma-nom ro'yxat chiqadi (oxirgi yuklangan ma'lumot bo'yicha).</div>}
-      </div>
+      {err ? <div className="card pad denied">{err}</div> : !data && loading ? <div className="card tcard"><Spinner /></div> : empty || !data ? (
+        <div className="card tcard"><Empty icon={CalendarRange}>Hali ma'lumot yuklanmagan. Fayllar «CAS Dinamika» → «Ma'lumot yuklash» tabidan yuklanadi.</Empty></div>
+      ) : (<>
+        {tables.length > 1 && (
+          <nav className="pt-jump">{tables.map((t, i) => { const Ic = TICONS[t]; return (
+            <button key={t} type="button" onClick={() => jump(t)}><i>{i + 1}</i><Ic size={14} />{TABLES[t].short}</button>) })}</nav>)}
+        <div className="note pt-note">
+          {data.base === null ? "Dinamika (↑↓) ko'rinishi uchun kamida ikki xil sanadagi ma'lumot yuklangan bo'lishi kerak. " : ''}
+          {!byBrigade ? "Tuman nomiga bosing — o'sha tuman brigadalar kesimida ochiladi. " : ''}
+          Raqam ustiga bosing — nomma-nom ro'yxat chiqadi (oxirgi yuklangan ma'lumot bo'yicha).
+        </div>
+        {tables.map((t, i) => <DynTable key={t} table={t} no={i + 1} data={res[t]} espName={espName} esp={esp} setEsp={setEsp} onDrill={openDrill} busy={loading} />)}
+      </>)}
       {drill && <DrillModal {...drill} onClose={() => setDrill(null)} />}
     </div>
   )

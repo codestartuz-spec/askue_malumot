@@ -1,0 +1,23 @@
+/* v11 — «CAS Dinamika» → Jadval: uchala jadval ketma-ket, bitta ixcham filtr kartasi.
+   UB bo'limlari / Kunlik topshiriq / Aloqa operatorlari shu bo'lim tablari ichida. Oxirgi stil fayli. */
+.cas-all .head-card{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:10px 16px;margin-bottom:10px}
+.cas-all .head-card .titles{display:flex;align-items:baseline;gap:10px;flex:1 1 100%}
+.cas-all .head-card .ttl{font-size:17px;margin:0;white-space:nowrap}
+.cas-all .head-card .dinamika{margin:0;font-size:11px;letter-spacing:.25em}
+.cas-all .head-card .filters{flex:1 1 100%;margin:0;gap:8px 10px}
+.cas-all .head-card .filter select{min-width:170px}
+.cas-all .head-card .filters select{padding-top:6px;padding-bottom:6px}
+.cas-all .head-card .filters .btn{padding:7px 12px}
+.cas-all .pt-card .tbl-scroll{margin:0 14px 14px}
+.cas-all .pt-card>.empty{padding:28px 16px}
+.cas-all .pt-card.busy{opacity:.55;transition:opacity .15s;pointer-events:none}
+.dyn-host>.tabs{margin-bottom:14px}
+.dyn-host .head-card{margin-top:0}
+@media (max-width:760px){
+  .cas-all .head-card .ttl{white-space:normal;font-size:15.5px}
+  .cas-all .head-card .dinamika{display:none}
+  .cas-all .head-card .filter{flex-wrap:nowrap;align-items:center;width:100%}
+  .cas-all .head-card .filter>span{flex:none}
+  .cas-all .head-card .filter select{width:auto;flex:1 1 0;min-width:0}
+  .cas-all .pt-card .tbl-scroll{margin:0 8px 10px}
+}

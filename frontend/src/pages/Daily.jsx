@@ -416,13 +416,15 @@ export default function Daily() {
   useEffect(() => { api.get('/daily/settings').then(setCfg).catch(() => setCfg({})) }, [])
   const tabs = [{ k: 'yuklash', label: 'Fayl yuklash', icon: UploadCloud }, { k: 'arxiv', label: 'Arxiv', icon: Archive },
     ...(can('daily.settings') ? [{ k: 'sozlamalar', label: 'Sozlamalar', icon: Settings2 }] : [])]
-  const tab = (tabs.find((t) => t.k === sp.get('t')) || tabs[0]).k
+  const tab = (tabs.find((t) => t.k === sp.get('d')) || tabs[0]).k
+  // «CAS Dinamika» ichida ochiladi: o'z tabi ?d= da, tashqi ?t= saqlanadi
+  const pick = (k) => setSp((o) => { const p = new URLSearchParams(o); if (k === 'yuklash') p.delete('d'); else p.set('d', k); return p }, { replace: true })
   const defaults = cfg?.chats || {}
   if (!cfg) return <Spinner />
   return (
     <div className="daily">
       <div className="tabs" role="tablist">{tabs.map((t) => (
-        <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => setSp(t.k === 'yuklash' ? {} : { t: t.k }, { replace: true })}><t.icon size={18} /><span>{t.label}</span></button>))}</div>
+        <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => pick(t.k)}><t.icon size={18} /><span>{t.label}</span></button>))}</div>
       {tab === 'yuklash' && <UploadTab defaults={defaults} />}
       {tab === 'arxiv' && <ArchiveTab defaults={defaults} />}
       {tab === 'sozlamalar' && <SettingsTab onSaved={setCfg} />}

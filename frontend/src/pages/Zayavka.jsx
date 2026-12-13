@@ -954,18 +954,18 @@ function ZvSettings({ meta }) {
     </div>)
 }
 
-// Zayavkalar svodi: «Svod» va «Statistika» tablari (?t=statistika)
-function SvodTabs({ meta }) {
-  const [sp, setSp] = useSearchParams()
-  const t = sp.get('t') === 'statistika' ? 'statistika' : 'svod'
-  const TABS = [{ k: 'svod', label: 'Svod', icon: LayoutDashboard }, { k: 'statistika', label: 'Statistika', icon: BarChart3 }]
-  return (<>
+// Bo'lim ichidagi tablar (?t=...): «Zayavkalar svodi» — Svod | Statistika, «SIM kartalar» — SIM kartalar | Qidiruv | CAS tekshiruvi
+const SUBTABS = {
+  svod: [{ k: 'svod', label: 'Svod', icon: LayoutDashboard }, { k: 'statistika', label: 'Statistika', icon: BarChart3 }],
+  sim: [{ k: 'sim', label: 'SIM kartalar', icon: Smartphone }, { k: 'qidiruv', label: 'Qidiruv', icon: Search }, { k: 'cas', label: 'CAS tekshiruvi', icon: RadioTower }],
+}
+
+function SubTabs({ tabs, cur, onPick }) {
+  return (
     <div className="tabs" role="tablist">
-      {TABS.map((x) => <button key={x.k} role="tab" aria-selected={x.k === t} className={`tab ${x.k === t ? 'on' : ''}`} onClick={() => setSp(x.k === 'svod' ? {} : { t: x.k }, { replace: true })}><x.icon size={18} /><span>{x.label}</span></button>)}
-      <i className="tab-glow" style={{ '--i': TABS.findIndex((x) => x.k === t), '--n': TABS.length }} />
-    </div>
-    {t === 'svod' ? <Svod meta={meta} /> : <ZvStats meta={meta} />}
-  </>)
+      {tabs.map((x) => <button key={x.k} role="tab" aria-selected={x.k === cur} className={`tab ${x.k === cur ? 'on' : ''}`} onClick={() => onPick(x.k)}><x.icon size={18} /><span>{x.label}</span></button>)}
+      <i className="tab-glow" style={{ '--i': tabs.findIndex((x) => x.k === cur), '--n': tabs.length }} />
+    </div>)
 }
 
 // Boshqaruv → Sozlamalar → «Zayavkalar (faktura)» tabi
@@ -980,18 +980,25 @@ export function ZvSettingsPage() {
 export default function Zayavka({ section }) {
   const { can } = useAuth()
   const { meta, err } = useMeta()
-  const S = SECTIONS[section] || SECTIONS.svod
+  const [sp, setSp] = useSearchParams()
+  const subs = SUBTABS[section]
+  const sub = subs ? (subs.find((x) => x.k === sp.get('t')) || subs[0]).k : section
+  const view = section === 'svod' ? (sub === 'statistika' ? 'statistika' : 'svod') : sub
+  const S = SECTIONS[section === 'sim' ? sub : section] || SECTIONS.svod
+  const pick = (k) => setSp(k === subs[0].k ? {} : { t: k }, { replace: true })
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!meta) return <Spinner />
   return (
     <div className="loss akt zv">
       <div className="card head-card"><i className="loss-ic akt-ic"><S.icon size={26} /></i><div className="titles"><h2 className="ttl">{S.title}</h2><p className="sub">{S.sub}</p></div></div>
       {meta.restricted && <div className="alert info op-scope"><MapPinned size={16} />Sizga biriktirilgan tuman: <b>{meta.districts.map((d) => d.name).join(', ') || "hech qaysi tuman biriktirilmagan"}</b></div>}
-      {section === 'svod' && <SvodTabs meta={meta} />}
-      {section === 'royxat' && <Requests meta={meta} />}
-      {section === 'sim' && <Sims meta={meta} initial={{}} />}
-      {section === 'ombor' && (can('zv.stock') ? <Stock meta={meta} /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
-      {section === 'qidiruv' && <SearchPage meta={meta} />}
-      {section === 'cas' && <CasPage meta={meta} ListModal={SimListModal} />}
+      {subs && <SubTabs tabs={subs} cur={sub} onPick={pick} />}
+      {view === 'svod' && <Svod meta={meta} />}
+      {view === 'statistika' && <ZvStats meta={meta} />}
+      {view === 'royxat' && <Requests meta={meta} />}
+      {view === 'sim' && <Sims meta={meta} initial={{}} />}
+      {view === 'ombor' && (can('zv.stock') ? <Stock meta={meta} /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
+      {view === 'qidiruv' && <SearchPage meta={meta} />}
+      {view === 'cas' && <CasPage meta={meta} ListModal={SimListModal} />}
     </div>)
 }

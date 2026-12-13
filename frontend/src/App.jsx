@@ -15,12 +15,9 @@ const Ag = lazy(() => import('./pages/Ag'))
 const Home = lazy(() => import('./pages/Home'))
 const Messages = lazy(() => import('./pages/Messages'))
 const Settings = lazy(() => import('./pages/Settings'))
-const Brigades = lazy(() => import('./pages/Brigades'))
 const Users = lazy(() => import('./pages/Users'))
-const Daily = lazy(() => import('./pages/Daily'))
 const Loss = lazy(() => import('./pages/Loss'))
 const Akt = lazy(() => import('./pages/Akt'))
-const Operators = lazy(() => import('./pages/Operators'))
 const Zayavka = lazy(() => import('./pages/Zayavka'))
 const UserDetail = lazy(() => import('./pages/UserDetail'))
 const Applications = lazy(() => import('./pages/Applications'))
@@ -48,8 +45,8 @@ export default function App() {
           <Route path="/konsentratorlar" element={<Navigate to="/dinamika?t=konsentrator" replace />} />
           <Route path="/aloqa" element={<Navigate to="/dinamika?t=aloqa" replace />} />
           <Route path="/obxod" element={<Navigate to="/dinamika?t=obxod" replace />} />
-          <Route path="/kunlik-topshiriq" element={<Guard perm="daily.view"><Daily /></Guard>} />
-          <Route path="/aloqa-operatorlari" element={<Guard any={['op.view', 'op.upload']}><Operators /></Guard>} />
+          <Route path="/kunlik-topshiriq" element={<Navigate to="/dinamika?t=kunlik" replace />} />
+          <Route path="/aloqa-operatorlari" element={<Navigate to="/dinamika?t=operator" replace />} />
           <Route path="/yoqotishlar" element={<Navigate to="/yoqotishlar/jadval" replace />} />
           <Route path="/yoqotishlar/jadval" element={<Guard perm="loss.view"><Loss section="jadval" /></Guard>} />
           <Route path="/yoqotishlar/dashboard" element={<Guard perm="loss.analysis"><Loss section="dashboard" /></Guard>} />
@@ -62,8 +59,8 @@ export default function App() {
           <Route path="/zayavkalar/royxat" element={<Guard perm="zv.view"><Zayavka section="royxat" /></Guard>} />
           <Route path="/zayavkalar/sim" element={<Guard perm="zv.view"><Zayavka section="sim" /></Guard>} />
           <Route path="/zayavkalar/ombor" element={<Guard perm="zv.stock"><Zayavka section="ombor" /></Guard>} />
-          <Route path="/zayavkalar/qidiruv" element={<Guard perm="zv.view"><Zayavka section="qidiruv" /></Guard>} />
-          <Route path="/zayavkalar/cas" element={<Guard perm="zv.view"><Zayavka section="cas" /></Guard>} />
+          <Route path="/zayavkalar/qidiruv" element={<Navigate to="/zayavkalar/sim?t=qidiruv" replace />} />
+          <Route path="/zayavkalar/cas" element={<Navigate to="/zayavkalar/sim?t=cas" replace />} />
           <Route path="/zayavkalar/statistika" element={<Navigate to="/zayavkalar/svod?t=statistika" replace />} />
           <Route path="/zayavkalar/sozlamalar" element={<Navigate to="/sozlamalar?t=zayavka" replace />} />
           <Route path="/tumanlar" element={<Navigate to="/sozlamalar?t=tumanlar" replace />} />
@@ -72,7 +69,7 @@ export default function App() {
           <Route path="/respublika" element={<Guard any={['republic.view', 'republic.upload']}><Republic /></Guard>} />
           <Route path="/ag" element={<Guard any={['ag.view', 'ag.upload', 'agq.view', 'agq.upload']}><Ag /></Guard>} />
           <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view', 'terms.manage', 'zv.settings']}><Settings /></Guard>} />
-          <Route path="/brigadalar" element={<Guard perm="brigade.view"><Brigades /></Guard>} />
+          <Route path="/brigadalar" element={<Navigate to="/dinamika?t=ub" replace />} />
           <Route path="/yuklash" element={<Navigate to="/ag?t=yuklash" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
           <Route path="/xodimlar/:id" element={<Guard perm="users.manage"><UserDetail /></Guard>} />
