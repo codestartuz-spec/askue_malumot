@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Globe2, LayoutDashboard, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon } from 'lucide-react'
+import { Globe2, LayoutDashboard, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, Table2 } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Modal, Spinner, useToast } from '../ui'
@@ -76,35 +76,65 @@ export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qa
 const PAGE_ICONS = [['konsentrator', Radio], ['aloqaga', WifiOff], ['tarmoqdan', Unplug], ['balans va yuk', Scale], ['obxod', Gauge], ['tafovut', ArrowLeftRight], ['billing', Receipt]]
 const pageIcon = (name = '') => (PAGE_ICONS.find(([k]) => name.toLowerCase().includes(k)) || [0, FileText])[1]
 
+// Bitta jadval kartochkasi: sarlavha + saralanadigan jadval (har bir jadvalning o'z saralashi bor)
+function PdfTable({ p, no, region, rank }) {
+  const sort = useColSort()
+  const sc = useMemo(() => headCols(p.head), [p])
+  const rows = useMemo(() => {
+    const r = (p.rows || []).map((x, i) => ({ ...x, _i: i }))
+    const k = sort.s?.k
+    if (k === undefined) return r.map((x) => ({ ...x, rk: 0 }))
+    const col = k > 0 ? p.cols[k - 1] : null
+    return sortRows(r, sort.s, (x) => (col ? colValue(col, x) : x.name)).map((x, i) => ({ ...x, rk: rank ? i + 1 : 0 }))
+  }, [p, sort.s, rank])
+  const Ic = pageIcon(p.short)
+  return (
+    <section className="card tcard pt-card" id={`pt-${p.n}`} style={{ animationDelay: `${Math.min(no, 4) * 70}ms` }}>
+      <header className="pt-h"><i className="pt-no">{no}</i><span className="pt-ic"><Ic size={18} /></span><h3>{region} {p.title}</h3>
+        {sort.s && <button type="button" className="btn ghost sm" onClick={sort.clear}>Saralashni bekor qilish</button>}</header>
+      <div className="tbl-scroll">
+        <table className={`dyn-table t-${p.key}`}>
+          <thead>
+            {p.head.map((hr, i) => (
+              <tr key={i}>{hr.map((h, j) => (
+                <th key={j} rowSpan={h.rs} colSpan={h.cs} {...sortAttrs(sort, sc[i]?.[j])} className={((i === 0 && j === 0 ? 'h-name ' : '') + (h.c || '')).split(' ').filter(Boolean).map((c) => (c === 'h-name' ? 'h-name' : 'h-' + c)).join(' ').replace('h-name', 'h-h-name')}><span>{h.l}</span><SortMark sort={sort} k={sc[i]?.[j]} /></th>))}</tr>))}
+          </thead>
+          <tbody>
+            <tr className="total">
+              <td className="name">Jami</td>
+              {p.cols.map((c, i) => <Cell key={i} col={c} row={{ cur: p.cur, base: p.base }} total canDrill={false} onDrill={() => {}} />)}
+            </tr>
+            {rows.map((r) => (
+              <tr key={r.id} className={rank && /qashqadaryo/i.test(r.name) ? 'me' : ''}>
+                <td className="name">{r.rk > 0 && <b className={`rk r${r.rk <= 3 ? r.rk : ''}`}>{r.rk}</b>}{r.name}</td>
+                {p.cols.map((c, i) => <Cell key={i} col={c} row={r} canDrill={false} onDrill={() => {}} />)}
+              </tr>))}
+          </tbody>
+        </table>
+      </div>
+      {p.warn && <div className="note" style={{ color: '#b45309', fontWeight: 600 }}>{p.warn}</div>}
+    </section>)
+}
+
+// Menyu: Dashboard | Jadval (barcha jadvallar ketma-ket) | Ma'lumot yuklash
 export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, dashboard = null }) {
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
   const st = usePdfDyn(base, fileLabel)
   const { data, mode } = st
-  const [pn, setPn] = useState(null)
-  const sort = useColSort()
-  const cur = data ? (data.pages.find((p) => p.n === pn) || data.pages[0]) : null
-  const sc = useMemo(() => (cur ? headCols(cur.head) : []), [cur])
-  const rows = useMemo(() => {
-    const r = (cur?.rows || []).map((x, i) => ({ ...x, _i: i }))
-    const k = sort.s?.k
-    if (!cur || k === undefined) return r.map((x) => ({ ...x, rk: 0 }))
-    const col = k > 0 ? cur.cols[k - 1] : null
-    return sortRows(r, sort.s, (x) => (col ? colValue(col, x) : x.name)).map((x, i) => ({ ...x, rk: rank ? i + 1 : 0 }))
-  }, [cur, sort.s, rank])
   const canView = !uploadKind || can(`${perm}.view`)
   const canUp = !!uploadKind && can(`${perm}.upload`)
-  const onUp = canUp && (sp.get('t') === 'yuklash' || !canView)
-  // Dashboard (faqat R-Dinamika): birinchi tab va standart ko'rinish; jadval tabini bossangiz — jadval
-  const onDash = dashboard && canView && !onUp && (sp.get('t') === 'dashboard' || (!sp.get('t') && pn === null))
+  const t = sp.get('t')
+  const onUp = canUp && (t === 'yuklash' || !canView)
+  const onDash = !!dashboard && canView && !onUp && t !== 'jadval'
   const items = [...(dashboard && canView ? [{ k: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, on: onDash, go: () => setSp({ t: 'dashboard' }, { replace: true }) }] : []),
-    ...(canView && data && cur ? data.pages.map((p) => ({ k: `p${p.n}`, label: p.short, icon: pageIcon(p.short), on: !onUp && !onDash && p.n === cur.n, go: () => { setSp({ t: 'jadval' }, { replace: true }); setPn(p.n); sort.clear(); if (onUp) st.load() } })) : []),
+    ...(canView ? [{ k: 'jadval', label: 'Jadval', icon: Table2, on: !onUp && !onDash, go: () => { setSp({ t: 'jadval' }, { replace: true }); if (onUp) st.load() } }] : []),
     ...(canUp ? [{ k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, on: onUp, go: () => setSp({ t: 'yuklash' }, { replace: true }) }] : [])]
   const tabBar = items.length > 0 && (
     <div className="tabs" role="tablist">
-      {items.map((t) => <button key={t.k} role="tab" aria-selected={t.on} className={`tab ${t.on ? 'on' : ''}`} onClick={t.go}><t.icon size={18} /><span>{t.label}</span></button>)}
-      <i className="tab-glow" style={{ '--i': Math.max(0, items.findIndex((t) => t.on)), '--n': items.length }} />
+      {items.map((x) => <button key={x.k} role="tab" aria-selected={x.on} className={`tab ${x.on ? 'on' : ''}`} onClick={x.go}><x.icon size={18} /><span>{x.label}</span></button>)}
+      <i className="tab-glow" style={{ '--i': Math.max(0, items.findIndex((x) => x.on)), '--n': items.length }} />
     </div>)
   if (onDash) {
     return (
@@ -122,41 +152,25 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         <PdfUpload kind={uploadKind} />
       </div>)
   }
+  const pages = data?.pages || []
+  const jump = (n) => document.getElementById(`pt-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   return (
-    <div className="dyn rep">
+    <div className="dyn rep pt-all">
       {tabBar}
       <div className="card head-card">
         <div className="titles">
-          <h2 className="ttl">{cur ? `${region} ${cur.title}` : title}</h2>
+          <h2 className="ttl">{region} {title}</h2>
           <div className="dinamika">{'DINAMIKA'.split('').join(' ')}</div>
         </div>
         <PdfFilters st={st} region={region} perm={perm} firstLabel="Oy boshidan" origHint={origHint} images={images} />
       </div>
       {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} uploadTo={uploadKind ? `?t=yuklash` : undefined} /> : (<>
-        <div className="card tcard">
-          <div className="tbl-scroll">
-            <table className={`dyn-table t-${cur.key}`}>
-              <thead>
-                {cur.head.map((hr, i) => (
-                  <tr key={i}>{hr.map((h, j) => (
-                    <th key={j} rowSpan={h.rs} colSpan={h.cs} {...sortAttrs(sort, sc[i]?.[j])} className={((i === 0 && j === 0 ? 'h-name ' : '') + (h.c || '')).split(' ').filter(Boolean).map((c) => (c === 'h-name' ? 'h-name' : 'h-' + c)).join(' ').replace('h-name', 'h-h-name')}><span>{h.l}</span><SortMark sort={sort} k={sc[i]?.[j]} /></th>))}</tr>))}
-              </thead>
-              <tbody>
-                <tr className="total">
-                  <td className="name">Jami</td>
-                  {cur.cols.map((c, i) => <Cell key={i} col={c} row={{ cur: cur.cur, base: cur.base }} total canDrill={false} onDrill={() => {}} />)}
-                </tr>
-                {rows.map((r) => (
-                  <tr key={r.id} className={rank && /qashqadaryo/i.test(r.name) ? 'me' : ''}>
-                    <td className="name">{r.rk > 0 && <b className={`rk r${r.rk <= 3 ? r.rk : ''}`}>{r.rk}</b>}{r.name}</td>
-                    {cur.cols.map((c, i) => <Cell key={i} col={c} row={r} canDrill={false} onDrill={() => {}} />)}
-                  </tr>))}
-              </tbody>
-            </table>
-          </div>
-          {cur.warn && <div className="note" style={{ color: '#b45309', fontWeight: 600 }}>{cur.warn}</div>}
-          <div className="note">{data.a ? <>Kunlik dinamika (↑↓): oxirgi ikki yuklangan PDF — <b>{dmy(data.a)}</b> bilan <b>{dmy(data.b)}</b> o'rtasidagi o'zgarish.</> : <>Dinamika (↑↓): oy boshidan <b>{dmy(data.b)}</b> gacha ({note}). Oxirgi ikki kunni solishtirish uchun «Kunlik» ni tanlang.</>}</div>
-        </div></>)}
+        {pages.length > 1 && (
+          <nav className="pt-jump">{pages.map((p, i) => { const Ic = pageIcon(p.short); return (
+            <button key={p.n} type="button" onClick={() => jump(p.n)}><i>{i + 1}</i><Ic size={14} />{p.short}</button>) })}</nav>)}
+        <div className="note pt-note">{data.a ? <>Kunlik dinamika (↑↓): oxirgi ikki yuklangan PDF — <b>{dmy(data.a)}</b> bilan <b>{dmy(data.b)}</b> o'rtasidagi o'zgarish.</> : <>Dinamika (↑↓): oy boshidan <b>{dmy(data.b)}</b> gacha ({note}). Oxirgi ikki kunni solishtirish uchun «Kunlik» ni tanlang.</>}</div>
+        {pages.map((p, i) => <PdfTable key={`${p.n}-${data.b}-${data.a || ''}`} p={p} no={i + 1} region={region} rank={rank} />)}
+      </>)}
       {st.send && data && <SendModal a={data.a} b={data.b} mode={mode} base={base} images={images ? data.pages.length : 0}
         title={`${title}ni Telegram'ga yuborish`} onClose={() => st.setSend(false)} />}
     </div>

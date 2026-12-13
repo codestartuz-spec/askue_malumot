@@ -211,7 +211,7 @@ function Heat({ d, setRegion }) {
         <div className="rh-h rh-n0">Hudud</div>
         {cols.map((c) => <div key={c.l} className="rh-h" title={`${c.l} (${c.dir > 0 ? "ko'p — yaxshi" : "kam — yaxshi"})`}>{c.l}</div>)}
         {rows.map((r, ri) => (
-          <div key={r.name} className={`rh-row ${r.name === d.region ? 'on' : ''}`}>
+          <div key={r.name} className={`rh-row ${r.name === (d.region !== 'Jami' ? d.region : d.mine) ? 'on' : ''}`}>
             <button type="button" className="rh-name" disabled={!d.regions.includes(r.name)} onClick={() => setRegion(r.name)} title="Shu hudud bo'yicha ko'rish">{r.name}</button>
             {cols.map((c, ci) => {
               const v = c.byName[r.name]
@@ -239,7 +239,7 @@ function Kpi({ d, n, m, on, onPick, c, idx }) {
 
 function Rank({ d, n, m, unitName, c }) {
   const [all, setAll] = useState(false)
-  const hl = d.region !== 'Jami' ? d.region : null
+  const hl = d.region !== 'Jami' ? d.region : d.mine || null
   const rows = (d.rank?.[n] || []).map((r) => ({ name: r.name, value: rval(r, sOf(m)) })).filter((x) => x.value !== null)
   rows.sort((a, b) => (m.dir > 0 ? a.value - b.value : b.value - a.value))
   const items = rows.map((x, k) => ({ name: `${k + 1}. ${x.name}`, value: x.value, color: x.name === hl ? '#dc2626' : c }))
@@ -307,7 +307,8 @@ function Section({ d, S, no, unitName }) {
 }
 
 // url — /rdash (R-Dinamika, viloyatlar) yoki /rdash/tuman (Dinamika, Qashqadaryo tumanlari)
-export default function RDash({ url = '/rdash', region0 = 'Qashqadaryo HETK', jami = 'Respublika', unit = 'Viloyatlar', title = 'Dinamika' }) {
+// mine — «Jami» tanlanganda reyting va xaritada ajratib ko'rsatiladigan hudud (R-Dinamikada Qashqadaryo HETK)
+export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respublika', unit = 'Viloyatlar', title = 'Dinamika', mine = '' }) {
   const toast = useToast()
   const [q, setQ] = useState({ mode: 'kun', region: region0, date_from: '', date_to: '', months: '' })
   const [d, setD] = useState(null)
@@ -321,7 +322,7 @@ export default function RDash({ url = '/rdash', region0 = 'Qashqadaryo HETK', ja
   const load = (qq) => {
     setBusy(true)
     api.get(`${url}${qs(qq)}`).then((x) => {
-      setD(x)
+      setD({ ...x, mine })
       if (x.mode === 'kun' && x.from) setRng({ a: x.from, b: x.to })
       if (x.mode === 'oy') setMsel(x.months || [])
     }).catch((e) => toast(e.message, 'err')).finally(() => setBusy(false))
