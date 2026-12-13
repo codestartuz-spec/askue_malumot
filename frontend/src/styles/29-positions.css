@@ -1,0 +1,100 @@
+/* Lavozimlar va ruxsatlar: Xodimlar → Ruxsatlar tabi, Bo'lim xodimlari, alohida istisno, ruxsatlar jurnali.
+   Oxirgi ulanadigan fayl. */
+
+/* ---- umumiy belgilar */
+.tag.violet{background:#efe7ff;color:#5b21b6}
+.usr-kpi.violet .ic{background:#efe7ff;color:#6d28d9}
+.usr-ex{margin-left:5px;font-size:11px}
+.usr-tab.rux{margin-left:auto;color:#6d28d9}.usr-tab.rux.on{color:#6d28d9;border-bottom-color:#7c3aed}
+.pe-new{display:inline-flex;align-items:center;font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;
+  background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;border-radius:99px;padding:1px 7px;margin-left:6px;white-space:nowrap;animation:peGlow 2s ease-in-out infinite}
+@keyframes peGlow{50%{box-shadow:0 0 0 4px rgba(245,158,11,.18)}}
+.pe-new-n{margin-left:8px}
+.pe-diff{font-size:11px;font-weight:800;background:#efe7ff;color:#5b21b6;border-radius:99px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+.pe-mk{font-style:normal;font-size:10.5px;font-weight:800;border-radius:99px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.pe-mk.add{background:#dcf7e6;color:#0e7a3a}.pe-mk.del{background:#fde2e2;color:#b42318}
+.check.perm.pe-add{background:#f1fbf4;border-radius:8px;padding-left:6px;margin-left:-6px}
+.check.perm.pe-del{background:#fff4f4;border-radius:8px;padding-left:6px;margin-left:-6px}
+.check.perm.pe-del b{text-decoration:line-through;text-decoration-color:#e5484d80}
+.pa-h b + .pe-new,.pa-h b + .pe-diff{flex:none}
+
+/* ---- Ruxsatlar tabi */
+.ps{display:grid;grid-template-columns:290px minmax(0,1fr);gap:14px;align-items:start}
+.ps-side{padding:10px;display:flex;flex-direction:column;gap:4px;position:sticky;top:calc(var(--rd-top,70px) + 10px)}
+.ps-sec{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#6b7c95;padding:10px 8px 4px;display:flex;gap:6px;align-items:baseline}
+.ps-sec small{text-transform:none;letter-spacing:0;font-weight:600;color:#94a3b8}
+.ps-empty{padding:2px 8px;font-size:13px}
+.ps-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1.5px solid transparent;background:none;border-radius:11px;padding:8px 9px;cursor:pointer;color:#1c2f4d;transition:background .15s,border-color .15s}
+.ps-item:hover{background:#f3f7fd}
+.ps-item.on{background:#eef4ff;border-color:#9dbcf0}
+.ps-item .ic{width:34px;height:34px;flex:none;border-radius:9px;display:grid;place-items:center;background:#dbe8ff;color:#1d4ed8}
+.ps-item.tuman .ic{background:#dcf7e6;color:#0e7a3a}
+.ps-item.log .ic{background:#fff0c2;color:#8a5a00}
+.ps-item .tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.ps-item .tx b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps-item .tx small{font-size:12px;color:#6b7c95}
+.ps-add{margin:4px 0 6px;justify-content:center;border-style:dashed}
+.ps-adm{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.4;color:#5b6b82;background:#f7f9fd;border-radius:10px;padding:8px 10px;margin:4px 0 8px}
+.ps-adm svg{flex:none;margin-top:2px;color:#8a5a00}
+.ps-main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ps-main > .card{margin:0}
+.ps-head .sub{margin:6px 0 0;color:#5b6b82;font-size:13px;line-height:1.5}
+.ps-tt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ps-tt h3{margin:0 6px 0 0;font-size:20px;color:#0b1a33}
+.ps-tt .btn.del{color:#b42318}
+.ps-ren{display:flex;gap:8px;flex-wrap:wrap}
+.ps-ren input{flex:1 1 220px;min-width:0;border:1.5px solid #c9d6ea;border-radius:9px;padding:7px 10px;font:inherit}
+.ps-users{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed #e1e8f3;color:#24364f;font-size:13px}
+.ps-users .chip.off{opacity:.55;text-decoration:line-through}
+.ps-ex{font-style:normal;font-size:10px;font-weight:800;color:#5b21b6;background:#efe7ff;border-radius:99px;padding:0 6px;margin-left:5px}
+.ps-upd{margin-left:auto}
+.ps-fresh{display:flex;gap:10px;align-items:center;padding:11px 14px;background:#fff8e6;border:1px solid #f5d27a;color:#6b4500;font-size:13.5px}
+.ps-fresh svg{flex:none;color:#d97706}
+.ps-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px}
+.ps-bar.dirty{position:sticky;bottom:10px;z-index:5;box-shadow:0 6px 22px rgba(17,45,92,.12);border:1.5px solid #9dbcf0;background:#f6f9ff}
+.ps-confirm .tags{margin-bottom:10px}
+.ps-aff{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:10px 12px;border-radius:11px;background:#f3f7fd;margin-bottom:12px;color:#143a78}
+.ps-aff small{flex-basis:100%;color:#5b6b82;font-size:12px}
+.ps-aff.warn{background:#fff8e6;color:#6b4500}
+.ps-h{margin:6px 0;font-size:13.5px}.ps-h.add{color:#0e7a3a}.ps-h.del{color:#b42318}
+
+/* ---- Xodim formasi: lavozim va istisno */
+.uf-pos{max-width:460px;margin:10px 0 4px}
+.uf-posinfo{display:flex;gap:9px;align-items:flex-start;margin:12px 0 6px;padding:10px 12px;border-radius:11px;background:#f4f8ff;border:1px solid #d7e4f8;color:#24364f;font-size:13px;line-height:1.5}
+.uf-posinfo svg{flex:none;margin-top:2px;color:#1d4ed8}
+.uf-ex{margin:8px 0;border:1.5px solid #e1d6fb;border-radius:12px;background:#fcfaff}
+.uf-ex-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;border:0;background:none;padding:10px 12px;cursor:pointer;text-align:left;color:#5b21b6}
+.uf-ex-h small{color:#6b7c95;font-weight:500;flex:1;min-width:180px}
+.uf-ex-h > svg:last-child{transition:transform .2s}
+.uf-ex.open .uf-ex-h > svg:last-child{transform:rotate(180deg)}
+.uf-ex.open{padding-bottom:10px}
+.uf-ex > .perm-title,.uf-ex > .presets,.uf-ex > .perm-acc,.uf-ex > .btn{margin-left:12px;margin-right:12px}
+.ud-ex{margin-top:10px;padding-top:8px;border-top:1px dashed #e1e8f3}
+
+/* ---- Ruxsatlar jurnali */
+.pl-filters{flex-wrap:wrap}
+.pl-tbl td{vertical-align:top}
+.pl-tbl tbody tr{cursor:pointer}
+.pl-tbl tbody tr.on{background:#f6f9ff}
+.pl-ch{min-width:260px}
+.pl-ba{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.pl-codes{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pl-codes .tag{font-size:11px;font-weight:600}
+
+@media (max-width: 980px){
+  .ps{grid-template-columns:1fr}
+  .ps-side{position:static;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
+  .ps-sec,.ps-add,.ps-adm,.ps-empty{grid-column:1/-1}
+}
+@media (max-width: 760px){
+  .usr-tabs{flex-wrap:wrap;overflow:visible;border-bottom:0;gap:6px}
+  .usr-tab{flex:1 1 30%;border:1px solid #e3eaf5;border-radius:9px;margin-bottom:0}
+  .usr-tab.on{background:#eef4ff}
+  .usr-tab.rux{margin-left:0}
+  .ps-tt h3{font-size:17px}
+  .ps-upd{margin-left:0;flex-basis:100%}
+  .ps-bar{bottom:6px}
+  .ps-bar .mut{flex-basis:100%}
+  .uf-ex > .perm-title,.uf-ex > .presets,.uf-ex > .perm-acc,.uf-ex > .btn{margin-left:8px;margin-right:8px}
+}
+.pl-tbl td:nth-child(3){min-width:210px}

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { UserPlus, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned, Save, ChevronRight, IdCard, Briefcase, Wrench } from 'lucide-react'
+import { UserPlus, ShieldCheck, Ban, CheckCircle2, KeyRound, Crown, Phone, Send, Trash2, Search, ChevronDown, Users as UsersIcon, UserCheck, UserX, Wand2, X, MapPinned, Save, ChevronRight, IdCard, Briefcase, Wrench, Building2, KeySquare, SlidersHorizontal } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { Modal, Spinner, useToast } from '../ui'
@@ -9,9 +9,14 @@ import { dt } from '../fmt'
 export const initials = (u) => (u.full_name || u.username || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 export const hue = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)
 
-export function PermEditor({ catalog, presets, value, onChange }) {
+/** Ruxsatlar muharriri. allowed — faqat shu kodlar (tuman lavozimi doirasi); fresh — «Yangi» (sadmin hali ko'rmagan) kodlar;
+ *  base — alohida istisno rejimi: lavozim ruxsatlari, farqlari «+ istisno» / «− istisno» deb belgilanadi. */
+export function PermEditor({ catalog: cat0, presets: pre0, value, onChange, allowed, fresh, base, title = 'Ruxsatlar', collapsed }) {
+  const catalog = useMemo(() => (allowed ? cat0.filter((p) => allowed.has(p.code)) : cat0), [cat0, allowed])
+  const presets = useMemo(() => (allowed ? pre0.map((p) => ({ ...p, codes: p.codes.filter((c) => allowed.has(c)) })).filter((p) => p.codes.length) : pre0), [pre0, allowed])
   const groups = useMemo(() => [...new Set(catalog.map((p) => p.group))], [catalog])
-  const [open, setOpen] = useState(() => new Set(groups))
+  const [open, setOpen] = useState(() => new Set(fresh?.size ? groups.filter((g) => catalog.some((p) => p.group === g && fresh.has(p.code))) 
+    : base ? groups.filter((g) => catalog.some((p) => p.group === g && value.includes(p.code) !== base.has(p.code))) : collapsed ? [] : groups))
   const set = new Set(value)
   const name = (c) => catalog.find((x) => x.code === c)?.name
   // Bog'liqlik zanjiri (masalan: yangilash → kiritish → ko'rish) oxirigacha yopiladi
@@ -29,15 +34,16 @@ export function PermEditor({ catalog, presets, value, onChange }) {
   }
   const preset = (codes) => onChange([...up(new Set(codes))])
   // Bo'lim ichidagi to'plam: faqat shu bo'lim ruxsatlarini almashtiradi, boshqalarga tegmaydi
-  const groupPreset = (g, codes) => {
-    const v = new Set(value.filter((c) => catalog.find((x) => x.code === c)?.group !== g))
+  const groupPreset = (g, codes, only) => {
+    const v = new Set(value.filter((c) => catalog.find((x) => x.code === c)?.group !== g || (only && !c.startsWith(only))))
     codes.forEach((c) => v.add(c))
     onChange([...up(down(v))])
   }
   const globalPresets = presets.filter((p) => !p.group)
   return (
     <>
-      <div className="perm-title"><ShieldCheck size={17} />Ruxsatlar <span className="perm-count">{value.length} / {catalog.length}</span></div>
+      <div className="perm-title"><ShieldCheck size={17} />{title} <span className="perm-count">{value.filter((c) => catalog.some((p) => p.code === c)).length} / {catalog.length}</span>
+        {fresh?.size > 0 && <span className="tag amber pe-new-n">{fresh.size} ta yangi ruxsat</span>}</div>
       <div className="presets">
         <span><Wand2 size={14} />Tez belgilash:</span>
         {globalPresets.map((p) => <button key={p.name} className="chip" title={p.hint} onClick={() => preset(p.codes)}>{p.name}</button>)}
@@ -49,19 +55,24 @@ export function PermEditor({ catalog, presets, value, onChange }) {
           const items = catalog.filter((p) => p.group === g)
           const n = items.filter((p) => set.has(p.code)).length
           const isOpen = open.has(g)
+          const nNew = fresh ? items.filter((p) => fresh.has(p.code)).length : 0
+          const nDiff = base ? items.filter((p) => set.has(p.code) !== base.has(p.code)).length : 0
           return (
             <div key={g} className={`pa ${isOpen ? 'open' : ''} ${n ? 'has' : ''}`}>
               <button className="pa-h" onClick={() => setOpen((s) => { const x = new Set(s); x.has(g) ? x.delete(g) : x.add(g); return x })}>
-                <b>{g}</b><span className={`pa-n ${n === items.length ? 'all' : n ? 'some' : ''}`}>{n} / {items.length}</span><ChevronDown size={16} className="pa-ch" /></button>
+                <b>{g}</b>{nNew > 0 && <span className="pe-new">{nNew} yangi</span>}{nDiff > 0 && <span className="pe-diff">{nDiff} istisno</span>}<span className={`pa-n ${n === items.length ? 'all' : n ? 'some' : ''}`}>{n} / {items.length}</span><ChevronDown size={16} className="pa-ch" /></button>
               {isOpen && (
                 <div className="pa-b">
                   <div className="pa-tools">
-                    {presets.filter((p) => p.group === g).map((p) => <button key={p.name} className="pa-pre" title={p.hint} onClick={() => groupPreset(g, p.codes)}><Wand2 size={12} />{p.name}</button>)}
+                    {presets.filter((p) => p.group === g).map((p) => <button key={p.name} className="pa-pre" title={p.hint} onClick={() => groupPreset(g, p.codes, p.only)}><Wand2 size={12} />{p.name}</button>)}
                     <button onClick={() => group(g, true)}>Hammasini belgilash</button><button onClick={() => group(g, false)}>Olib tashlash</button></div>
-                  {g === "Yo'qotishlar" && <div className="pa-note">Menyuda: <b>Yo'qotishlar</b> ← «jadval» ruxsati • <b>Yo'qotishlar → Dashboard</b> ← «dashboard» ruxsati • <b>Kiritish va sozlamalar</b> ← kiritish, tarix yoki sozlamalar ruxsatlaridan biri. Sahifa ichidagi tablar ham shu ruxsatlarga qarab ko'rinadi.</div>}
-                  {items.map((p) => (
-                    <label key={p.code} className="check perm"><input type="checkbox" checked={set.has(p.code)} onChange={() => toggle(p)} />
-                      <span><b>{p.name}</b><small>{p.desc}{p.needs ? ` • «${name(p.needs)}» ruxsati ham kerak` : ''}</small></span></label>))}
+                  {g.startsWith("Yo'qotishlar") && <div className="pa-note">Menyuda: <b>Yo'qotishlar</b> ← «jadval» ruxsati • <b>Yo'qotishlar → Dashboard</b> ← «dashboard» ruxsati • <b>Kiritish va sozlamalar</b> ← kiritish, tarix yoki sozlamalar ruxsatlaridan biri. Sahifa ichidagi tablar ham shu ruxsatlarga qarab ko'rinadi.</div>}
+                  {items.map((p) => {
+                    const d = base && set.has(p.code) !== base.has(p.code) ? (set.has(p.code) ? 'add' : 'del') : ''
+                    return (
+                    <label key={p.code} className={`check perm ${d ? `pe-${d}` : ''}`}><input type="checkbox" checked={set.has(p.code)} onChange={() => toggle(p)} />
+                      <span><b>{p.name}{fresh?.has(p.code) && <em className="pe-new">Yangi</em>}{d === 'add' && <em className="pe-mk add">+ istisno</em>}{d === 'del' && <em className="pe-mk del">− istisno</em>}</b><small>{p.desc}{p.needs ? ` • «${name(p.needs)}» ruxsati ham kerak` : ''}</small></span></label>)
+                  })}
                 </div>)}
             </div>)
         })}
@@ -70,7 +81,7 @@ export function PermEditor({ catalog, presets, value, onChange }) {
   )
 }
 
-export const ROLE_ORDER = ['admin', 'rahbar', 'tuman', 'muhandis']
+export const ROLE_ORDER = ['admin', 'rahbar', 'bolim', 'tuman', 'muhandis']
 export const TUMAN_ROLES = ['tuman', 'muhandis']
 export const isTuman = (r) => TUMAN_ROLES.includes(r)
 
@@ -107,24 +118,39 @@ export function UserForm({ u, role0, catalog, presets, roles, onSaved, onCancel 
   useEffect(() => { api.get('/districts').then((r) => setDistricts(r.items)).catch(() => {}) }, [])
   const [starters, setStarters] = useState([])
   useEffect(() => { api.get('/telegram/starters').then(setStarters).catch(() => {}) }, [])
+  const [pos, setPos] = useState(null)
+  useEffect(() => { api.get('/positions').then(setPos).catch(() => setPos({ items: [], tuman_allowed: [] })) }, [])
   const init = () => ({ username: '', full_name: u?.full_name || '', password: '', phone: u?.phone || '', chat_id: u?.chat_id || '', tabel: u?.tabel || '',
     role: u?.role || role0 || (me.is_super ? 'admin' : 'tuman'), district_mode: u?.district_mode || 'selected', districts: u?.districts || [],
-    perms: u?.own_perms || ['view.konsentrator', 'view.aloqa', 'view.obxod', 'loss.view', 'loss.analysis'] })
+    perms: u?.own_perms || ['view.konsentrator', 'view.aloqa', 'view.obxod', 'loss.view', 'loss.analysis'],
+    position_id: u?.position_id || null, perm_add: u?.perm_add || [], perm_del: u?.perm_del || [] })
   const [f, setF] = useState(init)
-  useEffect(() => { setF(init()) }, [u?.id, u?.role, u?.full_name, u?.phone, u?.chat_id, u?.tabel, u?.district_mode, JSON.stringify(u?.districts), JSON.stringify(u?.own_perms)])  
+  const [exOpen, setExOpen] = useState(false)
+  useEffect(() => { setF(init()); setExOpen(!!(u?.perm_add?.length || u?.perm_del?.length)) }, [u?.id, u?.role, u?.full_name, u?.phone, u?.chat_id, u?.tabel, u?.district_mode, u?.position_id, JSON.stringify(u?.districts), JSON.stringify(u?.own_perms), JSON.stringify(u?.perm_add), JSON.stringify(u?.perm_del)])
+  const bolims = (pos?.items || []).filter((p) => p.kind === 'bolim')
+  const curPos = f.role === 'bolim' ? bolims.find((p) => p.id === f.position_id) : (pos?.items || []).find((p) => p.key === f.role)
+  const tumanSet = useMemo(() => new Set(pos?.tuman_allowed || []), [pos])
+  const baseSet = useMemo(() => new Set(curPos?.perms || []), [curPos])
+  // istisno rejimi: ko'rinadigan qiymat = lavozim + qo'shilgan − olingan; o'zgarishi lavozimga nisbatan farq sifatida saqlanadi
+  const exValue = useMemo(() => [...new Set([...(curPos?.perms || []), ...f.perm_add])].filter((c) => !f.perm_del.includes(c)), [curPos, f.perm_add, f.perm_del])
+  const setEx = (v) => { const s = new Set(v); setF((x) => ({ ...x, perm_add: v.filter((c) => !baseSet.has(c)), perm_del: [...baseSet].filter((c) => !s.has(c)) })) }
   const [busy, setBusy] = useState(false)
   const self = u?.id === me.id
   const save = async () => {
     setBusy(true)
     try {
       const roleBody = u?.is_super || self ? {} : { role: f.role, district_mode: isTuman(f.role) ? f.district_mode : 'all', districts: f.districts,
-        ...(f.role === 'admin' && me.is_super ? { perms: f.perms } : {}) }
+        ...(f.role === 'bolim' ? { position_id: f.position_id } : {}),
+        ...(f.role === 'admin' && me.is_super ? { perms: f.perms } : {}),
+        ...(f.role !== 'admin' && me.is_super ? { perm_add: f.perm_add, perm_del: f.perm_del } : {}) }
       if (isNew) await api.post('/users', { username: f.username, full_name: f.full_name, password: f.password, phone: f.phone, chat_id: f.chat_id, tabel: f.tabel, ...roleBody })
       else await api.patch(`/users/${u.id}`, { full_name: f.full_name, phone: f.phone, chat_id: f.chat_id, tabel: f.tabel, ...roleBody, ...(f.password ? { password: f.password } : {}) })
       toast('Saqlandi'); setF((x) => ({ ...x, password: '' })); if (self) reload(); onSaved?.()
     } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
   const bad = busy || (isNew && (!f.username || !f.password)) || (isTuman(f.role) && f.district_mode === 'selected' && f.districts.length === 0 && !u?.is_super)
+    || (f.role === 'bolim' && !f.position_id && !u?.is_super && !self)
+  const nEx = f.perm_add.length + f.perm_del.length
   return (
     <>
       <div className="two">
@@ -137,14 +163,28 @@ export function UserForm({ u, role0, catalog, presets, roles, onSaved, onCancel 
         <label className="field"><span><KeyRound size={14} />{isNew ? 'Parol' : 'Yangi parol (ixtiyoriy)'}</span><input type="text" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" /></label>
       </div>
       {u?.is_super ? <small className="hint">Sadmin barcha ruxsatlarga ega — ularni o'zgartirib bo'lmaydi.</small> : self ? <small className="hint">O'zingizning rol va ruxsatlaringizni o'zgartira olmaysiz.</small> : (<>
-        <div className="perm-title"><ShieldCheck size={17} />Rol</div>
+        <div className="perm-title"><ShieldCheck size={17} />Lavozim</div>
         <div className="rl-roles">{ROLE_ORDER.filter((r) => roles[r] && (me.is_super || r !== 'admin')).map((r) => (
-          <button key={r} className={`rl-role ${f.role === r ? 'on' : ''}`} onClick={() => setF({ ...f, role: r, district_mode: isTuman(r) ? 'selected' : 'all' })}>
+          <button key={r} className={`rl-role ${f.role === r ? 'on' : ''}`} onClick={() => setF({ ...f, role: r, district_mode: isTuman(r) ? 'selected' : 'all', perm_add: r === f.role ? f.perm_add : [], perm_del: r === f.role ? f.perm_del : [] })}>
             <b>{roles[r].title}</b><small>{roles[r].hint}</small></button>))}</div>
+        {f.role === 'bolim' && <label className="field uf-pos"><span><Building2 size={14} />Bo'lim lavozimi</span>
+          <select value={f.position_id || ''} onChange={(e) => setF({ ...f, position_id: Number(e.target.value) || null })}>
+            <option value="">— bo'limni tanlang —</option>{bolims.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.perms.length} ta ruxsat)</option>)}</select>
+          {pos && bolims.length === 0 && <small className="hint warn">Bo'lim lavozimlari yo'q — sadmin «Ruxsatlar» tabida qo'shadi.</small>}</label>}
         {isTuman(f.role) && <DistrictPicker districts={districts} mode={f.district_mode} ids={f.districts} onChange={(m, ids) => setF({ ...f, district_mode: m, districts: ids })} />}
         {f.role === 'admin' && me.is_super && <PermEditor catalog={catalog} presets={presets} value={f.perms} onChange={(perms) => setF({ ...f, perms })} />}
         {f.role === 'admin' && !me.is_super && <small className="hint">Admin ruxsatlarini faqat sadmin belgilaydi.</small>}
-        {f.role !== 'admin' && <small className="hint">Ruxsatlar rol bilan avtomatik belgilanadi: ko'rish, tahlil, solishtirish va yuklab olish. Yuklash, o'chirish, sozlamalar va Telegram — berilmaydi.</small>}
+        {f.role !== 'admin' && curPos && <div className="uf-posinfo"><KeySquare size={16} /><span>Ruxsatlar <b>«{curPos.name}»</b> lavozimidan keladi: <b>{curPos.perms.length} ta</b>
+          {nEx > 0 && <> + alohida istisno ({f.perm_add.length > 0 && `+${f.perm_add.length}`}{f.perm_add.length > 0 && f.perm_del.length > 0 && ' / '}{f.perm_del.length > 0 && `−${f.perm_del.length}`})</>}.
+          {me.is_super ? " Lavozim ruxsatlari «Ruxsatlar» tabida o'zgartiriladi." : ' Lavozim ruxsatlarini faqat sadmin belgilaydi.'}</span></div>}
+        {f.role !== 'admin' && curPos && me.is_super && (
+          <div className={`uf-ex ${exOpen ? 'open' : ''}`}>
+            <button type="button" className="uf-ex-h" onClick={() => setExOpen(!exOpen)}><SlidersHorizontal size={16} /><b>Alohida istisno</b>
+              <small>faqat shu xodim uchun lavozimga qo'shimcha yoki undan olib tashlangan ruxsatlar</small>{nEx > 0 && <span className="pe-diff">{nEx} ta</span>}<ChevronDown size={16} /></button>
+            {exOpen && <>
+              <PermEditor collapsed={!nEx} catalog={catalog} presets={[]} value={exValue} onChange={setEx} base={baseSet} allowed={isTuman(f.role) ? tumanSet : null} title="Xodimning ruxsatlari" />
+              {nEx > 0 && <button type="button" className="btn ghost sm" onClick={() => setF({ ...f, perm_add: [], perm_del: [] })}><X size={14} />Istisnoni olib tashlash</button>}</>}
+          </div>)}
         {f.role === 'admin' && <small className="hint">Bog'liq ruxsatlar avtomatik belgilanadi (masalan, UB bo'limini tahrirlash uchun «UB bo'limlari sahifasi» kerak). Ruxsat berilmasa — sahifa menyuda ko'rinmaydi va server ham so'rovni rad etadi.</small>}</>)}
       <div className="uf-bar">{onCancel && <button className="btn ghost" onClick={onCancel}>Bekor qilish</button>}
         <button className="btn primary" disabled={bad} onClick={save}><Save size={16} />Saqlash</button></div>
@@ -175,13 +215,16 @@ export function DeleteModal({ u, onClose, onDone }) {
   )
 }
 
-const ROLE_TAG = { admin: 'amber', rahbar: 'blue', tuman: 'green', muhandis: 'teal' }
+const ROLE_TAG = { admin: 'amber', rahbar: 'blue', bolim: 'violet', tuman: 'green', muhandis: 'teal' }
+const Positions = lazy(() => import('./Positions'))
 
-// Xodimlar 3 ta tabda: Adminlar (sadmin + admin), Rahbarlar (tuman rahbarlarisiz), Tuman xodimlari (tuman rahbari + muhandisi)
+// Xodimlar tablari: Adminlar (sadmin + admin), Rahbarlar, Bo'lim xodimlari, Tuman xodimlari (rahbari + muhandisi), Ruxsatlar (faqat sadmin)
 const TABS = [
   { k: 'adm', t: 'Adminlar', icon: ShieldCheck, has: (u) => u.is_super || u.role === 'admin', role0: 'admin' },
   { k: 'rah', t: 'Rahbarlar', icon: Briefcase, has: (u) => !u.is_super && u.role === 'rahbar', role0: 'rahbar' },
+  { k: 'bol', t: "Bo'lim xodimlari", icon: Building2, has: (u) => !u.is_super && u.role === 'bolim', role0: 'bolim' },
   { k: 'tum', t: 'Tuman xodimlari', icon: MapPinned, has: (u) => !u.is_super && isTuman(u.role), role0: 'tuman' },
+  { k: 'rux', t: 'Ruxsatlar', icon: KeySquare, has: () => false, sadmin: true },
 ]
 const tabOf = (u) => TABS.find((t) => t.has(u))?.k || 'adm'
 
@@ -190,12 +233,14 @@ export default function Users() {
   const toast = useToast()
   const nav = useNavigate()
   const [sp, setSp] = useSearchParams()
-  const tab = TABS.some((t) => t.k === sp.get('tab')) ? sp.get('tab') : 'adm'
+  const tabs = TABS.filter((t) => !t.sadmin || me.is_super)
+  const tab = tabs.some((t) => t.k === sp.get('tab')) ? sp.get('tab') : 'adm'
   const [list, setList] = useState(null)
   const [add, setAdd] = useState(false)
   const [q, setQ] = useState('')
   const [flt, setFlt] = useState('all')
   const [role, setRole] = useState('')            // Tuman xodimlari: tuman | muhandis
+  const [bpos, setBpos] = useState('')            // Bo'lim xodimlari: lavozim bo'yicha
   const [dist, setDist] = useState('')            // Tuman xodimlari: tuman bo'yicha
   const [dlist, setDlist] = useState([])
   const roles = boot.roles || {}
@@ -203,12 +248,13 @@ export default function Users() {
   const load = () => api.get('/users').then(setList).catch((e) => toast(e.message, 'err'))
   useEffect(() => { load() }, [])
   useEffect(() => { api.get('/districts').then((r) => setDlist(r.items)).catch(() => {}) }, [list])
-  const goTab = (k, r = '') => { setSp(k === 'adm' ? {} : { tab: k }, { replace: true }); setRole(r); setDist(''); setFlt('all') }
+  const goTab = (k, r = '') => { setSp(k === 'adm' ? {} : { tab: k }, { replace: true }); setRole(r); setDist(''); setBpos(''); setFlt('all') }
   const all = list || []
   const T = TABS.find((t) => t.k === tab)
   const inTab = all.filter((u) => tabOf(u) === tab)
   const inDist = (u) => !dist || u.district_mode === 'all' || u.districts.includes(Number(dist))
-  const base = inTab.filter((u) => (!role || u.role === role) && (tab !== 'tum' || inDist(u)))
+  const base = inTab.filter((u) => (!role || u.role === role) && (tab !== 'tum' || inDist(u)) && (!bpos || String(u.position_id) === bpos))
+  const bposList = useMemo(() => [...new Map(all.filter((u) => u.role === 'bolim' && u.position_id).map((u) => [u.position_id, u.position_name])).entries()], [list])
   const shown = base.filter((u) => (flt === 'all' || (flt === 'on' ? u.is_active : !u.is_active)) &&
     (!q.trim() || `${u.username} ${u.full_name} ${u.phone} ${u.tabel || ''}`.toLowerCase().includes(q.trim().toLowerCase())))
   const nOn = base.filter((u) => u.is_active).length
@@ -218,6 +264,7 @@ export default function Users() {
     { k: 'sadmin', t: 'Sadmin', icon: Crown, cls: 'amber', s: stat((u) => u.is_super), go: () => goTab('adm') },
     { k: 'admin', t: 'Admin', icon: ShieldCheck, cls: 'amber', s: stat((u) => !u.is_super && u.role === 'admin'), go: () => goTab('adm') },
     { k: 'rahbar', t: 'Rahbar', icon: Briefcase, cls: 'blue', s: stat((u) => !u.is_super && u.role === 'rahbar'), go: () => goTab('rah') },
+    { k: 'bolim', t: "Bo'lim xodimi", icon: Building2, cls: 'violet', s: stat((u) => !u.is_super && u.role === 'bolim'), go: () => goTab('bol') },
     { k: 'tuman', t: roles.tuman?.title || 'Tuman rahbari', icon: MapPinned, cls: 'green', s: stat((u) => !u.is_super && u.role === 'tuman'), go: () => goTab('tum', 'tuman') },
     { k: 'muhandis', t: roles.muhandis?.title || 'Tuman muhandisi', icon: Wrench, cls: 'teal', s: stat((u) => !u.is_super && u.role === 'muhandis'), go: () => goTab('tum', 'muhandis') },
   ]
@@ -231,20 +278,20 @@ export default function Users() {
   return (
     <div className="usr">
       <div className="card head-card">
-        <div className="titles"><h2 className="ttl">Xodimlar va ruxsatlar</h2><p className="sub">Xodimni tanlang — uning kartochkasida umumiy ma'lumot, sozlamalar (rol, tuman, ruxsatlar) va harakatlar jurnali bor.</p></div>
+        <div className="titles"><h2 className="ttl">Xodimlar va ruxsatlar</h2><p className="sub">{tab === 'rux' ? "Lavozimlarning umumiy ruxsatlari: bir lavozimdagi xodimlar bir xil ma'lumotni ko'radi. Har bir o'zgarish jurnalga yoziladi." : "Xodimni tanlang — uning kartochkasida umumiy ma'lumot, sozlamalar (lavozim, tuman, istisno) va jurnallar bor."}</p></div>
         <div className="usr-kpis">{ST.map((x) => (
-          <button key={x.k} type="button" className={`usr-kpi ${x.cls} ${(x.k === role) || (tab === 'adm' && !role && ['sadmin', 'admin'].includes(x.k)) || (tab === 'rah' && x.k === 'rahbar') ? 'on' : ''}`} onClick={x.go}>
+          <button key={x.k} type="button" className={`usr-kpi ${x.cls} ${(x.k === role) || (tab === 'adm' && !role && ['sadmin', 'admin'].includes(x.k)) || (tab === 'rah' && x.k === 'rahbar') || (tab === 'bol' && x.k === 'bolim') ? 'on' : ''}`} onClick={x.go}>
             <span className="ic"><x.icon size={18} /></span>
             <span className="tx"><small>{x.t}</small><b>{x.s.n}</b><em><i className="g" />{x.s.on} faol{x.s.n - x.s.on > 0 && <> · <i className="r" />{x.s.n - x.s.on} bloklangan</>}</em></span>
           </button>))}
           <div className="usr-kpi total"><span className="ic"><UsersIcon size={18} /></span><span className="tx"><small>Jami xodimlar</small><b>{list ? all.length : '…'}</b>
             <em>{all.filter((u) => u.is_active).length} faol</em></span></div>
         </div>
-        <div className="usr-tabs" role="tablist">{TABS.map((t) => (
-          <button key={t.k} role="tab" aria-selected={tab === t.k} className={`usr-tab ${tab === t.k ? 'on' : ''}`} onClick={() => goTab(t.k)}>
-            <t.icon size={16} /><span>{t.t}</span><b>{all.filter((u) => tabOf(u) === t.k).length}</b></button>))}
+        <div className="usr-tabs" role="tablist">{tabs.map((t) => (
+          <button key={t.k} role="tab" aria-selected={tab === t.k} className={`usr-tab ${tab === t.k ? 'on' : ''} ${t.sadmin ? 'rux' : ''}`} onClick={() => goTab(t.k)}>
+            <t.icon size={16} /><span>{t.t}</span>{!t.sadmin && <b>{all.filter((u) => tabOf(u) === t.k).length}</b>}</button>))}
         </div>
-        <div className="filters">
+        {tab !== 'rux' && <div className="filters">
           <div className="usr-stats">
             <button className={`us ${flt === 'all' ? 'on' : ''}`} onClick={() => setFlt('all')}><UsersIcon size={16} /><b>{list ? base.length : '…'}</b>Hammasi</button>
             <button className={`us green ${flt === 'on' ? 'on' : ''}`} onClick={() => setFlt('on')}><UserCheck size={16} /><b>{nOn}</b>Faol</button>
@@ -252,12 +299,15 @@ export default function Users() {
           </div>
           {tum && <select className="usr-role" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Lavozim"><option value="">Barcha lavozimlar</option>
             {TUMAN_ROLES.map((r) => <option key={r} value={r}>{roles[r]?.title || r}</option>)}</select>}
+          {tab === 'bol' && bposList.length > 0 && <select className="usr-role" value={bpos} onChange={(e) => setBpos(e.target.value)} aria-label="Bo'lim"><option value="">Barcha bo'limlar</option>
+            {bposList.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
           {tum && <select className="usr-role" value={dist} onChange={(e) => setDist(e.target.value)} aria-label="Tuman"><option value="">Barcha tumanlar</option>
             {dlist.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}
           <div className="searchbar sm usr-search"><Search size={16} /><input placeholder={tum ? 'Login, ism, tabel yoki telefon…' : 'Login, ism yoki telefon…'} value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <div className="spacer" /><button className="btn primary usr-add" onClick={() => setAdd(true)}><UserPlus size={17} /><span>Xodim qo'shish</span></button>
-        </div>
+        </div>}
       </div>
+      {tab === 'rux' && <Suspense fallback={<Spinner />}><Positions /></Suspense>}
       {tum && list && (
         <div className="card usr-dist">
           <div className="usr-dist-h"><MapPinned size={15} /><b>Tumanlar bo'yicha</b><small className="mut">tuman rahbari / muhandisi · bosilsa, shu tuman xodimlari</small></div>
@@ -265,15 +315,16 @@ export default function Users() {
             <button key={d.id} type="button" className={`ud-chip ${String(d.id) === dist ? 'on' : ''} ${d.r + d.m === 0 ? 'zero' : ''}`} onClick={() => setDist(String(d.id) === dist ? '' : String(d.id))}>
               <span>{d.name}</span><b title={roles.tuman?.title}>{d.r}</b><b className="m" title={roles.muhandis?.title}>{d.m}</b></button>))}</div>
         </div>)}
-      {!list ? <Spinner /> : shown.length === 0 ? <div className="card pad mut">Xodim topilmadi.</div> : (
+      {tab === 'rux' ? null : !list ? <Spinner /> : shown.length === 0 ? <div className="card pad mut">Xodim topilmadi.</div> : (
         <div className="card tcard"><div className="tbl-scroll"><table className={`list usr-tbl usr-${tab}`}>
-          <thead><tr><th>#</th><th>Xodim</th><th>Rol</th>{tum && <th>Tabel</th>}{tum && <th>Tumanlar</th>}{!tum && <th>Ruxsatlar</th>}<th>Telefon</th><th>Oxirgi kirish</th><th>Holat</th><th /></tr></thead>
+          <thead><tr><th>#</th><th>Xodim</th><th>Lavozim</th>{tum && <th>Tabel</th>}{tum && <th>Tumanlar</th>}{!tum && <th>Ruxsatlar</th>}<th>Telefon</th><th>Oxirgi kirish</th><th>Holat</th><th /></tr></thead>
           <tbody>{shown.map((u, i) => (
             <tr key={u.id} className={`usr-row ${u.is_active ? '' : 'off'}`} onClick={() => open(u)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open(u)}>
               <td className="mut">{i + 1}</td>
               <td><div className="usr-who"><div className="uc-av sm" style={{ '--h': hue(u.username) }}>{initials(u)}</div>
                 <div><b>{u.full_name || u.username}</b><small>{u.is_super && <Crown size={12} className="crown" />}@{u.username}</small></div></div></td>
-              <td>{u.is_super ? <span className="tag amber"><Crown size={12} />Sadmin</span> : <span className={`tag ${ROLE_TAG[u.role] || ''}`}>{roles[u.role]?.title || u.role}</span>}</td>
+              <td>{u.is_super ? <span className="tag amber"><Crown size={12} />Sadmin</span> : <span className={`tag ${ROLE_TAG[u.role] || ''}`}>{u.role === 'admin' ? roles.admin?.title : u.position_name || roles[u.role]?.title || u.role}</span>}
+                {(u.perm_add?.length > 0 || u.perm_del?.length > 0) && <span className="tag amber usr-ex" title={`Alohida istisno: +${u.perm_add.length} / −${u.perm_del.length}`}>istisno</span>}</td>
               {tum && <td className="mono">{u.tabel || <em className="mut">—</em>}</td>}
               {tum && <td>{u.district_mode === 'all' ? <b>Hamma</b>
                 : u.districts.length === 0 ? <em className="mut">yo'q</em>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Ban, CheckCircle2, Clock, Crown, IdCard, MapPinned, Phone, ScrollText, Search, Send, Settings2, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react'
+import { ArrowLeft, Ban, History, CheckCircle2, Clock, Crown, IdCard, MapPinned, Phone, ScrollText, Search, Send, Settings2, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react'
 import { api, qs } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Pager, Spinner, useDebounced, useToast } from '../ui'
@@ -8,8 +8,9 @@ import { dt } from '../fmt'
 import { DeleteModal, UserForm, hue, initials, isTuman } from './Users'
 import { label } from './Audit'
 import SignBox from './ZvSign'
+import { PermLog } from './Positions'
 
-const TABS = [{ k: 'umumiy', t: "Umumiy ma'lumot", icon: IdCard }, { k: 'sozlamalar', t: 'Sozlamalar', icon: Settings2 }, { k: 'jurnal', t: 'Harakatlar jurnali', icon: ScrollText }]
+const TABS = [{ k: 'umumiy', t: "Umumiy ma'lumot", icon: IdCard }, { k: 'sozlamalar', t: 'Sozlamalar', icon: Settings2 }, { k: 'jurnal', t: 'Harakatlar jurnali', icon: ScrollText }, { k: 'ruxsat', t: 'Ruxsatlar jurnali', icon: History }]
 
 function Overview({ u, catalog, roles, dnames }) {
   const groups = useMemo(() => {
@@ -26,7 +27,7 @@ function Overview({ u, catalog, roles, dnames }) {
           <dt><Phone size={14} />Telefon</dt><dd>{u.phone || <em className="mut">kiritilmagan</em>}</dd>
           <dt><Send size={14} />Telegram chat ID</dt><dd>{u.chat_id ? <span className="mono">{u.chat_id}</span> : <em className="mut">ulanmagan</em>}</dd>
           <dt><Clock size={14} />Oxirgi kirish</dt><dd>{u.last_login ? dt(u.last_login) : <em className="mut">hali kirmagan</em>}</dd>
-          <dt><ShieldCheck size={14} />Rol</dt><dd>{u.is_super ? 'Sadmin' : roles[u.role]?.title || u.role}</dd>
+          <dt><ShieldCheck size={14} />Lavozim</dt><dd>{u.is_super ? 'Sadmin' : u.role === 'admin' ? roles.admin?.title : u.position_name || roles[u.role]?.title || u.role}</dd>
         </dl>
       </div>
       <div className="card pad ud-box">
@@ -41,7 +42,10 @@ function Overview({ u, catalog, roles, dnames }) {
         {u.is_super ? <p className="mut">Sadmin cheklanmagan.</p> : u.perms.length === 0 ? <p className="mut">Ruxsat berilmagan — faqat bosh sahifa.</p>
           : Object.entries(groups).map(([g, ps]) => (
             <div key={g} className="ucg"><span className="ucg-t">{g}</span><div className="tags">{ps.map((p) => <span key={p.code} className="tag" title={p.desc}>{p.name}</span>)}</div></div>))}
-        {!u.is_super && u.role !== 'admin' && <small className="hint">Ruxsatlar «{roles[u.role]?.title}» roli bo'yicha avtomatik beriladi.</small>}
+        {!u.is_super && u.role !== 'admin' && <small className="hint">Ruxsatlar «{u.position_name || roles[u.role]?.title}» lavozimidan keladi{u.perm_add.length + u.perm_del.length > 0 ? ' va alohida istisno qo\'shilgan' : ''}.</small>}
+        {!u.is_super && (u.perm_add.length > 0 || u.perm_del.length > 0) && <div className="ud-ex">
+          {u.perm_add.length > 0 && <div className="ucg"><span className="ucg-t">+ Alohida qo'shilgan</span><div className="tags">{u.perm_add.map((c) => <span key={c} className="tag green">{catalog.find((p) => p.code === c)?.name || c}</span>)}</div></div>}
+          {u.perm_del.length > 0 && <div className="ucg"><span className="ucg-t">− Alohida olib tashlangan</span><div className="tags">{u.perm_del.map((c) => <span key={c} className="tag red">{catalog.find((p) => p.code === c)?.name || c}</span>)}</div></div>}</div>}
       </div>
     </div>
   )
@@ -102,10 +106,10 @@ export default function UserDetail() {
   return (
     <div className="usr ud">
       <div className="card head-card ud-head">
-        <button className="btn ghost sm" onClick={() => nav(u.is_super || u.role === 'admin' ? '/xodimlar' : u.role === 'rahbar' ? '/xodimlar?tab=rah' : '/xodimlar?tab=tum')}><ArrowLeft size={16} />Xodimlar</button>
+        <button className="btn ghost sm" onClick={() => nav(u.is_super || u.role === 'admin' ? '/xodimlar' : u.role === 'rahbar' ? '/xodimlar?tab=rah' : u.role === 'bolim' ? '/xodimlar?tab=bol' : '/xodimlar?tab=tum')}><ArrowLeft size={16} />Xodimlar</button>
         <div className="uc-av lg" style={{ '--h': hue(u.username) }}>{initials(u)}</div>
         <div className="titles"><h2 className="ttl">{u.full_name || u.username}</h2>
-          <p className="sub">{u.is_super && <Crown size={13} className="crown" />}@{u.username} · {u.is_super ? 'Sadmin' : roles[u.role]?.title || u.role}</p></div>
+          <p className="sub">{u.is_super && <Crown size={13} className="crown" />}@{u.username} · {u.is_super ? 'Sadmin' : u.role === 'admin' ? roles.admin?.title : u.position_name || roles[u.role]?.title || u.role}</p></div>
         {u.is_active ? <span className="tag green"><CheckCircle2 size={13} />Faol</span> : <span className="tag red"><Ban size={13} />Bloklangan</span>}
         <div className="spacer" />
         {!u.is_super && u.id !== me.id && <>
@@ -122,6 +126,7 @@ export default function UserDetail() {
           hint="SIM beruvchi xodim uchun majburiy: imzosiz SIM bera olmaydi va fakturani ocha olmaydi. PNG/JPG, 2 MB gacha — oq fon avtomatik olib tashlanadi." /></div>}
       {t === 'sozlamalar' && <div className="card pad"><UserForm u={u} catalog={boot.perms} presets={boot.presets || []} roles={roles} onSaved={load} /></div>}
       {t === 'jurnal' && <Journal uid={u.id} />}
+      {t === 'ruxsat' && <PermLog url={`/users/${u.id}/permlog`} full={false} title="Xodimning ruxsatlar jurnali" />}
       {del && <DeleteModal u={u} onClose={() => setDel(false)} onDone={() => nav('/xodimlar')} />}
     </div>
   )

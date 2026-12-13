@@ -26,6 +26,7 @@ def user_out(u: User) -> dict:
     from ..perms import effective_codes
     db = object_session(u)
     ids = sorted(d for (d,) in db.execute(select(UserDistrict.district_id).where(UserDistrict.user_id == u.id))) if db and u.id else []
+    from ..services import positions as P
     from ..services import terms as T
     return {"id": u.id, "username": u.username, "full_name": u.full_name, "is_super": u.is_super,
             "role": "sadmin" if u.is_super else (u.role or "admin"), "district_mode": u.district_mode or "all", "districts": ids,
@@ -33,7 +34,9 @@ def user_out(u: User) -> dict:
             "perms": sorted(effective_codes(u)), "own_perms": [] if u.is_super else sorted(u.perms or []),
             "last_login": u.last_login.isoformat() if u.last_login else None, "tabel": u.tabel or "",
             "must_change_pw": bool(u.must_change_pw) and not u.is_super, "terms_ver": u.terms_ver or 0,
-            "terms_pending": bool(db and u.id and T.pending(db, u))}
+            "terms_pending": bool(db and u.id and T.pending(db, u)),
+            "position_id": u.position_id, "position_name": P.pos_name(db, u) if db else "",
+            "perm_add": sorted(u.perm_add or []), "perm_del": sorted(u.perm_del or [])}
 
 
 class LoginIn(BaseModel):

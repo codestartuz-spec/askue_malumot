@@ -36,6 +36,47 @@ class User(Base):
     tabel: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)               # tabel raqami
     must_change_pw: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")      # birinchi kirishda parolni almashtirish
     terms_ver: Mapped[int] = mapped_column(Integer, default=0, server_default="0")               # tasdiqlagan shartlar versiyasi
+    # Bo'lim xodimi (role="bolim") — qaysi bo'lim lavozimida; Rahbar/Tuman lavozimlari role kaliti bo'yicha topiladi
+    position_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Alohida istisno (faqat sadmin): lavozim ruxsatiga qo'shimcha / undan olib tashlangan ruxsatlar
+    perm_add: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    perm_del: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+
+class Position(Base):
+    """Lavozim va uning umumiy ruxsatlari. kind: system — Rahbar / Tuman rahbari / Tuman muhandisi (key = users.role);
+    bolim — sadmin qo'shadigan bo'lim lavozimi (butun viloyat). seen — sadmin oxirgi saqlaganda katalogda bor kodlar
+    (qolganlari «Yangi» deb ko'rsatiladi, hech kimga avtomatik berilmaydi)."""
+    __tablename__ = "positions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(10), default="bolim")          # system | bolim
+    scope: Mapped[str] = mapped_column(String(10), default="viloyat")       # viloyat | tuman
+    perms: Mapped[list] = mapped_column(JSON, default=list)
+    seen: Mapped[list] = mapped_column(JSON, default=list)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    sort: Mapped[int] = mapped_column(Integer, default=100)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_by: Mapped[str] = mapped_column(String(64), default="")
+
+
+class PermLog(Base):
+    """Ruxsatlar jurnali: lavozim va xodim ruxsatlaridagi har bir o'zgarish (kim, qachon, IP, oldin → keyin)."""
+    __tablename__ = "perm_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    username: Mapped[str] = mapped_column(String(64), default="")
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    target: Mapped[str] = mapped_column(String(10))                          # position | user
+    target_id: Mapped[int] = mapped_column(Integer, index=True)
+    target_name: Mapped[str] = mapped_column(String(160), default="")
+    action: Mapped[str] = mapped_column(String(20))                          # create | rename | delete | perms | exception | role | districts
+    added: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    removed: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    before: Mapped[str] = mapped_column(Text, default="")
+    after: Mapped[str] = mapped_column(Text, default="")
 
 
 class District(Base):
