@@ -110,11 +110,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
     return (
       <div className="dyn rep rdash">
         {tabBar}
-        <div className="card head-card rd-head">
-          <div className="titles"><h2 className="ttl">{title} — Dashboard</h2>
-            <p className="sub">Yuklangan {dashboard.what} bo'yicha: kunlik (oxirgi 7 kun yoki tanlangan 7–30 kunlik oraliq) va oylik (har oyning oxirgi yuklangan kuni) grafiklar.</p></div>
-        </div>
-        <RDash {...dashboard.props} />
+        <RDash {...dashboard.props} title={title} />
       </div>)
   }
   if (onUp) {
