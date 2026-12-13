@@ -230,7 +230,7 @@ def issue(rid: int, body: IssueIn, db: Session = Depends(get_db), user: User = D
     _sign_gate(user, "SIM berish")
     miss = F.ready(db)
     if miss:
-        raise HTTPException(400, f"Faktura sozlamalari to'liq emas: {miss} (Zayavkalar → Sozlamalar)")
+        raise HTTPException(400, f"Faktura sozlamalari to'liq emas: {miss} (Boshqaruv → Sozlamalar → Zayavkalar (faktura))")
     res = Z.issue(db, user.username, rid, body.picks)
     if not res["ok"]:
         db.rollback()

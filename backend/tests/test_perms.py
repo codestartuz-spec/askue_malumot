@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 
 from app.perms import PERM_CODES, PRESETS, validate_catalog
-from app.routers import (ag, appsettings, audit, auth, botusers, brigades, devices, drill, dynamics, home, meta, posts,
+from app.routers import (ag, appsettings, audit, auth, botusers, brigades, devices, drill, dynamics, meta, posts,
                          register, reports, republic, system, telegram, terms, uploads, users)
 from app.routers import map as map_router
 
-ROUTERS = (ag, appsettings, audit, auth, botusers, brigades, devices, drill, dynamics, home, map_router, meta, posts,
+ROUTERS = (ag, appsettings, audit, auth, botusers, brigades, devices, drill, dynamics, map_router, meta, posts,
            register, reports, republic, system, telegram, terms, uploads, users)
 PUBLIC = {("POST", "/api/auth/login"), ("POST", "/api/auth/ping"), ("POST", "/api/auth/forgot"),
           ("POST", "/api/auth/reset"), ("GET", "/api/reg/meta"), ("POST", "/api/reg/verify"),

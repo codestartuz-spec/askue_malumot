@@ -155,7 +155,6 @@ html,body{background:var(--bg)}
 .sel-dot select{width:100%;padding-left:32px}
 @media(max-width:900px){.map-panel{width:100%}}
 .map-panel{bottom:auto;max-height:calc(100% - 82px)}
-.home-strip,.home .strip{background:#fff;color:#1b2f52;border:1px solid var(--line)}
 .list td.nowrap-d{white-space:nowrap}
 .home-bar{background:#fff;border:1px solid var(--line);color:#33425b;box-shadow:var(--shadow)}
 .home-bar svg{color:#d99a00}.home-bar b{color:#0b1a33}.home-bar .mut{color:#6b7c95}

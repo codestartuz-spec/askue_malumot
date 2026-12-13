@@ -64,14 +64,14 @@ export default function App() {
           <Route path="/zayavkalar/ombor" element={<Guard perm="zv.stock"><Zayavka section="ombor" /></Guard>} />
           <Route path="/zayavkalar/qidiruv" element={<Guard perm="zv.view"><Zayavka section="qidiruv" /></Guard>} />
           <Route path="/zayavkalar/cas" element={<Guard perm="zv.view"><Zayavka section="cas" /></Guard>} />
-          <Route path="/zayavkalar/statistika" element={<Guard perm="zv.view"><Zayavka section="statistika" /></Guard>} />
-          <Route path="/zayavkalar/sozlamalar" element={<Guard perm="zv.settings"><Zayavka section="sozlamalar" /></Guard>} />
+          <Route path="/zayavkalar/statistika" element={<Navigate to="/zayavkalar/svod?t=statistika" replace />} />
+          <Route path="/zayavkalar/sozlamalar" element={<Navigate to="/sozlamalar?t=zayavka" replace />} />
           <Route path="/tumanlar" element={<Navigate to="/sozlamalar?t=tumanlar" replace />} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
           <Route path="/respublika-dinamikasi" element={<Guard any={['nation.view', 'nation.upload']}><Nation /></Guard>} />
           <Route path="/respublika" element={<Guard any={['republic.view', 'republic.upload']}><Republic /></Guard>} />
           <Route path="/ag" element={<Guard any={['ag.view', 'ag.upload', 'agq.view', 'agq.upload']}><Ag /></Guard>} />
-          <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view', 'terms.manage']}><Settings /></Guard>} />
+          <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view', 'terms.manage', 'zv.settings']}><Settings /></Guard>} />
           <Route path="/brigadalar" element={<Guard perm="brigade.view"><Brigades /></Guard>} />
           <Route path="/yuklash" element={<Navigate to="/ag?t=yuklash" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />

@@ -253,7 +253,6 @@ a.pin-btn{display:inline-flex;align-items:center;justify-content:center;color:in
 .dyn-table tbody tr:hover td{background:#f1f6ff}
 
 /* ===== Bosh sahifa: KPI, diagrammalar ===== */
-.home .tabs{margin-bottom:14px}
 .home-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:11px 16px;border-radius:14px;background:rgba(8,26,54,.9);border:1px solid var(--line);color:#cfe0ff;font-size:13.5px}
 .home-bar svg{color:var(--amber)}.home-bar b{color:#fff}.home-bar .grow{flex:1}.home-bar .mut{color:#8fa8d4}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
@@ -267,7 +266,6 @@ a.pin-btn{display:inline-flex;align-items:center;justify-content:center;color:in
 .kpi-d.red{color:#c8141a;background:#fde8e9}.kpi-d.green{color:#0f8a3a;background:#e2f6ea}.kpi-d.none{color:#7a8aa6;background:#eef2f8;font-weight:600}
 .tone-blue{--tc:#1d6fff}.tone-cyan{--tc:#0891b2}.tone-green{--tc:#16a34a}.tone-red{--tc:#e31e24}.tone-amber{--tc:#f59e0b}.tone-purple{--tc:#8b5cf6}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
-.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
 .chart-card{padding:16px 18px 14px;overflow:hidden}
 .chart-card h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:14.5px;color:#0b2a6b;flex-wrap:wrap}
 .chart-card h3 svg{color:#1d6fff}.chart-card h3 small{margin-left:auto;color:#64748b;font-weight:600;font-size:11.5px}
@@ -288,19 +286,14 @@ a.pin-btn{display:inline-flex;align-items:center;justify-content:center;color:in
 .hb-t{height:12px;border-radius:99px;background:#eaf0fa;overflow:hidden}.hb-t i{display:block;height:100%;border-radius:99px;transform-origin:left;animation:growX .7s cubic-bezier(.2,.8,.2,1) both}
 .hb-v{font-variant-numeric:tabular-nums;color:#0b1f44;min-width:48px;text-align:right}.hb-v small{margin-left:4px;color:#64748b;font-weight:600}
 @keyframes growX{from{transform:scaleX(0)}}
-.cols{display:flex;align-items:flex-end;gap:14px;padding-top:6px}
-.col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;min-width:0}
-.col b{font-size:13px;color:#0b1f44}.col small{color:#475569;font-weight:600;font-size:11.5px;text-align:center}
-.col-bar{flex:1;width:100%;display:flex;align-items:flex-end;border-radius:10px 10px 0 0;background:#eef3fb}.col-bar i{display:block;width:100%;border-radius:10px 10px 0 0;transform-origin:bottom;animation:growY .8s cubic-bezier(.2,.8,.2,1) both}
-@keyframes growY{from{transform:scaleY(0)}}
 .donut{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center}
 .donut svg{flex:none}.donut .d-c{font-size:26px;font-weight:800;fill:#0b1f44}.donut .d-s{font-size:11px;fill:#64748b}
 .dseg{animation:dseg .9s ease both}@keyframes dseg{from{stroke-dasharray:0 999}}
 .donut ul{list-style:none;margin:0;padding:0;flex:1;min-width:150px;display:flex;flex-direction:column;gap:7px}
 .donut li{display:grid;grid-template-columns:12px 1fr auto auto;gap:8px;align-items:center;font-size:12.5px}.donut li i{width:12px;height:12px;border-radius:4px}.donut li small{color:#64748b;min-width:44px;text-align:right}
 .chart-empty{padding:24px;text-align:center;color:#64748b}
-@media(max-width:1280px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:860px){.grid2,.grid3{grid-template-columns:1fr}.kpi-b b{font-size:22px}.hb{grid-template-columns:96px 1fr auto}}
+@media(max-width:1280px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}.kpi-b b{font-size:22px}.hb{grid-template-columns:96px 1fr auto}}
 @media(max-width:520px){.kpis{grid-template-columns:1fr}}
 
 /* ===== Xabar yuborish bo'limi, jurnal, «Tanishdim» ===== */

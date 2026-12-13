@@ -63,8 +63,6 @@ def test_upload_compare_downloads_and_ranking_labels(client, make_user):
     assert len(names) == 7 and all(n.endswith(".png") for n in names)
     lst = client.get("/api/nation", headers=h).json()
     assert len(lst) == 3 and client.get(f"/api/nation/{lst[0]['id']}/file?inline=1", headers=h).content[:4] == b"%PDF"
-    home = client.get("/api/home/nation", headers=h).json()
-    assert len(home["reports"]) == 3
 
 
 def test_wrong_pdf_and_permissions(client, make_user):

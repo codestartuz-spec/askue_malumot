@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { LayoutDashboard, ClipboardList, Smartphone, Warehouse, Search, Plus, Download, X, Database, ScanBarcode, PackagePlus,
   FileSpreadsheet, History, ShieldCheck, Ban, Undo2, Wrench, Unplug, ArrowRightLeft, CircleAlert, Trash2, Send, Clock, RefreshCw,
   CheckCircle2, XCircle, MapPinned, Eye, FileText, MinusCircle, Settings2, Wand2, ListOrdered, PenLine, Signature,
@@ -20,14 +21,12 @@ const OP_SHORT = { ucell: 'Ucell', beeline: 'Beeline', uzmobile: 'Uzmobile', mob
 const ST_TONE = { stock: 'gray', issued: 'amber', installed: 'green', broken: 'red', lost: 'red', blocked: 'dark' }
 const RQ_TONE = { new: 'blue', sign: 'amber', done: 'green', cancel: 'red' }
 const SECTIONS = {
-  svod: { icon: LayoutDashboard, title: 'SIM kartalar svodi', sub: "Tumanlar va aloqa operatorlari kesimida: zayavka, berilgan, o'rnatilgan va o'rnatilmagan SIMlar — real vaqtda. Raqamni bossangiz, nomma-nom ro'yxat ochiladi." },
+  svod: { icon: LayoutDashboard, title: 'Zayavkalar svodi', sub: "Tumanlar va aloqa operatorlari kesimida: zayavka, berilgan, o'rnatilgan va o'rnatilmagan SIMlar — real vaqtda; «Statistika» tabida oylar kesimidagi dinamika. Raqamni bossangiz, nomma-nom ro'yxat ochiladi." },
   royxat: { icon: ClipboardList, title: 'Zayavkalar', sub: "Bir zayavkada 4 ta operatorgacha. Markaz zayavkani ombordagi SIMlardan to'liq beradi — hisob varaq faktura avtomatik shakllanadi; zayavka bergan xodim fakturani «Imzolash» tugmasi bilan ekranda imzolaydi." },
-  statistika: { icon: BarChart3, title: 'Statistika', sub: "Oylar kesimida (oxirgi 12 oy): omborga kirim, tumanlarga berilgan, omborga qaytarilgan, o'rnatilgan, buzilgan/yo'qolgan SIMlar va qoldiqlar. Operator va tuman bo'yicha filtr." },
   sim: { icon: Smartphone, title: 'SIM kartalar', sub: "Barcha SIM kartalar: holati, tumani, qurilmasi, kim va qachon bergan/o'rnatgan. O'rnatish, demontaj, buzilgan/yo'qolgan xabari va tasdiqlash." },
   ombor: { icon: Warehouse, title: 'Markaziy ombor', sub: "Omborda qolgan SIMlar va kirim: raqamlar oralig'i (birinchi–oxirgi), Excel, nusxa-joylash yoki skaner; kirimlar tarixi." },
   qidiruv: { icon: Search, title: 'Qidiruv', sub: "SIM kartaning shtrix-kod raqami (ICCID) yoki qurilma raqami bo'yicha: hozir qayerda, qaysi qurilmada va to'liq tarixi." },
   cas: { icon: RadioTower, title: 'CAS tekshiruvi', sub: "CAS «Online Device Monitoring» fayllari (konsentratorlar va GPRS hisoblagichlar) bilan solishtirish: tumanga berilgan SIMning ICCID'i CAS'da aynan topilsa — avtomatik o'rnatiladi; o'rnatilgan qurilmalar holati (Online/Offline) va ogohlantirishlar." },
-  sozlamalar: { icon: Settings2, title: 'Sozlamalar', sub: "Hisob varaq faktura: ta'minotchi, bo'lim nomi, rahbar F.I.Sh. va imzosi, matnlar, faktura raqami boshlanishi hamda arxivni tozalash." },
 }
 const digits = (s) => String(s || '').replace(/\D/g, '')
 const splitIds = (txt) => String(txt || '').split(/[\s,;]+/).map(digits).filter(Boolean)
@@ -416,7 +415,7 @@ function StockPick({ meta, oper, need, sel, setSel }) {
 
 function SetupWarn({ meta }) {
   if (meta.needs_sign && !meta.sign_ok) return <div className="alert warn"><PenLine size={16} />SIM berish va faktura uchun profilingizga imzo rasmi yuklang: yuqoridagi ism → «Mening profilim» → Imzo.</div>
-  if (meta.setup) return <div className="alert warn"><Settings2 size={16} />Faktura sozlamalari to'liq emas: {meta.setup}. «Zayavkalar → Sozlamalar» bo'limida to'ldiring.</div>
+  if (meta.setup) return <div className="alert warn"><Settings2 size={16} />Faktura sozlamalari to'liq emas: {meta.setup}. «Boshqaruv → Sozlamalar → Zayavkalar (faktura)» bo'limida to'ldiring.</div>
   return null
 }
 
@@ -955,6 +954,28 @@ function ZvSettings({ meta }) {
     </div>)
 }
 
+// Zayavkalar svodi: «Svod» va «Statistika» tablari (?t=statistika)
+function SvodTabs({ meta }) {
+  const [sp, setSp] = useSearchParams()
+  const t = sp.get('t') === 'statistika' ? 'statistika' : 'svod'
+  const TABS = [{ k: 'svod', label: 'Svod', icon: LayoutDashboard }, { k: 'statistika', label: 'Statistika', icon: BarChart3 }]
+  return (<>
+    <div className="tabs" role="tablist">
+      {TABS.map((x) => <button key={x.k} role="tab" aria-selected={x.k === t} className={`tab ${x.k === t ? 'on' : ''}`} onClick={() => setSp(x.k === 'svod' ? {} : { t: x.k }, { replace: true })}><x.icon size={18} /><span>{x.label}</span></button>)}
+      <i className="tab-glow" style={{ '--i': TABS.findIndex((x) => x.k === t), '--n': TABS.length }} />
+    </div>
+    {t === 'svod' ? <Svod meta={meta} /> : <ZvStats meta={meta} />}
+  </>)
+}
+
+// Boshqaruv → Sozlamalar → «Zayavkalar (faktura)» tabi
+export function ZvSettingsPage() {
+  const { meta, err } = useMeta()
+  if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
+  if (!meta) return <Spinner />
+  return <div className="loss akt zv"><ZvSettings meta={meta} /></div>
+}
+
 // ---------------------------------------------------------------- sahifa
 export default function Zayavka({ section }) {
   const { can } = useAuth()
@@ -966,13 +987,11 @@ export default function Zayavka({ section }) {
     <div className="loss akt zv">
       <div className="card head-card"><i className="loss-ic akt-ic"><S.icon size={26} /></i><div className="titles"><h2 className="ttl">{S.title}</h2><p className="sub">{S.sub}</p></div></div>
       {meta.restricted && <div className="alert info op-scope"><MapPinned size={16} />Sizga biriktirilgan tuman: <b>{meta.districts.map((d) => d.name).join(', ') || "hech qaysi tuman biriktirilmagan"}</b></div>}
-      {section === 'svod' && <Svod meta={meta} />}
+      {section === 'svod' && <SvodTabs meta={meta} />}
       {section === 'royxat' && <Requests meta={meta} />}
       {section === 'sim' && <Sims meta={meta} initial={{}} />}
       {section === 'ombor' && (can('zv.stock') ? <Stock meta={meta} /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
       {section === 'qidiruv' && <SearchPage meta={meta} />}
       {section === 'cas' && <CasPage meta={meta} ListModal={SimListModal} />}
-      {section === 'statistika' && <ZvStats meta={meta} />}
-      {section === 'sozlamalar' && (can('zv.settings') ? <ZvSettings meta={meta} /> : <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>)}
     </div>)
 }

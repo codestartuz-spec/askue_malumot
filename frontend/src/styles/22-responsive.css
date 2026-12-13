@@ -45,18 +45,11 @@
   .zv .zv-bar label.zv-dates{flex-wrap:wrap}
   .zv .zv-bar label.zv-dates input{flex:1 1 120px}
   .zv-range input{min-width:0;flex:1 1 100%}
-  .rd-reg{flex:1 1 100%;min-width:0}
-  .rd-reg select{flex:1;min-width:0;max-width:100%}
-  .rd-sub input[type=date]{min-width:0;max-width:100%}
-  .rd-tab{padding:8px 11px;font-size:13px}
-  .rd-hero{padding:12px 14px}
-  .rd-hero h3{font-size:16px}
   .zs-bar label,.zs-bar select{min-width:0;max-width:100%}
   input,select,textarea{max-width:100%}
 }
 @media (max-width:420px){
   .content{padding:12px 8px 28px}
-  .rd-tab span{display:none}
 }
 
 /* KPI kartalar: telefonda 2 ustun */

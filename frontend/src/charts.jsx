@@ -85,19 +85,6 @@ export function HBars({ items, color = '#1d6fff', unit = '', max, onlyPositive =
   )
 }
 
-/** Vertikal ustunlar. items: [{name, value, color}] */
-export function ColBars({ items, height = 200 }) {
-  const m = Math.max(1, ...items.map((i) => i.value))
-  return (
-    <div className="cols" style={{ height }}>{items.map((it, i) => (
-      <div key={it.name} className="col">
-        <b>{num(it.value)}</b>
-        <span className="col-bar"><i style={{ height: `${Math.max(3, (it.value / m) * 100)}%`, background: `linear-gradient(180deg,${it.color},${it.color}aa)`, animationDelay: `${i * 70}ms` }} /></span>
-        <small>{it.name}</small>
-      </div>))}</div>
-  )
-}
-
 /** Donut. items: [{name, value, color}] */
 export function Donut({ items, center, sub, size = 190 }) {
   const total = items.reduce((a, b) => a + b.value, 0)

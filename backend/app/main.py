@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .init_db import init_db
 from .services.devices import client_ip, req_ip
-from .routers import (botusers, register, terms, audit, auth, brigades, drill, dynamics, home, map as map_router, meta, posts, republic, nation, reports, system,
+from .routers import (botusers, register, terms, audit, auth, brigades, drill, dynamics, map as map_router, meta, posts, republic, nation, reports, system,
                       telegram, uploads, users, devices, ag, agq, appsettings, daily, loss, akt, districts, operators, generator, zayavka, rdash)
 
 
@@ -44,7 +44,7 @@ async def _ip_ctx(request, call_next):
     return resp
 
 
-for r in (auth, users, meta, register, terms, botusers, dynamics, drill, brigades, uploads, audit, map_router, telegram, reports, republic, nation, ag, agq, system, posts, home, devices, appsettings, daily, loss, akt, districts, operators, generator, zayavka, rdash):
+for r in (auth, users, meta, register, terms, botusers, dynamics, drill, brigades, uploads, audit, map_router, telegram, reports, republic, nation, ag, agq, system, posts, devices, appsettings, daily, loss, akt, districts, operators, generator, zayavka, rdash):
     app.include_router(r.router, prefix="/api")
 
 

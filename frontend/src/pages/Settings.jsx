@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Bot, Megaphone, Plus, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText, BookOpenCheck } from 'lucide-react'
+import { Bot, Megaphone, Plus, PlugZap, Unplug, KeyRound, BookOpen, RefreshCw, ShieldAlert, Settings2, Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText, BookOpenCheck, Smartphone } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Confirm, Spinner, useToast } from '../ui'
@@ -11,6 +11,7 @@ import Districts from './Districts'
 import Devices from './Devices'
 import Audit from './Audit'
 import TermsAdmin from './Terms'
+import { ZvSettingsPage } from './Zayavka'
 
 export default function Settings() {
   const { user, can, reload } = useAuth()
@@ -32,6 +33,7 @@ export default function Settings() {
     user.is_super && { k: 'qurilmalar', label: 'Qurilmalar', icon: MonitorSmartphone },
     can('audit.view') && { k: 'jurnal', label: 'Harakatlar jurnali', icon: ScrollText },
     can('terms.manage') && { k: 'shartlar', label: 'Shartlar', icon: BookOpenCheck },
+    can('zv.settings') && { k: 'zayavka', label: 'Zayavkalar (faktura)', icon: Smartphone },
   ].filter(Boolean)
   const tab = TABS.find((t) => t.k === sp.get('t'))?.k || TABS[0].k
 
@@ -49,7 +51,7 @@ export default function Settings() {
     <div className="settings">
       <div className="card head-card">
         <div className="titles"><h2 className="ttl">Sozlamalar</h2>
-          <p className="sub">Telegram bot, kanal va guruhlar, tizim holati, zaxira nusxa, tumanlar, qurilmalar va harakatlar jurnali.</p></div>
+          <p className="sub">Telegram bot, kanal va guruhlar, tizim holati, zaxira nusxa, tumanlar, qurilmalar, harakatlar jurnali, shartlar va zayavkalar fakturasi.</p></div>
       </div>
 
       <div className="tabs" role="tablist">
@@ -65,6 +67,7 @@ export default function Settings() {
       {tab === 'qurilmalar' && <Devices />}
       {tab === 'jurnal' && <Audit />}
       {tab === 'shartlar' && <TermsAdmin />}
+      {tab === 'zayavka' && <ZvSettingsPage />}
 
       {tab === 'bot' && (
         <div className="set-halves">
