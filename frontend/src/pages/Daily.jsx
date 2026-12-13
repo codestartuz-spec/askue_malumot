@@ -423,7 +423,7 @@ export default function Daily() {
   if (!cfg) return <Spinner />
   return (
     <div className="daily">
-      <div className="tabs" role="tablist">{tabs.map((t) => (
+      <div className="tabs tabs-sub" role="tablist">{tabs.map((t) => (
         <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => pick(t.k)}><t.icon size={18} /><span>{t.label}</span></button>))}</div>
       {tab === 'yuklash' && <UploadTab defaults={defaults} />}
       {tab === 'arxiv' && <ArchiveTab defaults={defaults} />}

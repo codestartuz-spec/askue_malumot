@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RadioTower, Layers, Cpu, Gauge, UploadCloud, Archive, Download, Search, X, Trash2, GitCompare, Clock, Database, AlertTriangle,
+import { RadioTower, Table2, Layers, Cpu, Gauge, UploadCloud, Archive, Download, Search, X, Trash2, GitCompare, Clock, Database, AlertTriangle,
   ArrowUp, ArrowDown, ArrowUpDown, Eye, FileSpreadsheet, History, ShieldCheck, Save, MapPinned, Info } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
@@ -11,6 +11,7 @@ import { f0, SortMark, sortAttrs, sortRows, useColSort } from '../kit'
 const dmy = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 const KIND = { dcu: 'Konsentrator', meter: 'Hisoblagich' }
 const TABS = {
+  jadval: { label: 'Jadval', icon: Table2, title: 'Aloqa operatorlari', sub: "Jami SIM kartalar, konsentratorlar va hisoblagichlar jadvallari ketma-ket: aloqa holati, offline muddati va aloqa operatorlari kesimida." },
   jami: { kind: 'all', label: 'Jami SIM kartalar', icon: Layers, title: 'Jami: konsentrator + hisoblagichlar', sub: "Ikkala jadvalning umumiy ko'rinishi: aloqa operatorlari kesimida online va offline qurilmalar." },
   dcu: { kind: 'dcu', label: 'Konsentrator', icon: Cpu, title: 'Konsentratorlar (DCU)', sub: "Konsentratorlarning aloqa holati, offline muddati va aloqa operatorlari bo'yicha jadvali." },
   meter: { kind: 'meter', label: 'Hisoblagichlar', icon: Gauge, title: 'Hisoblagichlar', sub: "Hisoblagichlarning aloqa holati, offline muddati va aloqa operatorlari bo'yicha jadvali." },
@@ -18,6 +19,7 @@ const TABS = {
   ruxsat: { label: 'Ruxsatlar', icon: ShieldCheck, title: 'Ruxsatlar', sub: "Kim bu bo'limda nimalarni qila oladi: xodimlar ruxsatlari va tuman rahbarlariga biriktirilgan hududlar." },
   arxiv: { label: 'Arxiv', icon: Archive, title: 'Arxiv', sub: "Yuklash tarixi: har bir sana bo'yicha jadvalni ko'rish yoki joriy holat bilan solishtirish." },
 }
+const OP_TABLES = ['jami', 'dcu', 'meter']   // «Jadval» tabida ketma-ket
 // Raqam ustiga bosganda ro'yxat filtri
 const SPEC = {
   j: { t: 'Jami' }, on: { status: 'on', t: 'Online' }, off: { status: 'off', t: 'Offline jami' },
@@ -108,7 +110,7 @@ function Delta({ k, v, p }) {
   return <small className={`op-dlt ${tone}`}>{d > 0 ? '+' : '−'}{f0(Math.abs(d))}</small>
 }
 
-function OpTable({ tab, date, cmp, can, onList }) {
+function OpTable({ tab, no, last, date, cmp, can, onList }) {
   const T = TABS[tab]
   const toast = useToast()
   const sort = useColSort()
@@ -147,7 +149,9 @@ function OpTable({ tab, date, cmp, can, onList }) {
   const asof = Object.entries(d.asof).filter(([, a]) => a)
   return (
     <>
-      <section className={`card tcard akt-blk jami op-blk`}>
+      <section className={`card tcard akt-blk jami op-blk pt-card`} id={`op-${tab}`}>
+        <header className="pt-h"><i className="pt-no">{no}</i><span className="pt-ic"><T.icon size={18} /></span><h3>{T.title}</h3>
+          {can('op.download') && <button className="btn ghost sm" onClick={dl}><Download size={15} />Excel</button>}</header>
         <div className="tbl-scroll"><table className="loss-tbl akt-tbl op-tbl">
           <thead>
             <tr>
@@ -171,15 +175,14 @@ function OpTable({ tab, date, cmp, can, onList }) {
               <tr key={r.key}><td className="l">{r.name}</td>{Object.keys(SPEC).map((k) => cell(k, r.v[k], r.key, r.p, r.name))}</tr>))}
           </tbody></table></div>
       </section>
-      <div className="op-foot">
-        <small className="hint">
-          «Offline jami» — barcha offline qurilmalar (bugun offline bo'lganlar ham). «1-30» = 1–30 kun, «30-90» = 31–90 kun, «90+» = 90 kundan ortiq; bugun offline bo'lganlar faqat «Offline jami»ga kiradi. Aloqa operatori barcha qurilmalar (Jami) bo'yicha; UMS = Mobi UZ.
-          {(date || cmp) && " Arxivdagi sanalarda nomma-nom ro'yxat ko'rsatilmaydi (u faqat joriy holat uchun)."}
-          {asof.length > 0 && <> Ma'lumot: {asof.map(([k, a]) => `${KIND[k]} ${dt(a.stamp)}`).join(', ')}.</>}
-        </small>
-        <span className="grow" />
-        {can('op.download') && <button className="btn ghost sm" onClick={dl}><Download size={15} />Jadvalni Excelga</button>}
-      </div>
+      {last && (
+        <div className="op-foot">
+          <small className="hint">
+            «Offline jami» — barcha offline qurilmalar (bugun offline bo'lganlar ham). «1-30» = 1–30 kun, «30-90» = 31–90 kun, «90+» = 90 kundan ortiq; bugun offline bo'lganlar faqat «Offline jami»ga kiradi. Aloqa operatori barcha qurilmalar (Jami) bo'yicha; UMS = Mobi UZ.
+            {(date || cmp) && " Arxivdagi sanalarda nomma-nom ro'yxat ko'rsatilmaydi (u faqat joriy holat uchun)."}
+            {asof.length > 0 && <> Ma'lumot: {asof.map(([k, a]) => `${KIND[k]} ${dt(a.stamp)}`).join(', ')}.</>}
+          </small>
+        </div>)}
     </>
   )
 }
@@ -389,11 +392,12 @@ export default function Operators() {
   const [lst, setLst] = useState(null)
   const reload = useCallback(async () => { try { setMeta(await api.get('/operators/meta')) } catch (e) { setErr(e.message) } }, [])
   useEffect(() => { reload() }, [reload])
-  const tabs = ['jami', 'dcu', 'meter'].filter(() => can('op.view')).concat(can('op.upload') ? ['yuklash'] : [], can('op.view') ? ['arxiv'] : [], can('users.manage') ? ['ruxsat'] : [])
+  const tabs = ['jadval'].filter(() => can('op.view')).concat(can('op.upload') ? ['yuklash'] : [], can('op.view') ? ['arxiv'] : [], can('users.manage') ? ['ruxsat'] : [])
   const cur = tabs.includes(tab) ? tab : tabs[0]
   const T = TABS[cur]
-  const isTable = cur === 'jami' || cur === 'dcu' || cur === 'meter'
-  const days = useMemo(() => (!meta ? [] : (cur === 'dcu' || cur === 'meter' ? meta.days[cur] : meta.all_days)).slice().reverse(), [meta, cur])
+  const isTable = cur === 'jadval'
+  const days = useMemo(() => (!meta ? [] : meta.all_days).slice().reverse(), [meta])
+  const jump = (t) => document.getElementById(`op-${t}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const go = (t) => { setTab(t); setDate(''); setCmp('') }
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!meta) return <Spinner />
@@ -401,14 +405,14 @@ export default function Operators() {
   return (
     <div className="loss akt op">
       <div className="card head-card"><i className="loss-ic akt-ic"><RadioTower size={26} /></i><div className="titles"><h2 className="ttl">Aloqa operatorlari</h2><p className="sub">{T.sub}</p></div></div>
-      <div className="tabs" role="tablist">{tabs.map((t) => {
+      <div className="tabs tabs-sub" role="tablist">{tabs.map((t) => {
         const I = TABS[t].icon
         return <button key={t} role="tab" aria-selected={t === cur} className={`tab ${t === cur ? 'on' : ''}`} onClick={() => go(t)}><I size={18} /><span>{TABS[t].label}</span></button>
       })}</div>
       {meta.scope && <div className="alert info op-scope"><MapPinned size={16} />Sizga biriktirilgan hudud: <b>{meta.esps.map((e) => e.name).join(', ') || "hech qaysi hudud biriktirilmagan"}</b>. Jadval, ro'yxat va Excel faqat shu hudud bo'yicha.</div>}
       {isTable && (
         <div className="home-bar akt-bar">
-          <Updated last={meta.last} kinds={T.kind === 'all' ? ['dcu', 'meter'] : [T.kind]} />
+          <Updated last={meta.last} kinds={['dcu', 'meter']} />
           <span className="sep" />
           {can('op.compare') && days.length > 1 && (
             <>
@@ -421,10 +425,15 @@ export default function Operators() {
               {(date || cmp) && <button className="btn ghost sm" onClick={() => { setDate(''); setCmp('') }}><X size={14} />Tozalash</button>}
             </>)}
         </div>)}
-      {isTable && <OpTable tab={cur} date={date} cmp={cmp} can={can} onList={setLst} />}
+      {isTable && !meta.all_days?.length && <div className="card pad"><Empty icon={FileSpreadsheet}>Hali fayl yuklanmagan. {can('op.upload') ? "«Ma'lumot yuklash» bo'limidan Online Device Monitoring faylini yuklang." : ''}</Empty></div>}
+      {isTable && meta.all_days?.length > 0 && (<>
+        <nav className="pt-jump">{OP_TABLES.map((t, i) => { const I = TABS[t].icon; return (
+          <button key={t} type="button" onClick={() => jump(t)}><i>{i + 1}</i><I size={14} />{TABS[t].label}</button>) })}</nav>
+        {OP_TABLES.map((t, i) => <OpTable key={t} tab={t} no={i + 1} last={i === OP_TABLES.length - 1} date={date} cmp={cmp} can={can} onList={setLst} />)}
+      </>)}
       {cur === 'yuklash' && <Upload meta={meta} onDone={reload} />}
       {cur === 'ruxsat' && <Access />}
-      {cur === 'arxiv' && <ArchiveTab meta={meta} can={can} reload={reload} onView={(d) => { setTab('jami'); setDate(d); setCmp('') }} onCompare={(d) => { setTab('jami'); setDate(''); setCmp(d) }} />}
+      {cur === 'arxiv' && <ArchiveTab meta={meta} can={can} reload={reload} onView={(d) => { setTab('jadval'); setDate(d); setCmp('') }} onCompare={(d) => { setTab('jadval'); setDate(''); setCmp(d) }} />}
       {lst && <DevList params={{ kind: lst.kind, esp: lst.esp, status: lst.status, bucket: lst.bucket, oper: lst.oper }} title={lst.title} can={can} onClose={() => setLst(null)} />}
     </div>
   )

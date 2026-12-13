@@ -95,6 +95,9 @@ const HEAT = [
   { l: 'Billing tafovut', n: 8, s: { i: 0 }, dir: -1 },
 ]
 
+// PDF dinamikalari (Dinamika / R-Dinamika) uchun standart to'plam
+export const PDF_SPEC = { sect: SECT, rings: RINGS, pulse: PULSE, heat: HEAT, empty: "Hali dinamika PDF'i yuklanmagan" }
+
 const pnum = (p) => { if (p === null || p === undefined) return null; if (typeof p === 'number') return p; const m = String(p).match(/-?\d+(?:[.,]\d+)?/); return m ? +m[0].replace(',', '.') : null }
 const r1 = (x) => Math.round(x * 10) / 10
 const nn = (x) => (x === undefined ? null : x)
@@ -190,9 +193,9 @@ function Pulse({ d, p, i, go }) {
     </button>)
 }
 
-function Heat({ d, setRegion }) {
-  const rows = d.rank?.[1] || []
-  const cols = HEAT.map((h) => {
+function Heat({ d, setRegion, heat }) {
+  const rows = d.rank?.[1] || Object.values(d.rank || {})[0] || []
+  const cols = heat.filter((h) => d.pages[h.n]).map((h) => {
     const byName = {}
     for (const r of d.rank?.[h.n] || []) byName[r.name] = rval(r, h.s)
     const vs = Object.values(byName).filter((x) => x !== null)
@@ -308,8 +311,11 @@ function Section({ d, S, no, unitName }) {
 
 // url — /rdash (R-Dinamika, viloyatlar) yoki /rdash/tuman (Dinamika, Qashqadaryo tumanlari)
 // mine — «Jami» tanlanganda reyting va xaritada ajratib ko'rsatiladigan hudud (R-Dinamikada Qashqadaryo HETK)
-export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respublika', unit = 'Viloyatlar', title = 'Dinamika', mine = '' }) {
+// spec — jadvallar, halqalar, asosiy ko'rsatkichlar va issiqlik xaritasi to'plami (standart: PDF dinamikasi; CAS Dinamika o'zinikini beradi).
+// Javobda «unit» bo'lsa (masalan tuman tanlanganda «Brigadalar») — o'sha ishlatiladi.
+export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respublika', unit: unit0 = 'Viloyatlar', title = 'Dinamika', mine = '', spec = PDF_SPEC }) {
   const toast = useToast()
+  const { rings: RINGS_, pulse: PULSE_, heat: HEAT_ } = spec
   const [q, setQ] = useState({ mode: 'kun', region: region0, date_from: '', date_to: '', months: '' })
   const [d, setD] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -331,14 +337,14 @@ export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respub
   // qaysi jadval ko'rinib turibdi — tezkor o'tish tugmasi yonib turadi
   useEffect(() => {
     if (!d || d.empty || typeof IntersectionObserver === 'undefined') return undefined
-    const els = [document.getElementById('rd-top'), ...SECT.map((s) => document.getElementById(`rd-s${s.n}`))].filter(Boolean)
+    const els = [document.getElementById('rd-top'), ...spec.sect.map((s) => document.getElementById(`rd-s${s.n}`))].filter(Boolean)
     const io = new IntersectionObserver((es) => {
       const v = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
       if (v) setAct(+(v.target.dataset.n || 0))
     }, { rootMargin: '-30% 0px -60% 0px' })
     els.forEach((e) => io.observe(e))
     return () => io.disconnect()
-  }, [d, play])
+  }, [d, play, spec])
   // pastga tushganda (telefonda) buyruq paneli yashirinadi, faqat jadvallar tugmalari qoladi
   useEffect(() => {
     let raf = 0
@@ -346,9 +352,12 @@ export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respub
     window.addEventListener('scroll', on, { passive: true })
     return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(raf) }
   }, [])
-  const total = useMemo(() => (d && !d.empty ? SECT.reduce((a, s) => a + (d.pages[s.n]?.labels?.length || 0), 0) : 0), [d])
+  // faqat javobda bor jadvallar (CAS: ruxsat berilganlari); PDF'da yo'q jadval bo'limi ham ko'rsatiladi
+  const SECT_ = useMemo(() => (spec.only && d?.pages ? spec.sect.filter((s) => d.pages[s.n]) : spec.sect), [spec, d])
+  const unit = d?.unit || unit0
+  const total = useMemo(() => (d && !d.empty ? SECT_.reduce((a, s) => a + (d.pages[s.n]?.labels?.length || 0), 0) : 0), [d, SECT_])
   if (!d) return busy ? <Spinner /> : null
-  if (d.empty) return <div className="card pad"><Empty icon={LayoutDashboard}>Hali dinamika PDF'i yuklanmagan</Empty></div>
+  if (d.empty) return <div className="card pad"><Empty icon={LayoutDashboard}>{spec.empty}</Empty></div>
   const span = rng.a && rng.b ? days(rng.a, rng.b) : 0
   const spanOk = span >= 7 && span <= 30
   const setQ2 = (x) => { setPer(false); setQ({ ...q, ...x }) }
@@ -403,7 +412,7 @@ export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respub
           </div>))}
         <nav className="rd-jump">
           <button type="button" className={act === 0 ? 'on' : ''} onClick={() => go(0)}><Activity size={14} />Umumiy holat</button>
-          {SECT.map((s, i) => (
+          {SECT_.map((s, i) => (
             <button key={s.n} type="button" style={{ '--sc': s.c }} className={act === s.n ? 'on' : ''} onClick={() => go(s.n)}><i>{i + 1}</i>{s.short}</button>))}
         </nav>
       </div>
@@ -413,19 +422,19 @@ export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respub
       <div className="rd-top" id="rd-top" data-n="0">
         <div className="rd-hero2">
           <div className="rh-head"><b>Umumiy holat</b><span>{regName} · {d.mode === 'oy' ? 'oylik' : 'kunlik'} · {perLabel}</span>
-            <em className="rd-cnt"><Sparkles size={13} />7 jadval · {total} ko'rsatkich</em></div>
-          <div className="rd-rings">{RINGS.map((r, i) => <Ring key={r.l} d={d} r={r} i={i} />)}</div>
+            <em className="rd-cnt"><Sparkles size={13} />{SECT_.length} jadval · {total} ko'rsatkich</em></div>
+          <div className="rd-rings">{RINGS_.map((r, i) => <Ring key={r.l} d={d} r={r} i={i} />)}</div>
         </div>
-        <div className="rd-pulses">{PULSE.map((p, i) => <Pulse key={p.l} d={d} p={p} i={i} go={go} />)}</div>
+        <div className="rd-pulses">{PULSE_.map((p, i) => <Pulse key={p.l} d={d} p={p} i={i} go={go} />)}</div>
       </div>
 
-      {(d.rank?.[1] || []).length > 1 && (
+      {(d.rank?.[1] || Object.values(d.rank || {})[0] || []).length > 1 && (
         <div className="card rd-heatc">
           <h4><Grid3x3 size={16} />{unit} kesimida asosiy ko'rsatkichlar <small className="mut">· {dmy(last?.date)} holatiga</small></h4>
-          <Heat d={d} setRegion={setRegion} />
+          <Heat d={d} setRegion={setRegion} heat={HEAT_} />
         </div>)}
 
       <div className="rd-hint"><MousePointerClick size={15} />Istalgan ko'rsatkich kartochkasini bossangiz, o'sha bo'limdagi grafik va reyting shu ko'rsatkich bo'yicha qayta chiziladi.</div>
-      {SECT.map((S, i) => <Section key={S.n} d={d} S={S} no={i + 1} unitName={unit} />)}
+      {SECT_.map((S, i) => <Section key={S.n} d={d} S={S} no={i + 1} unitName={unit} />)}
     </div>)
 }

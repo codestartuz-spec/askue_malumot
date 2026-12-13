@@ -97,6 +97,7 @@ export default function MapPage() {
   const [stats, setStats] = useState(null)
   const [counts, setCounts] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [applying, setApplying] = useState(false)
   const [q, setQ] = useState('')
   const dq = useDebounced(q, 300)
   const [found, setFound] = useState([])
@@ -107,9 +108,11 @@ export default function MapPage() {
   const brigs = useMemo(() => (boot.brigades || []).filter((b) => !esp || String(b.esp_id) === esp), [boot, esp])
   filt.current = { esp, brig, metric, kinds: [...kinds].join(','), status: [...status].join(',') }
 
-  const load = useCallback(() => {
+  const load = useCallback((fresh) => {
     const m = map.current
     if (!m) return
+    // filtr o'zgarganda eski (filtrsiz) belgilar darhol olib tashlanadi — javob kelguncha ular ko'rinib turmasin
+    if (fresh) { group.current?.clearLayers(); setInfo(null); setApplying(true) }
     const b = m.getBounds().pad(0.2)
     const f = filt.current
     const id = ++reqRef.current
@@ -144,9 +147,9 @@ export default function MapPage() {
           mk.bindPopup(html, { className: 'map-pop', maxWidth: 340, autoPanPadding: [30, 30] })
           g.addLayer(mk)
         })
-        setBusy(false)
+        setBusy(false); setApplying(false)
       })
-      .catch((e) => { if (e.name !== 'AbortError') { setBusy(false); toast(e.message, 'err') } })
+      .catch((e) => { if (e.name !== 'AbortError' && id === reqRef.current) { setBusy(false); setApplying(false); toast(e.message, 'err') } })
   }, [])
 
   // xaritani yaratish
@@ -193,7 +196,8 @@ export default function MapPage() {
 
   // filtr o'zgarsa qayta yuklash
   const key = `${esp}|${brig}|${metric}|${[...kinds].join()}|${[...status].join()}`
-  useEffect(() => { load() }, [key])
+  const firstKey = useRef(true)
+  useEffect(() => { if (firstKey.current) { firstKey.current = false; return } load(true) }, [key])
   const firstFit = useRef(true)
   useEffect(() => {
     api.get(`/map/counts${qs({ esp_id: esp, brigade_id: brig })}`).then(setCounts).catch(() => {})
@@ -240,6 +244,7 @@ export default function MapPage() {
   return (
     <div className="map-page">
       <div ref={mapEl} className="map-el" />
+      {applying && <div className="map-applying" role="status"><i className="map-spin" />Filtr qo'llanmoqda…</div>}
       <button className="map-fab" onClick={() => setPanel(!panel)} title="Filtr">{panel ? <X size={20} /> : <SlidersHorizontal size={20} />}</button>
       <div className="map-layers">
         <Layers size={16} />
@@ -302,6 +307,7 @@ export default function MapPage() {
               <button className="lnk" onClick={clearAll}><FilterX size={13} />Tozalash</button>
             </div>)}
           <div className="mp-info">
+            {applying && <div><Info size={14} />Filtr bo'yicha ma'lumot yuklanmoqda…</div>}
             {info && <div><Info size={14} />Ko'rinishda: <b>{num(info.meters)}</b> hisoblagich, <b>{num(info.trs)}</b> konsentrator{info.mode === 'clusters' ? ' (guruhlangan — yaqinlashtiring)' : ''}</div>}
             {cov && <div className="mut">Koordinatasi kiritilgan: hisoblagich {num(cov.meters_geo)} / {num(cov.meters)}, konsentrator {num(cov.trs_geo)} / {num(cov.trs)}</div>}
           </div>

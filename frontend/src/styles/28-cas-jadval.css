@@ -21,3 +21,17 @@
   .cas-all .head-card .filter select{width:auto;flex:1 1 0;min-width:0}
   .cas-all .pt-card .tbl-scroll{margin:0 8px 10px}
 }
+/* Xarita: filtr qo'llanayotganda (eski belgilar olib tashlangan) */
+.map-applying{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:500;display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:14px;
+  background:rgba(255,255,255,.96);box-shadow:0 10px 30px rgba(8,26,54,.18);font-weight:700;color:#0b2a6b;pointer-events:none}
+.map-spin{width:18px;height:18px;border-radius:50%;border:3px solid #cfe0ff;border-top-color:#1d6fff;animation:spin .8s linear infinite}
+/* Ichki tablar (CAS dinamika → Dashboard | Jadval | …, Aloqa operatorlari, Kunlik topshiriq) — tabletka ko'rinishida */
+.tabs.tabs-sub{border:0;background:transparent;box-shadow:none;padding:0;gap:6px;margin:-2px 0 14px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.tabs.tabs-sub::-webkit-scrollbar{display:none}
+.tabs.tabs-sub .tab{flex:none;border:1px solid #d6e0ee;background:#fff;border-radius:999px;padding:7px 14px;margin:0;font-size:13.5px;gap:7px;color:#33425b;box-shadow:0 1px 2px rgba(8,26,54,.06)}
+.tabs.tabs-sub .tab::after,.tabs.tabs-sub .tab::before{display:none}
+.tabs.tabs-sub .tab:hover{border-color:#1d6fff;color:#0b4bd1}
+.tabs.tabs-sub .tab.on{background:linear-gradient(135deg,#0b2a6b,#1d6fff);border-color:transparent;color:#fff}
+.tabs.tabs-sub .tab.on svg{color:#fff}
+.tabs.tabs-sub .tab-glow{display:none}
+@media (max-width:760px){.tabs.tabs-sub .tab{padding:6px 11px;font-size:12.5px}.tabs.tabs-sub .tab span{display:inline}}

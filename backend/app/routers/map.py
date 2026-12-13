@@ -1,5 +1,7 @@
+import time
+
 from fastapi import APIRouter, Depends
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -63,6 +65,47 @@ def _tr_where(status, metric, esp_id, brigade_id, bbox, esps=None):
     return " AND ".join(conds), p
 
 
+# Uzoq masshtabda (zoom <= GRID_ZOOM) butun hudud bo'yicha guruhlar bir marta hisoblanib, xotirada saqlanadi:
+# xaritani surish/kattalashtirish va filtrni qayta tanlash bazani qayta skanerlamaydi. Yangi fayl yuklansa (jobs) yoki
+# GRID_TTL o'tsa — qayta hisoblanadi.
+GRID_ZOOM = 12
+GRID_TTL = 120
+GRID_MAX = 48
+_GRID: dict = {}
+
+
+def _stamp(db) -> int:
+    return int(db.execute(text("SELECT COALESCE(MAX(id), 0) FROM jobs WHERE status='done'")).scalar() or 0)
+
+
+def _cells(db, mw, mp, tw, tp, step) -> list[tuple]:
+    """Tarmoq (grid) kataklari: (tur, soni, lat, lon, aloqasiz, obxodsiz, bitta bo'lsa — uning kaliti)."""
+    cells = []
+    if mw:
+        cells += [("m", int(r["c"]), r["la"], r["lo"], int(r["bad"] or 0), int(r["nn"] or 0), r["k"]) for r in db.execute(text(
+            f"SELECT FLOOR(m.lat/{step}) gy, FLOOR(m.lon/{step}) gx, COUNT(*) c, AVG(m.lat) la, AVG(m.lon) lo, "
+            f"SUM(m.bucket>=3) bad, SUM(m.bucket=0) nn, MIN(m.meter_no) k FROM meters m WHERE {mw} GROUP BY gy, gx"), mp).mappings()]
+    if tw:
+        cells += [("t", int(r["c"]), r["la"], r["lo"], int(r["bad"] or 0), 0, r["k"]) for r in db.execute(text(
+            f"SELECT FLOOR(t.lat/{step}) gy, FLOOR(t.lon/{step}) gx, COUNT(*) c, AVG(t.lat) la, AVG(t.lon) lo, "
+            f"SUM(t.state=2) bad, MIN(t.id) k FROM trs t WHERE {tw} GROUP BY gy, gx"), tp).mappings()]
+    return cells
+
+
+def _grid(db, key, mw, mp, tw, tp, step):
+    now = time.monotonic()
+    stamp = _stamp(db)
+    hit = _GRID.get(key)
+    if hit and hit[0] > now - GRID_TTL and hit[1] == stamp:
+        return hit[2]
+    cells = _cells(db, mw, mp, tw, tp, step)
+    if len(_GRID) >= GRID_MAX:
+        for k in sorted(_GRID, key=lambda x: _GRID[x][0])[:GRID_MAX // 4]:
+            _GRID.pop(k, None)
+    _GRID[key] = (now, stamp, cells)
+    return cells
+
+
 def _csv(v: str | None) -> list[str]:
     return [x for x in (v or "").split(",") if x]
 
@@ -81,8 +124,20 @@ def points(kinds: str = "aholi,ulgurji,balans,tr", status: str = "", metric: str
     want_t = metric not in METER_SPEC and "tr" in ks and (has_t or not sts)
     mw, mp = _meter_where(ks, sts, metric, esp_id, brigade_id, bbox, esps) if want_m else (None, {})
     tw, tp = _tr_where(sts, metric, esp_id, brigade_id, bbox, esps) if want_t else (None, {})
-    n_m = db.execute(text(f"SELECT COUNT(*) FROM meters m WHERE {mw}"), mp).scalar() if mw else 0
-    n_t = db.execute(text(f"SELECT COUNT(*) FROM trs t WHERE {tw}"), tp).scalar() if tw else 0
+    step = 360.0 / (2 ** max(int(zoom), 1)) * 0.34
+    cells = None
+    if int(zoom) <= GRID_ZOOM:
+        nb = (None, None, None, None)
+        mw0, mp0 = _meter_where(ks, sts, metric, esp_id, brigade_id, nb, esps) if want_m else (None, {})
+        tw0, tp0 = _tr_where(sts, metric, esp_id, brigade_id, nb, esps) if want_t else (None, {})
+        key = (int(zoom), mw0, tw0, tuple(sorted(mp0.items())), tuple(sorted(tp0.items())), tuple(esps) if esps else None)
+        inb = (lambda la, lo: s <= la <= n and w <= lo <= e) if None not in bbox else (lambda la, lo: True)
+        cells = [c for c in _grid(db, key, mw0, mp0, tw0, tp0, step) if inb(c[2], c[3])]
+        n_m = sum(c[1] for c in cells if c[0] == "m")
+        n_t = sum(c[1] for c in cells if c[0] == "t")
+    else:
+        n_m = db.execute(text(f"SELECT COUNT(*) FROM meters m WHERE {mw}"), mp).scalar() if mw else 0
+        n_t = db.execute(text(f"SELECT COUNT(*) FROM trs t WHERE {tw}"), tp).scalar() if tw else 0
     out = {"meters": n_m, "trs": n_t, "points": [], "clusters": []}
 
     if n_m + n_t <= POINT_LIMIT:
@@ -111,32 +166,20 @@ def points(kinds: str = "aholi,ulgurji,balans,tr", status: str = "", metric: str
                     "sub": r["substation"], "feeder": r["feeder"], "st": r["state"], "obx": r["obx_level"],
                     "lv": r["lv"], "off3": bool(r["offline3"]), "att": bool(r["attached"]), "esp": r["esp"],
                     "brig": r["brig"], "mc": r["mc"], "mout": r["mout"]})
+        out["meters"] = sum(p["t"] == "m" for p in out["points"])      # aniq son (guruhlar soni taxminiy bo'lishi mumkin)
+        out["trs"] = len(out["points"]) - out["meters"]
         return out
 
     # Ko'p nuqta: tarmoq (grid) bo'yicha jamlash
     out["mode"] = "clusters"
-    step = 360.0 / (2 ** max(int(zoom), 1)) * 0.34
     singles_m, singles_t = [], []
-    if mw:
-        for r in db.execute(text(
-                f"SELECT FLOOR(m.lat/{step}) gy, FLOOR(m.lon/{step}) gx, COUNT(*) c, AVG(m.lat) la, AVG(m.lon) lo, "
-                f"SUM(m.bucket>=3) bad, SUM(m.bucket=0) nn, MIN(m.meter_no) k FROM meters m WHERE {mw} "
-                "GROUP BY gy, gx"), mp).mappings():
-            if r["c"] == 1:
-                singles_m.append(r["k"])
-            else:
-                out["clusters"].append({"t": "m", "n": int(r["c"]), "la": r["la"], "lo": r["lo"],
-                                        "bad": int(r["bad"] or 0), "nn": int(r["nn"] or 0)})
-    if tw:
-        for r in db.execute(text(
-                f"SELECT FLOOR(t.lat/{step}) gy, FLOOR(t.lon/{step}) gx, COUNT(*) c, AVG(t.lat) la, AVG(t.lon) lo, "
-                f"SUM(t.state=2) bad, MIN(t.id) k FROM trs t WHERE {tw} GROUP BY gy, gx"), tp).mappings():
-            if r["c"] == 1:
-                singles_t.append(r["k"])
-            else:
-                out["clusters"].append({"t": "t", "n": int(r["c"]), "la": r["la"], "lo": r["lo"],
-                                        "bad": int(r["bad"] or 0), "nn": 0})
-    from sqlalchemy import bindparam
+    if cells is None:
+        cells = _cells(db, mw, mp, tw, tp, step)
+    for t, c, la, lo, bad, nn, k in cells:
+        if c == 1:
+            (singles_m if t == "m" else singles_t).append(k)
+        else:
+            out["clusters"].append({"t": t, "n": c, "la": la, "lo": lo, "bad": bad, "nn": nn})
     if singles_m:
         singles_m = singles_m[:1500]
         for r in db.execute(text(
