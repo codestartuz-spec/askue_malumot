@@ -1,6 +1,7 @@
 """Ro'yxatdan o'tish arizasi: Telegram'da raqamni tasdiqlash, ariza, tasdiqlash/rad etish, vaqtinchalik parol,
 foydalanish shartlari (versiya, qayta tasdiqlash, jurnal), Tuman muhandisi roli va bot guruhlari."""
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -29,16 +30,27 @@ def _did(client, admin, coato):
     return next(d["id"] for d in items if any(k["source"] == "coato" and k["key"] == coato for k in d["keys"]))
 
 
-def _verify(client, phone, cid, tg_phone=None, uid=None):
+def _code(sent, cid):
+    """Bot shu chatga yuborgan oxirgi tasdiqlash kodi."""
+    msg = [m for c, k, m in sent if c == cid and k == "text" and "Tasdiqlash kodi" in m][-1]
+    return re.search(r"<code>(\d{5})</code>", msg).group(1)
+
+
+def _verify(client, phone, cid, tg_phone=None, uid=None, sent=None, enter=True):
     r = client.post("/api/reg/verify", json={"phone": phone})
     assert r.status_code == 200, r.text
     tok = r.json()["token"]
     assert r.json()["link"].endswith(f"?start=reg_{tok}")
-    assert client.get(f"/api/reg/verify/{tok}").json()["state"] == "wait"
-    frm = {"id": uid or int(cid), "first_name": "Ali"}
-    R.bot_start(cid, frm, tok)
-    assert client.get(f"/api/reg/verify/{tok}").json()["state"] == "opened"
-    R.bot_contact(cid, frm, {"user_id": frm["id"], "phone_number": (tg_phone or phone).lstrip("+")})
+    if not r.json()["direct"]:
+        assert client.get(f"/api/reg/verify/{tok}").json()["state"] == "wait"
+        frm = {"id": uid or int(cid), "first_name": "Ali"}
+        R.bot_start(cid, frm, tok)
+        assert client.get(f"/api/reg/verify/{tok}").json()["state"] == "opened"
+        R.bot_contact(cid, frm, {"user_id": frm["id"], "phone_number": (tg_phone or phone).lstrip("+")})
+    st = client.get(f"/api/reg/verify/{tok}").json()
+    if enter and st["state"] == "code" and sent is not None:
+        r = client.post(f"/api/reg/verify/{tok}/code", json={"code": _code(sent, cid)})
+        assert r.status_code == 200 and r.json()["state"] == "ok", r.text
     return tok
 
 
@@ -51,16 +63,25 @@ def _apply(client, tok, did, **kw):
 def test_registration_flow(client, admin, make_user, fake_tg, bot):
     did = _did(client, admin, "10233")
     # telefon mos kelmasa — tasdiqlanmaydi
-    tok = _verify(client, PH, "700001", tg_phone="+998909999999")
+    tok = _verify(client, PH, "700001", tg_phone="+998909999999", sent=fake_tg)
     st = client.get(f"/api/reg/verify/{tok}").json()
     assert st["state"] == "mismatch" and "99" in st["tg_phone"]
     assert _apply(client, tok, did).status_code == 400
     # boshqa odamning kontakti qabul qilinmaydi
     tok = _verify(client, PH, "700001", uid=1)
     R.bot_contact("700001", {"id": 700001}, {"user_id": 5, "phone_number": PH})
-    # o'z raqami — tasdiqlandi
-    tok = _verify(client, PH, "700001")
-    assert client.get(f"/api/reg/verify/{tok}").json()["state"] == "ok"
+    # o'z raqami — bot 5 xonali kod yuboradi; noto'g'ri kod — urinish kamayadi
+    tok = _verify(client, PH, "700001", sent=fake_tg, enter=False)
+    st = client.get(f"/api/reg/verify/{tok}").json()
+    assert st["state"] == "code" and st["tries_left"] == 5 and st["resend_in"] > 0
+    good = _code(fake_tg, "700001")
+    bad = "00000" if good != "00000" else "11111"
+    r = client.post(f"/api/reg/verify/{tok}/code", json={"code": bad})
+    assert r.status_code == 400 and "4 ta urinish" in r.text
+    assert client.post(f"/api/reg/verify/{tok}/resend").status_code == 429                    # 60 soniya o'tmagan
+    r = client.post(f"/api/reg/verify/{tok}/code", json={"code": good})
+    assert r.status_code == 200 and r.json()["state"] == "ok"
+    assert any(c == "700001" and "tasdiqlandi" in m for c, k, m in fake_tg)
     assert _apply(client, tok, did, agree=False).status_code == 400              # «Tanishdim»siz — qabul qilinmaydi
     assert _apply(client, tok, did, phone="+998901112244").status_code == 400    # raqam o'zgargan
     r = _apply(client, tok, did)
@@ -68,7 +89,7 @@ def test_registration_flow(client, admin, make_user, fake_tg, bot):
     aid = r.json()["id"]
     # takroriy ariza (shu telefon / tabel) — qabul qilinmaydi
     assert client.post("/api/reg/verify", json={"phone": PH}).status_code == 400
-    tok2 = _verify(client, "+998901112255", "700002")
+    tok2 = _verify(client, "+998901112255", "700002", sent=fake_tg)
     assert _apply(client, tok2, did, phone="+998901112255").status_code == 400    # tabel band
     # Arizalar: ruxsatsiz — 403; users.apply li admin — hammasini ko'radi
     _n, h0 = make_user(["zv.view"])
@@ -132,14 +153,14 @@ def test_registration_flow(client, admin, make_user, fake_tg, bot):
     assert places == {(1, "ariza"), (3, "kirish")}
     assert all(p["username"] != "10301_avk" for p in jr["pending"])
     # rad etish: sabab majburiy, natija botga; rad etilgan qayta ariza bera oladi
-    tok3 = _verify(client, "+998901112266", "700003")
+    tok3 = _verify(client, "+998901112266", "700003", sent=fake_tg)
     aid3 = _apply(client, tok3, did, phone="+998901112266", tabel="10302", full_name="Karimov Bobur", terms_version=3).json()["id"]
     assert client.post(f"/api/reg/apps/{aid3}/reject", json={"reason": ""}, headers=ha).status_code == 400
     fake_tg.clear()
     r = client.post(f"/api/reg/apps/{aid3}/reject", json={"reason": "Tabel noto'g'ri"}, headers=ha)
     assert r.status_code == 200 and r.json()["app"]["status"] == "rejected"
     assert any(c == "700003" and "rad etildi" in m for c, k, m in fake_tg)
-    tok4 = _verify(client, "+998901112266", "700003")
+    tok4 = _verify(client, "+998901112266", "700003", sent=fake_tg)
     assert _apply(client, tok4, did, phone="+998901112266", tabel="10302", full_name="Karimov Bobur", terms_version=3).status_code == 200
 
 
@@ -174,3 +195,37 @@ def test_bot_groups(client, admin, make_user, fake_tg, bot):
     g = client.get("/api/tgbot/groups", headers=h).json()
     assert next(x for x in g if x["id"] == gid)["members"] == 2
     assert client.delete(f"/api/tgbot/groups/{gid}", headers=h).status_code == 200
+
+
+def test_reg_code_direct_resend_and_limits(client, fake_tg, bot):
+    ph = "+998901117788"
+    with engine.begin() as c:                      # raqami botda avval tasdiqlangan foydalanuvchi
+        c.execute(text("DELETE FROM tg_users WHERE chat_id='700077'"))
+        c.execute(text("INSERT INTO tg_users (chat_id,name,username,last_seen,phone,blocked) VALUES ('700077','Ali',NULL,:t,:p,0)"),
+                  {"t": datetime.now(), "p": ph})
+    r = client.post("/api/reg/verify", json={"phone": ph}).json()
+    assert r["direct"] is True                     # botni ochmasdan kod darhol yuborildi
+    tok = r["token"]
+    st = client.get(f"/api/reg/verify/{tok}").json()
+    assert st["state"] == "code" and st["code_len"] == 5
+    first = _code(fake_tg, "700077")
+    # 5 ta noto'g'ri urinish — kod bekor bo'ladi, to'g'ri kod ham endi o'tmaydi
+    bad = "00000" if first != "00000" else "11111"
+    for _ in range(5):
+        assert client.post(f"/api/reg/verify/{tok}/code", json={"code": bad}).status_code == 400
+    assert client.get(f"/api/reg/verify/{tok}").json()["state"] == "code_expired"
+    assert client.post(f"/api/reg/verify/{tok}/code", json={"code": first}).status_code == 400
+    # 60 soniyadan keyin qayta yuborish — yangi kod ishlaydi
+    with engine.begin() as c:
+        c.execute(text("UPDATE reg_apps SET code_at=:t WHERE token=:k"), {"t": datetime.now() - timedelta(seconds=61), "k": tok})
+    assert client.post(f"/api/reg/verify/{tok}/resend").json()["state"] == "code"
+    new = _code(fake_tg, "700077")
+    # muddati o'tgan kod (5 daqiqa) qabul qilinmaydi
+    with engine.begin() as c:
+        c.execute(text("UPDATE reg_apps SET code_at=:t WHERE token=:k"), {"t": datetime.now() - timedelta(minutes=6), "k": tok})
+    assert client.post(f"/api/reg/verify/{tok}/code", json={"code": new}).status_code == 400
+    with engine.begin() as c:
+        c.execute(text("UPDATE reg_apps SET code_at=:t WHERE token=:k"), {"t": datetime.now(), "k": tok})
+    assert client.post(f"/api/reg/verify/{tok}/code", json={"code": new}).json()["state"] == "ok"
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM tg_users WHERE chat_id='700077'"))

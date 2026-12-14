@@ -13,7 +13,8 @@ ROUTERS = (ag, appsettings, audit, auth, botusers, brigades, devices, drill, dyn
            register, reports, republic, system, telegram, terms, uploads, users)
 PUBLIC = {("POST", "/api/auth/login"), ("POST", "/api/auth/ping"), ("POST", "/api/auth/forgot"),
           ("POST", "/api/auth/reset"), ("GET", "/api/reg/meta"), ("POST", "/api/reg/verify"),
-          ("GET", "/api/reg/verify/{token}"), ("POST", "/api/reg/apply")}
+          ("GET", "/api/reg/verify/{token}"), ("POST", "/api/reg/verify/{token}/code"),
+          ("POST", "/api/reg/verify/{token}/resend"), ("POST", "/api/reg/apply")}
 FRONT = Path(__file__).resolve().parents[2] / "frontend" / "src"
 
 

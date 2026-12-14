@@ -59,6 +59,29 @@ def verify_state(token: str, db: Session = Depends(get_db)):
     return R.verify_state(db, token)
 
 
+class CodeIn(BaseModel):
+    code: str
+
+
+@router.post("/verify/{token}/code")
+def verify_code(token: str, body: CodeIn, db: Session = Depends(get_db)):
+    """Bot yuborgan 5 xonali kod. Bitta kodga 5 urinish, bitta tasdiqlashga ko'pi bilan 6 kod (qayta yuborish 60 s),
+    tasdiqlash boshlash esa IP/raqam bo'yicha cheklangan — kodni tanlab topib bo'lmaydi."""
+    ok, msg = R.check_code(db, token, body.code)
+    db.commit()
+    if not ok:
+        raise HTTPException(400, msg)
+    return R.verify_state(db, token)
+
+
+@router.post("/verify/{token}/resend")
+def resend_code(token: str, request: Request, db: Session = Depends(get_db)):
+    _limit(request, token[:40] or "x", "regsend")
+    R.resend_code(db, token)
+    db.commit()
+    return R.verify_state(db, token)
+
+
 class ApplyIn(BaseModel):
     token: str
     full_name: str

@@ -1,8 +1,12 @@
 """Ro'yxatdan o'tish arizalari (tuman xodimlari): telefonni Telegram bot orqali tasdiqlash, ariza, ko'rib chiqish.
 
-Jarayon: forma → «Telegramda tasdiqlash» (draft ariza + bir martalik havola t.me/<bot>?start=reg_<token>) → botda
-«Raqamni yuborish» (Telegram faqat egasining o'z raqamini yuboradi) → raqam formadagi bilan solishtiriladi → ariza
+Jarayon: forma → «Kod olish» (draft ariza + bir martalik havola t.me/<bot>?start=reg_<token>) → botda «Start» va
+«Raqamni yuborish» (Telegram faqat egasining o'z raqamini yuboradi) → raqam formadagi bilan mos kelsa bot 5 xonali kod
+yuboradi → xodim kodni formaga kiritadi (5 daqiqa, 5 urinish, 60 soniyadan keyin qayta yuborish). Raqami botda avval
+tasdiqlangan bo'lsa (tg_users.phone), kod darhol yuboriladi — botni ochish shart emas. → ariza
 yuboriladi (shartlar bilan tanishdim — majburiy) → «Arizalar» sahifasida tasdiqlanadi (login/parol botga) yoki rad etiladi."""
+import hashlib
+import hmac
 import html
 import json
 import re
@@ -13,6 +17,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import engine
 from ..models import District, RegApp, TermsLog, User, UserDistrict
 from ..perms import ROLES, TUMAN_ROLES
@@ -21,6 +26,11 @@ from . import telegram as tg
 from . import terms as T
 
 TOKEN_TTL = timedelta(hours=2)          # tasdiqlash havolasi amal qilish muddati
+CODE_LEN = 5                            # bot yuboradigan tasdiqlash kodi
+CODE_TTL = timedelta(minutes=5)
+CODE_TRIES = 5                          # noto'g'ri kiritishlar soni — so'ng kod bekor bo'ladi
+RESEND_SEC = 60                         # «Kodni qayta yuborish» oralig'i
+MAX_SENDS = 6                           # bitta tasdiqlashda jami yuboriladigan kodlar
 DRAFT_KEEP = timedelta(days=2)
 STATUS = {"new": "Ko'rib chiqilmoqda", "approved": "Tasdiqlangan", "rejected": "Rad etilgan"}
 
@@ -120,6 +130,28 @@ def meta(db: Session) -> dict:
             "terms": T.public(db), "bot_username": bot}
 
 
+# ----------------------------------------------------------------------------- tasdiqlash kodi
+def _hash(token: str, code: str) -> str:
+    return hmac.new(settings.secret_key.encode(), f"reg|{token}|{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def _new_code(token: str) -> tuple[str, str]:
+    code = "".join(secrets.choice("0123456789") for _ in range(CODE_LEN))
+    return code, _hash(token, code)
+
+
+def _code_msg(code: str) -> str:
+    return (f"🔐 <b>Tasdiqlash kodi: <code>{code}</code></b>\n\n"
+            "Bu kodni ro'yxatdan o'tish formasidagi <b>«Tasdiqlash kodi»</b> katagiga kiriting.\n"
+            f"Kod {int(CODE_TTL.total_seconds() // 60)} daqiqa amal qiladi. Kodni hech kimga bermang.")
+
+
+def _set_code(a: RegApp) -> str:
+    code, h = _new_code(a.token)
+    a.code_hash, a.code_at, a.code_tries, a.code_sends = h, datetime.now(), 0, (a.code_sends or 0) + 1
+    return code
+
+
 def verify_start(db: Session, phone: str, ip: str) -> dict:
     ph = norm_phone(phone)
     if not ph:
@@ -130,7 +162,20 @@ def verify_start(db: Session, phone: str, ip: str) -> dict:
     a = RegApp(token=secrets.token_urlsafe(18), status="draft", phone=ph, ip=(ip or "")[:64], created_at=datetime.now())
     db.add(a)
     db.flush()
-    return {"token": a.token, "bot": bot, "link": f"https://t.me/{bot}?start=reg_{a.token}"}
+    out = {"token": a.token, "bot": bot, "link": f"https://t.me/{bot}?start=reg_{a.token}", "direct": False}
+    # Raqami botda avval «Raqamni yuborish» orqali tasdiqlangan bo'lsa — kod darhol shu chatga yuboriladi
+    tu = db.execute(text("SELECT chat_id, name, username FROM tg_users WHERE phone=:p AND blocked=0 "
+                         "ORDER BY last_seen DESC LIMIT 1"), {"p": ph}).mappings().first()
+    if tu:
+        code = _set_code(a)
+        if not _send(tu["chat_id"], _code_msg(code), reply_markup=REMOVE_KB):
+            a.chat_id, a.tg_name, a.tg_username = tu["chat_id"], (tu["name"] or "")[:200], tu["username"]
+            a.phone_ok_at, a.tg_phone = datetime.now(), ph
+            out["direct"] = True
+        else:
+            a.code_hash, a.code_at, a.code_sends = None, None, 0
+        db.flush()
+    return out
 
 
 def _draft(db: Session, token: str) -> RegApp:
@@ -140,18 +185,69 @@ def _draft(db: Session, token: str) -> RegApp:
     return a
 
 
+def _code_live(a: RegApp) -> bool:
+    return bool(a.code_hash and a.code_at and datetime.now() - a.code_at <= CODE_TTL and (a.code_tries or 0) < CODE_TRIES)
+
+
 def verify_state(db: Session, token: str) -> dict:
     a = _draft(db, token)
+    now = datetime.now()
     if a.verified_at:
         st = "ok"
     elif a.mismatch:
         st = "mismatch"
-    elif datetime.now() - a.created_at > TOKEN_TTL:
+    elif now - a.created_at > TOKEN_TTL:
         st = "expired"
+    elif a.phone_ok_at:
+        st = "code" if _code_live(a) else "code_expired"
     else:
         st = "opened" if a.chat_id else "wait"
-    return {"state": st, "phone": a.phone, "tg_name": a.tg_name, "tg_username": a.tg_username or "",
-            "tg_phone": mask_phone(a.tg_phone) if a.mismatch else ""}
+    out = {"state": st, "phone": a.phone, "tg_name": a.tg_name, "tg_username": a.tg_username or "",
+           "tg_phone": mask_phone(a.tg_phone) if a.mismatch else ""}
+    if st in ("code", "code_expired"):
+        age = (now - a.code_at).total_seconds() if a.code_at else 10 ** 6
+        out |= {"code_len": CODE_LEN, "resend_in": max(0, int(RESEND_SEC - age)),
+                "code_left": max(0, int(CODE_TTL.total_seconds() - age)), "tries_left": max(0, CODE_TRIES - (a.code_tries or 0)),
+                "can_resend": (a.code_sends or 0) < MAX_SENDS}
+    return out
+
+
+def check_code(db: Session, token: str, code: str) -> tuple[bool, str]:
+    """(to'g'ri, xabar). Noto'g'ri urinish ham saqlanadi — chaqiruvchi commit qiladi."""
+    a = _draft(db, token)
+    if a.verified_at:
+        return True, ""
+    if not a.phone_ok_at or datetime.now() - a.created_at > TOKEN_TTL:
+        raise HTTPException(400, "Avval botda «📱 Raqamni yuborish» tugmasini bosing")
+    if not _code_live(a):
+        raise HTTPException(400, "Kodning muddati tugagan yoki urinishlar tugadi — «Kodni qayta yuborish» tugmasini bosing")
+    code = re.sub(r"\D", "", code or "")
+    if len(code) != CODE_LEN or not hmac.compare_digest(_hash(a.token, code), a.code_hash or ""):
+        a.code_tries = (a.code_tries or 0) + 1
+        left = CODE_TRIES - a.code_tries
+        return False, (f"Kod noto'g'ri. Yana {left} ta urinish qoldi" if left > 0
+                       else "Kod noto'g'ri. Urinishlar tugadi — «Kodni qayta yuborish» tugmasini bosing")
+    a.verified_at, a.code_hash = datetime.now(), None
+    _send(a.chat_id, f"✅ <b>Raqamingiz tasdiqlandi:</b> {fmt_phone(a.phone)}\n\nFormaga qayting, ma'lumotlarni "
+                     "tekshirib, arizani yuboring.", reply_markup=REMOVE_KB)
+    return True, ""
+
+
+def resend_code(db: Session, token: str) -> None:
+    a = _draft(db, token)
+    if a.verified_at:
+        raise HTTPException(400, "Raqam allaqachon tasdiqlangan")
+    if not a.phone_ok_at or not a.chat_id or datetime.now() - a.created_at > TOKEN_TTL:
+        raise HTTPException(400, "Avval botda «📱 Raqamni yuborish» tugmasini bosing")
+    if a.code_at and (datetime.now() - a.code_at).total_seconds() < RESEND_SEC:
+        wait = int(RESEND_SEC - (datetime.now() - a.code_at).total_seconds()) + 1
+        raise HTTPException(429, f"Kodni {wait} soniyadan keyin qayta yuborish mumkin")
+    if (a.code_sends or 0) >= MAX_SENDS:
+        raise HTTPException(400, "Kod juda ko'p marta yuborildi — raqamni o'zgartirib, qaytadan boshlang")
+    code = _set_code(a)
+    err = _send(a.chat_id, _code_msg(code), reply_markup=REMOVE_KB)
+    if err:
+        raise HTTPException(502, "Kodni Telegramga yuborib bo'lmadi — botni bloklamaganingizni tekshiring")
 
 
 def submit(db: Session, body: dict, ip: str) -> RegApp:
@@ -214,8 +310,9 @@ def bot_start(cid: str, frm: dict, token: str) -> None:
             _send(cid, "⚠️ Tasdiqlash havolasi eskirgan yoki noto'g'ri.\nRo'yxatdan o'tish formasiga qaytib, "
                        "«Telegramda tasdiqlash» tugmasini qayta bosing.", reply_markup=REMOVE_KB)
             return
-        c.execute(text("UPDATE reg_apps SET chat_id=:c, tg_name=:n, tg_username=:u, mismatch=0, tg_phone=NULL, verified_at=NULL "
-                       "WHERE id=:i"), {"c": cid, "n": name[:200], "u": frm.get("username"), "i": a["id"]})
+        c.execute(text("UPDATE reg_apps SET chat_id=:c, tg_name=:n, tg_username=:u, mismatch=0, tg_phone=NULL, verified_at=NULL, "
+                       "phone_ok_at=NULL, code_hash=NULL, code_at=NULL, code_tries=0 WHERE id=:i"),
+                  {"c": cid, "n": name[:200], "u": frm.get("username"), "i": a["id"]})
     kb = json.dumps({"keyboard": [[{"text": "📱 Raqamni yuborish", "request_contact": True}]],
                      "resize_keyboard": True, "one_time_keyboard": True})
     _send(cid, "👋 <b>ASKUE ma'lumot — ro'yxatdan o'tish</b>\n\n"
@@ -231,22 +328,27 @@ def bot_contact(cid: str, frm: dict, contact: dict) -> None:
     ph = norm_phone(contact.get("phone_number"))
     with engine.begin() as c:
         c.execute(text("UPDATE tg_users SET phone=:p WHERE chat_id=:c"), {"p": ph or contact.get("phone_number", "")[:20], "c": cid})
-        a = c.execute(text("SELECT id, phone, created_at FROM reg_apps WHERE chat_id=:c AND status='draft' "
+        a = c.execute(text("SELECT id, token, phone, created_at, verified_at FROM reg_apps WHERE chat_id=:c AND status='draft' "
                            "ORDER BY id DESC LIMIT 1"), {"c": cid}).mappings().first()
+        code = ""
         if not a or datetime.now() - a["created_at"] > TOKEN_TTL:
             a = None
-        elif ph and ph == a["phone"]:
-            c.execute(text("UPDATE reg_apps SET verified_at=:t, mismatch=0, tg_phone=:p WHERE id=:i"),
-                      {"t": datetime.now(), "p": ph, "i": a["id"]})
+        elif a["verified_at"]:
+            pass
+        elif ph and ph == a["phone"]:                    # raqam mos — tasdiqlash kodi yuboriladi
+            code, h = _new_code(a["token"])
+            c.execute(text("UPDATE reg_apps SET phone_ok_at=:t, mismatch=0, tg_phone=:p, code_hash=:h, code_at=:t, code_tries=0, "
+                           "code_sends=code_sends+1 WHERE id=:i"), {"t": datetime.now(), "p": ph, "h": h, "i": a["id"]})
         else:
             c.execute(text("UPDATE reg_apps SET mismatch=1, verified_at=NULL, tg_phone=:p WHERE id=:i"),
                       {"p": ph or contact.get("phone_number", "")[:20], "i": a["id"]})
     if not a:
         _send(cid, "Tasdiqlanadigan ariza topilmadi. Formaga qaytib, «Telegramda tasdiqlash» tugmasini bosing.",
               reply_markup=REMOVE_KB)
+    elif a["verified_at"]:
+        _send(cid, "✅ Raqamingiz allaqachon tasdiqlangan. Formaga qayting.", reply_markup=REMOVE_KB)
     elif ph and ph == a["phone"]:
-        _send(cid, f"✅ <b>Raqamingiz tasdiqlandi:</b> {fmt_phone(ph)}\n\nFormaga qayting — u avtomatik yangilanadi. "
-                   "Ma'lumotlarni tekshirib, arizani yuboring.", reply_markup=REMOVE_KB)
+        _send(cid, f"✅ Raqam mos keldi: {fmt_phone(ph)}\n\n" + _code_msg(code), reply_markup=REMOVE_KB)
     else:
         _send(cid, f"❌ <b>Raqam mos kelmadi.</b>\n\nTelegram raqamingiz: {fmt_phone(ph) or '—'}\nFormadagi raqam: "
                    f"{mask_phone(a['phone'])}\n\nFormada o'zingizning (Telegram ochilgan) raqamingizni kiriting va qaytadan tasdiqlang.",

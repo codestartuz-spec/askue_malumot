@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useState } from 'react'
-import { BookOpenCheck, CheckCircle2, Eye, EyeOff, FileClock, History, KeyRound, LogOut, Save, ScrollText, Search, ShieldCheck, UserX } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowDown, BookOpenCheck, CheckCircle2, Eye, EyeOff, FileClock, FileText, History, KeyRound, LogOut, Save, ScrollText, Search, ShieldCheck, UserX } from 'lucide-react'
 import { api, qs } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Logo, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
@@ -24,6 +24,37 @@ export function TermsText({ title, body }) {
   })
   if (list) out.push(<ul key="ul-end">{list}</ul>)
   return <div className="terms-text">{title && <h3 className="terms-h">{title}</h3>}{out}</div>
+}
+
+// Shartlar oynasi: matn oxirigacha o'qilgach pastdagi «Tanishdim» tugmasi faollashadi; bosilsa — belgilanadi va yopiladi
+export function TermsModal({ terms, onClose, onAgree }) {
+  const box = useRef(null)
+  const [read, setRead] = useState(false)
+  const check = useCallback(() => { const el = box.current; if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 30) setRead(true) }, [])
+  useEffect(() => { const t = setTimeout(check, 150); return () => clearTimeout(t) }, [check])
+  const down = () => box.current?.scrollBy({ top: box.current.clientHeight * 0.8, behavior: 'smooth' })
+  return (
+    <Modal wide icon={BookOpenCheck} title={`Foydalanish shartlari · ${terms.version}-versiya`} onClose={onClose}
+      footer={<div className="tm-foot">
+        <span className={`tm-hint ${read ? 'ok' : ''}`}>{read ? <><CheckCircle2 size={15} />Shartlar o'qildi</> : <><ArrowDown size={15} />Tugma faollashishi uchun matnni oxirigacha o'qing</>}</span>
+        {!read && <button type="button" className="btn ghost" onClick={down}><ArrowDown size={16} />Pastga</button>}
+        <button type="button" className="btn primary tm-ok" disabled={!read} onClick={() => { onAgree(); onClose() }}><CheckCircle2 size={17} />Tanishdim</button></div>}>
+      <div className="terms-box tm-box" ref={box} onScroll={check}><TermsText title={terms.title} body={terms.body} /></div>
+    </Modal>)
+}
+
+// Formadagi qator: «Tanishish» tugmasi oynani ochadi; tanishilgach yashil belgi
+export function TermsAgree({ terms, agree, setAgree, note, autoOpen }) {
+  const [open, setOpen] = useState(!!autoOpen)
+  return (<>
+    <div className={`terms-row ${agree ? 'on' : ''}`}>
+      <span className="terms-row-ic">{agree ? <CheckCircle2 size={22} /> : <FileText size={22} />}</span>
+      <div className="terms-row-t"><b>{agree ? 'Foydalanish shartlari bilan tanishdim va roziman' : 'Foydalanish shartlari bilan tanishing'}</b>
+        <small>{agree ? `${terms.version}-versiya. ${note || ''}` : "Tugmani bosing, shartlarni o'qing va oyna pastidagi «Tanishdim» tugmasini bosing."}</small></div>
+      <button type="button" className={`btn ${agree ? 'ghost' : 'primary'}`} onClick={() => setOpen(true)}><BookOpenCheck size={16} />{agree ? "Qayta ko'rish" : 'Tanishish'}</button>
+    </div>
+    {open && <TermsModal terms={terms} onClose={() => setOpen(false)} onAgree={() => setAgree(true)} />}
+  </>)
 }
 
 function GateShell({ children }) {
@@ -52,10 +83,8 @@ export function TermsGate() {
         <div className="login-title"><BookOpenCheck size={18} /><span>Foydalanish shartlari</span></div>
         <p className="login-sub">{user.full_name || user.username}, foydalanish shartlari {user.terms_ver ? 'yangilandi' : "bilan tanishing"}. Tizimdan foydalanishni davom ettirish uchun ular bilan tanishib, tasdiqlang.</p>
         {!t ? (err ? <div className="login-err">{err}</div> : <Spinner />) : (<>
-          <div className="terms-box"><TermsText title={t.title} body={t.body} /></div>
           <div className="terms-ver mut"><FileClock size={14} />{t.version}-versiya · {dt(t.created_at)}</div>
-          <label className={`terms-ok ${ok ? 'on' : ''}`}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-            <span><b>Foydalanish shartlari bilan tanishdim va roziman</b><small>Tanishgan vaqtingiz, versiya va IP manzil jurnalga yoziladi.</small></span></label>
+          <TermsAgree autoOpen terms={t} agree={ok} setAgree={setOk} note="Tanishgan vaqtingiz, versiya va IP manzil jurnalga yoziladi." />
           {err && <div className="login-err">{err}</div>}
           <button className="btn primary big" disabled={!ok || busy} onClick={accept}><CheckCircle2 size={18} />{busy ? 'Saqlanmoqda…' : 'Tasdiqlash va davom etish'}</button></>)}
         <button type="button" className="btn back-btn" onClick={logout}><LogOut size={16} />Tizimdan chiqish</button>

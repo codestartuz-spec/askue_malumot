@@ -325,8 +325,13 @@ class RegApp(Base):
     tg_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     tg_name: Mapped[str] = mapped_column(String(200), default="")
     tg_username: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)       # kod kiritildi — tasdiqlandi
     mismatch: Mapped[bool] = mapped_column(Boolean, default=False)
+    phone_ok_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)       # botda raqam mos keldi, kod yuborildi
+    code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    code_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    code_tries: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    code_sends: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     full_name: Mapped[str] = mapped_column(String(150), default="")
     tabel: Mapped[str] = mapped_column(String(20), default="", index=True)
     role: Mapped[str] = mapped_column(String(10), default="tuman")

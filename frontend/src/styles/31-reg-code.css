@@ -1,0 +1,59 @@
+/* v16: ro'yxatdan o'tish — 3 qadamli Telegram kodi bilan tasdiqlash, shartlar oynasi. Oxirgi stylesheet. */
+.reg-steps{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.reg-step{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:12px 14px;border:1.5px solid #dbe4f1;border-radius:12px;background:#fff;transition:.2s}
+.reg-step .rs-n{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;background:#e9eef6;color:#64748b}
+.reg-step .rs-b{min-width:0;display:flex;flex-direction:column;gap:8px}
+.reg-step .rs-b>b{color:var(--gov);font-size:14.5px;line-height:1.35;padding-top:5px}
+.reg-step .rs-b>small{color:#5b6b82;margin-top:-4px}
+.reg-step.cur{border-color:var(--gov2);box-shadow:0 0 0 4px rgba(20,80,200,.08);background:#fbfdff}
+.reg-step.cur .rs-n{background:var(--gov2);color:#fff;box-shadow:0 4px 12px rgba(20,80,200,.3)}
+.reg-step.done{border-color:#bfe3cb;background:#f6fcf8}
+.reg-step.done .rs-n{background:#16a34a;color:#fff}
+.reg-step.off{opacity:.6}
+.reg-step .reg-phone{margin:0}
+.reg-bot{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:16px;align-items:start}
+.reg-bot-l{display:flex;flex-direction:column;gap:10px;min-width:0}
+.reg-card .btn.tg-link.big{display:inline-flex;justify-content:center;gap:8px;padding:12px 16px;font-size:15px;text-decoration:none;align-self:flex-start}
+.reg-how{list-style:none;margin:0;padding:10px 12px;display:flex;flex-direction:column;gap:7px;background:#f3f7fd;border-radius:10px;border:1px dashed #c6d5ec}
+.reg-how li{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:#334155;line-height:1.4}
+.reg-how li svg{flex:none;margin-top:2px;color:var(--gov2)}
+.reg-bot-qr{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.reg-qr{width:160px;height:160px;padding:6px;background:#fff;border:1px solid #d3deee;border-radius:12px}
+.reg-qr svg{width:100%;height:100%;display:block}
+.reg-bot-qr small{font-size:11.5px;color:#5b6b82;display:flex;gap:4px;align-items:flex-start;line-height:1.35}
+.reg-bot-qr small svg{flex:none;margin-top:1px}
+.reg-codebox{display:flex;flex-direction:column;gap:8px}
+.reg-code{display:flex;gap:10px}
+.reg-card .reg-code input{width:52px;height:58px;padding:0;text-align:center;font-size:26px;font-weight:800;letter-spacing:0;color:var(--gov);border:2px solid #c8d4e6;border-radius:12px;background:#fff;font-variant-numeric:tabular-nums}
+.reg-card .reg-code input:focus{outline:none;border-color:var(--gov2);box-shadow:0 0 0 4px rgba(20,80,200,.14)}
+.reg-card .reg-code input:disabled{background:#f1f5f9;color:#94a3b8}
+.reg-code.bad input{border-color:#e35d52;animation:regShake .35s}
+@keyframes regShake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.reg-code-meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;font-size:13px;color:#5b6b82}
+.reg-code-meta .bad{color:#b42318;font-weight:600}
+.reg-code-meta b{color:var(--gov)}
+/* shartlar: forma qatori va oyna */
+.terms-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border:1.5px solid #c8d4e6;border-radius:12px;background:#fff}
+.terms-row-ic{color:var(--gov2);display:grid}
+.terms-row-t b{display:block;color:var(--gov)}.terms-row-t small{display:block;color:#5b6b82;margin-top:2px}
+.terms-row.on{border-color:#16a34a;background:#effaf3}.terms-row.on .terms-row-ic{color:#16a34a}
+.terms-row .btn{white-space:nowrap}
+.terms-box.tm-box{max-height:min(62vh,640px);margin:0}
+.tm-foot{display:flex;align-items:center;gap:10px;width:100%;flex-wrap:wrap}
+.tm-hint{flex:1;display:flex;align-items:center;gap:6px;color:#8a5a00;font-size:13px;min-width:200px}
+.tm-hint.ok{color:#15803d;font-weight:600}
+.tm-foot .tm-ok{min-width:150px;justify-content:center}
+.tm-foot .tm-ok:not([disabled]){background:#16a34a;border-color:#16a34a;animation:tmPulse 1.6s ease-in-out 2}
+@keyframes tmPulse{50%{box-shadow:0 0 0 7px rgba(22,163,74,.18)}}
+@media (max-width:640px){
+  .reg-bot{grid-template-columns:1fr}
+  .reg-bot-qr{display:none}                 /* telefonda QR kerak emas — havola to'g'ridan ochiladi */
+  .reg-step{grid-template-columns:28px minmax(0,1fr);gap:10px;padding:10px}
+  .reg-step .rs-n{width:28px;height:28px;font-size:13px}
+  .reg-card .reg-code input{width:46px;height:52px;font-size:22px}
+  .reg-code{gap:7px}
+  .reg-card .btn.tg-link.big{align-self:stretch}
+  .terms-row{grid-template-columns:auto minmax(0,1fr)}
+  .terms-row .btn{grid-column:1/-1;justify-content:center}
+  .tm-foot .tm-ok{flex:1}
+}
