@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import has_perm, log, need, need_any, sadmin_only
 from ..models import User, ZvRequest
+from ..perms import is_tuman
 from ..services import scope as S
 from ..services import zayavka as Z
 from ..services import zv_cas as C
@@ -84,6 +85,17 @@ class IssueIn(BaseModel):
 
 class ReasonIn(BaseModel):
     reason: str = ""
+    return_ids: list[int] | None = None        # berilgan zayavka bekor qilinganda omborga qaytariladigan SIMlar
+
+
+class MoveIn(BaseModel):
+    district_id: int
+    reason: str = ""
+
+
+class IdsIn(BaseModel):
+    ids: list[int] = []
+    note: str = ""
 
 
 class CheckIn(BaseModel):
@@ -134,7 +146,7 @@ CLEAR_WORD = "TOZALASH"
 def meta(db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
     allowed = _allowed(db, user)
     return {"districts": Z.districts(db, allowed), "opers": Z.OPERS, "status": Z.STATUS, "req_status": Z.REQ_STATUS,
-            "restricted": allowed is not None, "is_super": user.is_super, "me": user.username, "needs_sign": needs_sign(user), "sign_ok": F.has_sign(user.id),
+            "restricted": allowed is not None, "is_super": user.is_super, "is_tuman": is_tuman(user), "me": user.username, "needs_sign": needs_sign(user), "sign_ok": F.has_sign(user.id),
             "setup": F.ready(db) if has_perm(user, "zv.issue") else "",
             "can": {c.split(".")[1]: has_perm(user, c) for c in
                     ("zv.download", "zv.request", "zv.install", "zv.stock", "zv.issue", "zv.confirm", "zv.settings", "zv.cas")},
@@ -202,7 +214,18 @@ def create_request(body: ReqIn, db: Session = Depends(get_db), user: User = Depe
 
 @router.post("/requests/{rid}/cancel")
 def cancel_request(rid: int, body: ReasonIn, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
-    # Tuman (zayavka bergan) o'z tumani zayavkasini, markaz (SIM beruvchi) istalganini bekor qiladi
+    # Tuman (zayavka bergan) o'z tumani zayavkasini, markaz (SIM beruvchi) istalganini bekor qiladi.
+    # Berilgan (faktura shakllangan) zayavkani faqat markaz bekor qiladi — tanlangan SIMlar omborga qaytadi.
+    r0 = db.get(ZvRequest, rid)
+    if r0 is not None and r0.status in Z.GIVEN:
+        if not has_perm(user, "zv.issue"):
+            raise HTTPException(403, "Berilgan zayavkani faqat markaz (SIM beruvchi) bekor qila oladi")
+        S.deny_if_restricted(db, user, "Berilgan zayavkani bekor qilish")
+        r, n = Z.cancel_given(db, user.username, rid, body.reason, body.return_ids)
+        F.make_faktura(db, r)
+        log(db, user.username, "zv_bekor", f"zayavka №{r.id} (faktura №{r.faktura_no}): {r.close_reason}; omborga {n} ta SIM")
+        db.commit()
+        return _rout(db, r)
     if has_perm(user, "zv.issue"):
         allowed = None
     elif has_perm(user, "zv.request"):
@@ -211,6 +234,22 @@ def cancel_request(rid: int, body: ReasonIn, db: Session = Depends(get_db), user
         raise HTTPException(403, "Bu amal uchun ruxsat yo'q")
     r = Z.cancel_request(db, user.username, allowed, rid, body.reason)
     log(db, user.username, "zv_bekor", f"zayavka №{r.id}" + (f": {r.close_reason}" if r.close_reason else ""))
+    db.commit()
+    return _rout(db, r)
+
+
+@router.get("/requests/{rid}/sims")
+def request_sims(rid: int, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
+    return Z.given_sims(db, _allowed(db, user), rid)
+
+
+@router.post("/requests/{rid}/move")
+def move_request(rid: int, body: MoveIn, db: Session = Depends(get_db), user: User = Depends(need("zv.issue"))):
+    S.deny_if_restricted(db, user, "Zayavka tumanini o'zgartirish")
+    r, old, n = Z.move_request(db, user.username, rid, body.district_id, body.reason)
+    if r.status in Z.GIVEN:
+        F.make_faktura(db, r)
+    log(db, user.username, "zv_tuman", f"zayavka №{r.id}: {old} → {r.district_name}, {n} ta SIM. Sabab: {body.reason.strip()[:200]}")
     db.commit()
     return _rout(db, r)
 
@@ -247,7 +286,7 @@ def _given(db: Session, user: User, rid: int) -> ZvRequest:
     allowed = _allowed(db, user)
     if not r or (allowed is not None and r.district_id not in allowed):
         raise HTTPException(404, "Zayavka topilmadi")
-    if r.status not in Z.GIVEN:
+    if r.status not in Z.GIVEN and not (r.status == "cancel" and r.faktura_no):     # bekor qilingani — «BEKOR QILINGAN» PDF
         raise HTTPException(400, "Zayavka hali berilmagan — faktura yo'q")
     return r
 
@@ -271,7 +310,8 @@ def sign(rid: int, body: SignIn, db: Session = Depends(get_db), user: User = Dep
     allowed = None if user.is_super else _allowed(db, user)
     if not r or (allowed is not None and r.district_id not in allowed):
         raise HTTPException(404, "Zayavka topilmadi")
-    r = F.sign_request(db, user, rid, F.decode_png(body.image))
+    # shu tumanga biriktirilgan tuman xodimlari (Tuman rahbari / muhandisi) ham imzolay oladi
+    r = F.sign_request(db, user, rid, F.decode_png(body.image), tuman_ok=is_tuman(user) and has_perm(user, "zv.view"))
     log(db, user.username, "zv_imzolash", f"zayavka №{rid}, faktura №{r.faktura_no}")
     db.commit()
     return _rout(db, r)
@@ -408,6 +448,19 @@ def block(sid: int, body: NoteIn, db: Session = Depends(get_db), user: User = De
     log(db, user.username, "zv_blok", s["iccid"])
     db.commit()
     return s
+
+
+@router.post("/sims/reactivate")
+def reactivate(body: IdsIn, db: Session = Depends(get_db), user: User = Depends(need("zv.confirm"))):
+    """Bloklangan / yo'qolgan SIM(lar)ni qayta faollashtirish (bir nechtasini birdaniga ham)."""
+    S.deny_if_restricted(db, user, "Qayta faollashtirish")
+    ids = sorted({int(i) for i in body.ids})[:Z.MAX_BATCH]
+    if not ids:
+        raise HTTPException(400, "SIM tanlanmagan")
+    out = [Z.reactivate(db, user.username, i, body.note) for i in ids]
+    log(db, user.username, "zv_faollashtirish", ", ".join(x["iccid"] for x in out[:20]) + (f" va yana {len(out) - 20} ta" if len(out) > 20 else ""))
+    db.commit()
+    return {"ok": True, "n": len(out), "items": out}
 
 
 @router.post("/sims/{sid}/return")

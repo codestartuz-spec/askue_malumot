@@ -101,7 +101,6 @@
 
 /* ---- Dinamika / R-Dinamika / R-AG «Jadval»: telefonda filtr kartasi ekrandan chiqib ketmasin */
 @media (max-width:760px){
-  .pt-all .head-card{overflow:hidden}
   .pt-all .head-card .filters,.pt-all .head-card .filter{min-width:0;max-width:100%}
   .pt-all .head-card .filter{width:100%}
   .pt-all .head-card .filter select{min-width:0;width:0;flex:1 1 0}
@@ -138,3 +137,20 @@
   .pt-all .head-card .dl,.pt-all .head-card .filters>.btn{flex:1 1 100%}
   .pt-all .head-card .filter select,.cas-all .head-card .dyn-range>select{font-size:13px;padding-left:5px;padding-right:16px}
 }
+
+/* «Yuklab olish» menyusi yopishqoq jadval tugmalari (.pt-jump, z 11) ostida qolmasin: filtr kartasi ulardan yuqorida, topbar (z 20) dan pastda */
+.head-card{position:relative;z-index:12}
+
+/* ---- Zayavkalar: berilgan zayavkani bekor qilish, tumanni o'zgartirish, SIMni qayta faollashtirish */
+.zv-cg-info{margin:0 0 10px;color:#334155;line-height:1.6}
+.zv-warn{display:flex;gap:8px;align-items:center;padding:9px 12px;border-radius:10px;background:#fff4e5;border:1px solid #f5c67a;color:#7a4300;margin-bottom:10px;font-size:13.5px}
+.zv-cg-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.zv-cg-tools b{margin-right:auto;font-size:13.5px;color:#143a78}
+.zv-cg-list{max-height:min(42vh,360px);overflow:auto;border:1px solid #e1e8f3;border-radius:10px;padding:4px 8px;margin-bottom:6px}
+.zv-cg-row{display:flex;align-items:center;gap:10px;padding:5px 2px;border-bottom:1px dashed #edf1f7;font-size:13px}
+.zv-cg-row:last-child{border-bottom:0}
+.zv-cg-row .mono{font-family:ui-monospace,Menlo,monospace;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.zv-cg-row.off{opacity:.6}
+.zv-react{color:#0e7a3a!important;border-color:#a8e0bb!important}
+.zv-react:hover{background:#eefaf2!important}
+@media (max-width:760px){.zv-cg-row{flex-wrap:wrap;gap:4px 10px}.zv-cg-row .mono{flex-basis:calc(100% - 30px)}}

@@ -30,7 +30,9 @@ ACTIONS = {"receive": "Omborga kirim", "issue": "Tumanga berildi", "install": "O
            "confirm": "Markaz tasdiqladi", "reject": "Markaz rad etdi", "block": "Bloklandi", "return": "Omborga qaytarildi",
            "delete": "Ombordan o'chirildi", "req_new": "Zayavka ochildi", "req_reduce": "Zayavka soni kamaytirildi",
            "req_cancel": "Zayavka bekor qilindi", "req_issue": "Zayavka berildi (faktura)", "req_signed": "Faktura imzolandi",
-           "req_unsign": "Faktura imzosi bekor qilindi", "cas_install": "CAS orqali avtomatik o'rnatildi"}
+           "req_unsign": "Faktura imzosi bekor qilindi", "cas_install": "CAS orqali avtomatik o'rnatildi",
+           "req_move": "Zayavka boshqa tumanga o'tkazildi", "transfer": "Boshqa tumanga o'tkazildi",
+           "reactivate": "Qayta faollashtirildi"}
 ACTIVE = ("new",)
 VIEW_OPS = ("ucell", "beeline", "uzmobile", "mobiuz")                 # svod jadvalidagi ustunlar tartibi (Excel namunasi)
 GIVEN = ("sign", "done")                                            # berilgan zayavkalar
@@ -353,6 +355,88 @@ def cancel_request(db: Session, user: str, allowed: set[int] | None, rid: int, r
     r.status, r.closed_by, r.closed_at, r.close_reason = "cancel", user, datetime.now(), _txt(reason, 300)
     _req_event(db, r, "req_cancel", user, r.close_reason or "")
     return r
+
+
+def _req_sims(db: Session, rid: int) -> list[ZvSim]:
+    return list(db.scalars(select(ZvSim).where(ZvSim.request_id == rid).order_by(ZvSim.oper, ZvSim.iccid).with_for_update()))
+
+
+def given_sims(db: Session, allowed: set[int] | None, rid: int) -> dict:
+    """Berilgan zayavkaning hozir tumanda turgan SIMlari (bekor qilish / tumanni o'zgartirish oynasi uchun)."""
+    r = _req(db, rid, allowed)
+    names = dnames(db)
+    sims = db.scalars(select(ZvSim).where(ZvSim.request_id == r.id).order_by(ZvSim.oper, ZvSim.iccid)).all()
+    issued = db.scalar(select(func.count()).select_from(ZvEvent).where(ZvEvent.request_id == r.id, ZvEvent.action == "issue")) or 0
+    return {"request_id": r.id, "status": r.status, "issued": issued, "items": [sim_out(x, names) for x in sims],
+            "returned": max(issued - len(sims), 0)}
+
+
+def cancel_given(db: Session, user: str, rid: int, reason: str, return_ids) -> tuple[ZvRequest, int]:
+    """Berilgan (faktura shakllangan) zayavkani markaz bekor qiladi: belgilangan, tumanda o'rnatilmagan SIMlar omborga
+    qaytadi; o'rnatilgan SIM bo'lsa — avval demontaj. Faktura raqami saqlanadi, PDF «BEKOR QILINGAN» bo'ladi."""
+    r = _req(db, rid, None)
+    if r.status not in GIVEN:
+        raise HTTPException(400, "Bu zayavka berilmagan yoki allaqachon bekor qilingan")
+    reason = _txt(reason, 300)
+    if not reason:
+        raise HTTPException(400, "Bekor qilish sababini yozing")
+    sims = _req_sims(db, r.id)
+    inst = [x.iccid for x in sims if x.status == "installed"]
+    if inst:
+        raise HTTPException(400, f"Zayavkaning {len(inst)} ta SIMi o'rnatilgan (masalan, {inst[0]}) — avval demontaj qiling")
+    want = {int(i) for i in (return_ids or []) if str(i).isdigit()}
+    n = 0
+    for x in sims:
+        if x.id in want and x.status == "issued" and not x.report_kind:
+            return_stock(db, user, x.id, f"Zayavka №{r.id} bekor qilindi")
+            n += 1
+    r.status, r.closed_by, r.closed_at, r.close_reason = "cancel", user, datetime.now(), reason
+    _req_event(db, r, "req_cancel", user, f"{reason}; omborga qaytarildi: {n} ta SIM")
+    return r, n
+
+
+def move_request(db: Session, user: str, rid: int, district_id: int, reason: str) -> tuple[ZvRequest, str, int]:
+    """Zayavkani (va uning tumanda turgan SIMlarini) boshqa tumanga o'tkazish — noto'g'ri tumanga yaratilgan bo'lsa.
+    Faqat imzolanmagan zayavka; faktura shu raqam bilan yangi «Qabul qiluvchi» bilan qayta shakllanadi."""
+    r = _req(db, rid, None)
+    if r.status not in ("new", "sign"):
+        raise HTTPException(400, "Faqat yangi yoki imzo kutilayotgan zayavkani boshqa tumanga o'tkazish mumkin"
+                            + (" — imzolangan bo'lsa, avval sadmin imzoni bekor qiladi" if r.status == "done" else ""))
+    reason = _txt(reason, 300)
+    if not reason:
+        raise HTTPException(400, "O'zgartirish sababini yozing")
+    d = db.get(District, district_id)
+    if not d or not d.active:
+        raise HTTPException(400, "Tuman topilmadi yoki faol emas")
+    if d.id == r.district_id:
+        raise HTTPException(400, "Zayavka allaqachon shu tumanda")
+    sims = _req_sims(db, r.id)
+    inst = [x.iccid for x in sims if x.status == "installed"]
+    if inst:
+        raise HTTPException(400, f"Zayavkaning {len(inst)} ta SIMi o'rnatilgan (masalan, {inst[0]}) — avval demontaj qiling")
+    old = r.district_name
+    r.district_id, r.district_name = d.id, d.name
+    for x in sims:
+        x.district_id, x.updated_at = d.id, datetime.now()
+        _event(db, x, "transfer", user, x.status, f"{old} → {d.name} (zayavka №{r.id})")
+    _req_event(db, r, "req_move", user, f"{old} → {d.name}: {reason}")
+    return r, old, len(sims)
+
+
+def reactivate(db: Session, user: str, sid: int, note: str) -> dict:
+    """Bloklangan yoki yo'qolgan SIMni qayta faollashtirish: tumanga berilgan bo'lsa — o'sha tumanda «o'rnatilmagan»,
+    aks holda — omborda. Qurilma raqami qaytarilmaydi (qayta o'rnatish kiritiladi)."""
+    s = _sim(db, sid, None)
+    if s.status not in ("blocked", "lost"):
+        raise HTTPException(400, f"Faqat bloklangan yoki yo'qolgan SIMni qayta faollashtirish mumkin (hozir: {STATUS[s.status]})")
+    frm = s.status
+    s.status = "issued" if s.district_id else "stock"
+    if s.status == "stock":
+        s.request_id = None
+    s.device_no, s.updated_at = None, datetime.now()
+    s.report_kind = s.report_note = s.report_by = s.report_at = None
+    _event(db, s, "reactivate", user, frm, note or f"{STATUS[frm]} → {STATUS[s.status]}")
+    return sim_out(s, dnames(db))
 
 
 def reduce_request(db: Session, user: str, rid: int, qtys, reason: str) -> ZvRequest:

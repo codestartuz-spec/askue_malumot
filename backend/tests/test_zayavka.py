@@ -174,16 +174,14 @@ def test_full_flow(client, admin, clean):
     rr = ok["request"]
     assert rr["status"] == "sign" and rr["faktura_no"] == 1 and rr["taker_name"] == "Qamashi Rahbar" and rr["giver_name"]
     assert _issue(client, admin, rid, uzmobile=uz[3:], beeline=[]).status_code == 400          # qayta berilmaydi
-    assert client.post(f"/api/zayavka/requests/{rid}/cancel", json={"reason": "x"}, headers=ht).status_code == 400
+    assert client.post(f"/api/zayavka/requests/{rid}/cancel", json={"reason": "x"}, headers=ht).status_code == 403   # berilganini faqat markaz
 
     # faktura: tuman ko'radi (imzosiz), imzosiz admin ko'ra olmaydi
     f = client.get(f"/api/zayavka/requests/{rid}/faktura", headers=ht)
     assert f.status_code == 200 and f.content[:4] == b"%PDF"
     _, ha = make_admin(client, admin, ["zv.view"])
     assert client.get(f"/api/zayavka/requests/{rid}/faktura", headers=ha).status_code == 403
-    # imzolash: faqat zayavka bergan xodim yoki sadmin; bo'sh imzo rad etiladi; imzolangach qulflanadi
-    ht2 = _tuman(client, admin, "zv_t1b", d1)                          # o'sha tumanning boshqa xodimi — imzolay olmaydi
-    assert _sign(client, ht2, rid).status_code == 403
+    # imzolash: zayavka bergan xodim, shu tumanning xodimlari yoki sadmin; bo'sh imzo rad etiladi; imzolangach qulflanadi
     assert _sign(client, ha, rid).status_code in (403, 404)
     assert _sign(client, ht, rid, png(color=(255, 255, 255))).status_code == 400          # bo'sh (oq) imzo
     assert client.post(f"/api/zayavka/requests/{rid}/sign", json={"image": "data:image/png;base64,@@@"}, headers=ht).status_code == 400
@@ -465,3 +463,48 @@ def test_archive_clear(client, admin, clean, monkeypatch):
     assert client.get("/api/zayavka/stock/summary", headers=admin).json()["uzmobile"] == 0
     assert not (settings.data_dir / "zayavka" / "faktura").exists() and not (settings.data_dir / "zayavka" / "rsign").exists()
     assert (settings.data_dir / "zayavka" / "signs" / "head.png").is_file()
+
+
+def test_tuman_staff_sign_cancel_move_reactivate(client, admin, clean):
+    d1, d2 = _dids(client, admin)[:2]
+    _setup(client, admin)
+    ids = iccids(4, 700)
+    _receive(client, admin, "ucell", ids)
+    rid = _req(client, admin, d1, ucell=4).json()["id"]                       # markaz yaratgan zayavka
+    assert _issue(client, admin, rid, ucell=ids).json()["ok"]
+    hother = _tuman(client, admin, "zv_m_oth", d2)
+    assert _sign(client, hother, rid).status_code == 404                      # boshqa tuman
+    # tumanni o'zgartirish (imzolanmagan): SIMlar ham o'tadi, faktura qayta shakllanadi
+    assert client.post(f"/api/zayavka/requests/{rid}/move", json={"district_id": d2, "reason": ""}, headers=admin).status_code == 400
+    j = client.post(f"/api/zayavka/requests/{rid}/move", json={"district_id": d2, "reason": "noto'g'ri tuman"}, headers=admin).json()
+    assert j["district_id"] == d2 and j["status"] == "sign"
+    sims = client.get(f"/api/zayavka/requests/{rid}/sims", headers=admin).json()
+    assert sims["issued"] == 4 and len(sims["items"]) == 4 and all(x["district_id"] == d2 for x in sims["items"])
+    assert client.post(f"/api/zayavka/requests/{rid}/move", json={"district_id": d1, "reason": "x"}, headers=hother).status_code == 403
+    # shu tumanning (yangi) istalgan tuman xodimi imzolay oladi
+    j = _sign(client, hother, rid).json()
+    assert j["status"] == "done" and j["signed_by"] == "zv_m_oth"
+    assert client.post(f"/api/zayavka/requests/{rid}/move", json={"district_id": d1, "reason": "x"}, headers=admin).status_code == 400
+    # bitta SIM qo'lda omborga qaytarilgan, bittasi o'rnatilgan — bekor qilish to'xtaydi
+    s0, s1, s2, s3 = sims["items"]
+    assert client.post(f"/api/zayavka/sims/{s0['id']}/return", json={"note": ""}, headers=admin).status_code == 200
+    assert client.post(f"/api/zayavka/sims/{s1['id']}/install", json={"device_no": "123456789012"}, headers=admin).status_code == 200
+    assert client.post(f"/api/zayavka/requests/{rid}/cancel", json={"reason": "x"}, headers=hother).status_code == 403
+    r = client.post(f"/api/zayavka/requests/{rid}/cancel", json={"reason": "xato", "return_ids": [s2["id"], s3["id"]]}, headers=admin)
+    assert r.status_code == 400 and "demontaj" in r.text
+    assert client.post(f"/api/zayavka/sims/{s1['id']}/uninstall", json={"note": ""}, headers=admin).status_code == 200
+    assert client.post(f"/api/zayavka/requests/{rid}/cancel", json={"reason": ""}, headers=admin).status_code == 400
+    j = client.post(f"/api/zayavka/requests/{rid}/cancel", json={"reason": "xato", "return_ids": [s2["id"], s3["id"]]}, headers=admin).json()
+    assert j["status"] == "cancel" and j["faktura_no"]
+    st = {x["iccid"]: x["status"] for x in client.get("/api/zayavka/sims?q=899989900278", headers=admin).json()["items"]}
+    assert st[s0["iccid"]] == "stock" and st[s2["iccid"]] == "stock" and st[s3["iccid"]] == "stock" and st[s1["iccid"]] == "issued"
+    f = client.get(f"/api/zayavka/requests/{rid}/faktura", headers=admin)
+    assert f.status_code == 200 and f.content[:4] == b"%PDF"
+    # qayta faollashtirish: tumandagisi — «issued», omborda bo'lgani — «stock»
+    assert client.post(f"/api/zayavka/sims/{s1['id']}/block", json={"note": "x"}, headers=admin).status_code == 200
+    assert client.post(f"/api/zayavka/sims/{s2['id']}/block", json={"note": "x"}, headers=admin).status_code == 200
+    assert client.post("/api/zayavka/sims/reactivate", json={"ids": [s3["id"]]}, headers=admin).status_code == 400
+    assert client.post("/api/zayavka/sims/reactivate", json={"ids": [s1["id"]]}, headers=hother).status_code == 403
+    j = client.post("/api/zayavka/sims/reactivate", json={"ids": [s1["id"], s2["id"]], "note": "xato bloklangan"}, headers=admin).json()
+    got = {x["id"]: x["status"] for x in j["items"]}
+    assert j["n"] == 2 and got[s1["id"]] == "issued" and got[s2["id"]] == "stock"

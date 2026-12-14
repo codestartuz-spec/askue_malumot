@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { LayoutDashboard, ClipboardList, Smartphone, Warehouse, Search, Plus, Download, X, Database, ScanBarcode, PackagePlus,
   FileSpreadsheet, History, ShieldCheck, Ban, Undo2, Wrench, Unplug, ArrowRightLeft, CircleAlert, Trash2, Send, Clock, RefreshCw,
   CheckCircle2, XCircle, MapPinned, Eye, FileText, MinusCircle, Settings2, Wand2, ListOrdered, PenLine, Signature,
-  BarChart3, Eraser, Hourglass, Inbox, PackageCheck, ShieldAlert, Lock, RadioTower } from 'lucide-react'
+  BarChart3, Eraser, Hourglass, Inbox, PackageCheck, ShieldAlert, Lock, RadioTower, Power, Shuffle } from 'lucide-react'
 import { api, download, openFile, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
 import { Confirm, Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
@@ -22,7 +22,7 @@ const ST_TONE = { stock: 'gray', issued: 'amber', installed: 'green', broken: 'r
 const RQ_TONE = { new: 'blue', sign: 'amber', done: 'green', cancel: 'red' }
 const SECTIONS = {
   svod: { icon: LayoutDashboard, title: 'Zayavkalar svodi', sub: "Tumanlar va aloqa operatorlari kesimida: zayavka, berilgan, o'rnatilgan va o'rnatilmagan SIMlar — real vaqtda; «Statistika» tabida oylar kesimidagi dinamika. Raqamni bossangiz, nomma-nom ro'yxat ochiladi." },
-  royxat: { icon: ClipboardList, title: 'Zayavkalar', sub: "Bir zayavkada 4 ta operatorgacha. Markaz zayavkani ombordagi SIMlardan to'liq beradi — hisob varaq faktura avtomatik shakllanadi; zayavka bergan xodim fakturani «Imzolash» tugmasi bilan ekranda imzolaydi." },
+  royxat: { icon: ClipboardList, title: 'Zayavkalar', sub: "Bir zayavkada 4 ta operatorgacha. Markaz zayavkani ombordagi SIMlardan to'liq beradi — hisob varaq faktura avtomatik shakllanadi; zayavka bergan xodim yoki shu tumanning xodimlari fakturani «Imzolash» tugmasi bilan ekranda imzolaydi." },
   sim: { icon: Smartphone, title: 'SIM kartalar', sub: "Barcha SIM kartalar: holati, tumani, qurilmasi, kim va qachon bergan/o'rnatgan. O'rnatish, demontaj, buzilgan/yo'qolgan xabari va tasdiqlash." },
   ombor: { icon: Warehouse, title: 'Markaziy ombor', sub: "Omborda qolgan SIMlar va kirim: raqamlar oralig'i (birinchi–oxirgi), Excel, nusxa-joylash yoki skaner; kirimlar tarixi." },
   qidiruv: { icon: Search, title: 'Qidiruv', sub: "SIM kartaning shtrix-kod raqami (ICCID) yoki qurilma raqami bo'yicha: hozir qayerda, qaysi qurilmada va to'liq tarixi." },
@@ -480,6 +480,70 @@ function ReasonModal({ title, need, onClose, onOk, okLabel = 'Tasdiqlash', dange
 
 const openPdf = (path, toast) => openFile(path).catch((e) => toast(e.message, 'err'))
 
+/** Berilgan zayavkani bekor qilish (markaz): tumanda turgan, o'rnatilmagan SIMlar belgilab omborga qaytariladi */
+function CancelGiven({ meta, req, onClose, onDone }) {
+  const toast = useToast()
+  const [d, setD] = useState(null)
+  const [pick, setPick] = useState(new Set())
+  const [why, setWhy] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api.get(`/zayavka/requests/${req.id}/sims`).then((x) => { setD(x); setPick(new Set(x.items.filter((s) => s.status === 'issued' && !s.report_kind).map((s) => s.id))) })
+      .catch((e) => toast(e.message, 'err'))
+  }, [req.id, toast])
+  const can = (s) => s.status === 'issued' && !s.report_kind
+  const inst = d ? d.items.filter((s) => s.status === 'installed').length : 0
+  const flip = (id) => setPick((p) => { const x = new Set(p); x.has(id) ? x.delete(id) : x.add(id); return x })
+  const ok = async () => {
+    setBusy(true)
+    try { await api.post(`/zayavka/requests/${req.id}/cancel`, { reason: why, return_ids: [...pick] }); toast(`Zayavka №${req.id} bekor qilindi${pick.size ? ` — ${pick.size} ta SIM omborga qaytdi` : ''}`); onDone() }
+    catch (e) { toast(e.message, 'err'); setBusy(false) }
+  }
+  return (
+    <Modal wide icon={XCircle} title={`Berilgan zayavka №${req.id}ni bekor qilish`} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Qaytish</button>
+        <button className="btn danger" disabled={busy || !d || inst > 0 || !why.trim()} onClick={ok}><XCircle size={16} />Bekor qilish{pick.size > 0 && ` va ${pick.size} ta SIMni omborga qaytarish`}</button></>}>
+      {!d ? <Spinner /> : <>
+        <p className="zv-cg-info"><b>{req.district}</b> · faktura №{req.faktura_no} · berilgan: <b>{d.issued}</b> ta SIM
+          {d.returned > 0 && <> · avval omborga qaytarilgan: <b>{d.returned}</b></>} · tumanda: <b>{d.items.length}</b></p>
+        {inst > 0 && <div className="zv-warn"><CircleAlert size={16} />{inst} ta SIM o'rnatilgan — bekor qilishdan oldin ularni demontaj qiling (SIM kartalar → Demontaj).</div>}
+        {d.items.length === 0 ? <p className="mut">Tumanda bu zayavkaning SIMlari qolmagan — barchasi omborga qaytarilgan. Zayavka shunchaki bekor qilinadi.</p> : <>
+          <div className="zv-cg-tools"><b>Omborga qaytariladigan SIMlar: {pick.size} / {d.items.filter(can).length}</b>
+            <button className="btn ghost sm" onClick={() => setPick(new Set(d.items.filter(can).map((s) => s.id)))}>Hammasi</button>
+            <button className="btn ghost sm" onClick={() => setPick(new Set())}>Hech biri</button></div>
+          <div className="zv-cg-list">{d.items.map((s) => (
+            <label key={s.id} className={`check zv-cg-row ${can(s) ? '' : 'off'}`}><input type="checkbox" disabled={!can(s)} checked={pick.has(s.id)} onChange={() => flip(s.id)} />
+              <span className="mono">{s.iccid}</span><span className="mut">{meta.opers[s.oper] || s.oper}</span>
+              <Badge tone={ST_TONE[s.status]}>{s.status_name}</Badge></label>))}</div>
+          <small className="hint">Belgilanmagan SIMlar tumanda qoladi. Bloklangan / buzilgan / yo'qolgan SIMlar holatini o'zgartirmaydi.</small></>}
+        <label className="field"><span>Bekor qilish sababi</span><textarea rows={2} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="masalan: noto'g'ri tumanga yaratilgan" /></label>
+        <small className="hint">Faktura raqami saqlanadi, PDF ustiga «BEKOR QILINGAN» yozuvi tushadi. Amal SIM tarixida va jurnalda qoladi.</small>
+      </>}
+    </Modal>)
+}
+
+/** Zayavkani boshqa tumanga o'tkazish (noto'g'ri tumanga yaratilgan bo'lsa) — SIMlari ham o'tadi, faktura qayta shakllanadi */
+function MoveRequest({ meta, req, onClose, onDone }) {
+  const toast = useToast()
+  const [to, setTo] = useState('')
+  const [why, setWhy] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ok = async () => {
+    setBusy(true)
+    try { const r = await api.post(`/zayavka/requests/${req.id}/move`, { district_id: Number(to), reason: why }); toast(`Zayavka №${req.id} → ${r.district}`); onDone() }
+    catch (e) { toast(e.message, 'err'); setBusy(false) }
+  }
+  return (
+    <Modal icon={Shuffle} title={`Zayavka №${req.id} tumanini o'zgartirish`} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Qaytish</button><button className="btn primary" disabled={busy || !to || !why.trim()} onClick={ok}><Shuffle size={16} />O'zgartirish</button></>}>
+      <p className="zv-cg-info">Hozirgi tuman: <b>{req.district}</b>{req.faktura_no ? <> · faktura №{req.faktura_no}</> : ''}</p>
+      <label className="field"><span>Yangi tuman</span><select value={to} onChange={(e) => setTo(e.target.value)}><option value="">— tanlang —</option>
+        {meta.districts.filter((x) => x.id !== req.district_id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      <label className="field"><span>Sababi</span><textarea rows={2} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="masalan: noto'g'ri tumanga yaratilgan" /></label>
+      <small className="hint">{req.status === 'sign' ? "Zayavkaning tumanda turgan SIMlari ham yangi tumanga o'tadi, faktura shu raqam bilan yangi «Qabul qiluvchi» bilan qayta shakllanadi. " : ''}O'zgarish SIM tarixida va jurnalda qoladi.</small>
+    </Modal>)
+}
+
 function Lines({ meta, r }) {
   return <span className="zv-lines">{r.opers.map((o) => <span key={o} className="zv-ln"><i className={`zv-dot ${o}`} />{meta.opers[o]} <b>{r.lines[o].qty}</b>
     {r.lines[o].orig > r.lines[o].qty && <s className="mut">{r.lines[o].orig}</s>}</span>)}</span>
@@ -548,7 +612,8 @@ function Requests({ meta }) {
   const dl = async () => { try { await download(`/zayavka/requests/download${qs(flt)}`, 'Zayavkalar.xlsx') } catch (e) { toast(e.message, 'err') } }
   const c = meta.can
   const canFak = !(meta.needs_sign && !meta.sign_ok)
-  const canSign = (r) => r.status === 'sign' && (meta.is_super || r.created_by === meta.me)
+  // imzolaydi: zayavka bergan xodim, shu tumanga biriktirilgan tuman xodimlari (ro'yxat ularga o'z tumanlari bilan keladi) yoki sadmin
+  const canSign = (r) => r.status === 'sign' && (meta.is_super || meta.is_tuman || r.created_by === meta.me)
   const one = meta.restricted && meta.districts.length === 1
   const close = () => setModal(null)
   const done = () => { setModal(null); load() }
@@ -590,6 +655,8 @@ function Requests({ meta }) {
                     {r.status === 'new' && c.issue && <button className="btn primary sm" onClick={() => setModal({ t: 'issue', r })}><Send size={14} />Berish</button>}
                     {r.status === 'new' && c.issue && <button className="btn ghost sm" title="Sonini kamaytirish" onClick={() => setModal({ t: 'reduce', r })}><MinusCircle size={14} /></button>}
                     {r.status === 'new' && (c.issue || c.request) && <button className="btn ghost sm" onClick={() => setModal({ t: 'cancel', r })}><XCircle size={14} />Bekor</button>}
+                    {given && c.issue && !meta.restricted && <button className="btn ghost sm" title="Berilgan zayavkani bekor qilish (SIMlarni omborga qaytarish)" onClick={() => setModal({ t: 'cancelg', r })}><XCircle size={14} /></button>}
+                    {(r.status === 'new' || r.status === 'sign') && c.issue && !meta.restricted && <button className="btn ghost sm" title="Tumanni o'zgartirish" onClick={() => setModal({ t: 'move', r })}><Shuffle size={14} /></button>}
                     {canSign(r) && <button className="btn primary sm zv-signbtn" title="Fakturani imzolash" onClick={() => setModal({ t: 'sign', r })}><Signature size={14} />Imzolash</button>}
                     {given && r.signed && meta.is_super && <button className="btn ghost sm" title="Imzoni bekor qilish (qayta imzolash uchun)" onClick={() => setModal({ t: 'unsign', r })}><Eraser size={14} /></button>}
                   </td>
@@ -602,6 +669,8 @@ function Requests({ meta }) {
       {modal?.t === 'sign' && <SignPad req={modal.r} onClose={close} onDone={done} />}
       {modal?.t === 'unsign' && <ReasonModal need danger title={`Faktura №${modal.r.faktura_no} imzosini bekor qilish`} okLabel="Imzoni bekor qilish"
         onClose={close} onOk={(v) => act(`/zayavka/requests/${modal.r.id}/unsign`, { reason: v }, 'Imzo bekor qilindi — fakturani qayta imzolash mumkin')} />}
+      {modal?.t === 'cancelg' && <CancelGiven meta={meta} req={modal.r} onClose={close} onDone={done} />}
+      {modal?.t === 'move' && <MoveRequest meta={meta} req={modal.r} onClose={close} onDone={done} />}
       {modal?.t === 'view' && <RequestDetail meta={meta} id={modal.r.id} onClose={close} />}
       {modal?.t === 'cancel' && <ReasonModal danger title={`Zayavka №${modal.r.id}ni bekor qilish`} okLabel="Bekor qilish"
         onClose={close} onOk={(v) => act(`/zayavka/requests/${modal.r.id}/cancel`, { reason: v }, 'Zayavka bekor qilindi')} />}
@@ -688,6 +757,7 @@ function Sims({ meta, initial }) {
   useEffect(() => { load() }, [load])
   useEffect(() => { setPage(1) }, [params])
   const act = async (path, body, msg) => { try { await api.post(path, body); toast(msg); setModal(null); load() } catch (e) { toast(e.message, 'err') } }
+  const dead = (d?.items || []).filter((x) => x.status === 'blocked' || x.status === 'lost')
   const del = async (s) => { try { await api.del(`/zayavka/sims/${s.id}`); toast("O'chirildi"); setModal(null); load() } catch (e) { toast(e.message, 'err') } }
   const dl = async () => { try { await download(`/zayavka/sims/download${qs(params)}`, 'SIM_kartalar.xlsx') } catch (e) { toast(e.message, 'err') } }
   const dlh = async () => { try { await download('/zayavka/events/download', 'SIM_tarixi.xlsx') } catch (e) { toast(e.message, 'err') } }
@@ -711,6 +781,7 @@ function Sims({ meta, initial }) {
         <span className="grow" />
         {c.download && <button className="btn ghost sm" onClick={dl}><Download size={14} />Excel</button>}
         {c.download && <button className="btn ghost sm" onClick={dlh}><History size={14} />Tarix (Excel)</button>}
+        {c.confirm && dead.length > 1 && <button className="btn ghost sm zv-react" title="Shu sahifadagi bloklangan / yo'qolgan SIMlarni qayta faollashtirish" onClick={() => setModal({ t: 'react', ids: dead.map((x) => x.id) })}><Power size={14} />Faollashtirish ({dead.length})</button>}
       </div>
       <section className="card tcard">
         {!d ? <Spinner /> : !d.total ? <Empty icon={Smartphone}>SIM karta topilmadi</Empty> : (
@@ -742,6 +813,7 @@ function Sims({ meta, initial }) {
                       {c.confirm && s.report_kind && <button className="btn ghost sm" onClick={() => setModal({ t: 'reject', s })}>Rad etish</button>}
                       {c.issue && free && s.status === 'issued' && <button className="btn ghost sm" title="Omborga qaytarib olish" onClick={() => setModal({ t: 'return', s })}><Warehouse size={14} /></button>}
                       {c.confirm && !['lost', 'blocked'].includes(s.status) && <button className="btn ghost sm" title="Bloklash" onClick={() => setModal({ t: 'block', s })}><Ban size={14} /></button>}
+                      {c.confirm && ['lost', 'blocked'].includes(s.status) && <button className="btn ghost sm zv-react" title={s.status === 'lost' ? 'Topildi — qayta faollashtirish' : 'Qayta faollashtirish'} onClick={() => setModal({ t: 'react', ids: [s.id], s })}><Power size={14} />Faollashtirish</button>}
                       {c.stock && s.status === 'stock' && !s.issued_at && <button className="btn ghost sm" title="Xato kiritilgan — o'chirish" onClick={() => setModal({ t: 'del', s })}><Trash2 size={14} /></button>}
                     </td>
                   </tr>)
@@ -749,6 +821,8 @@ function Sims({ meta, initial }) {
             <div className="zv-foot"><small className="hint">Jami: {f0(d.total)}</small><Pager page={page} size={d.size} total={d.total} onPage={setPage} /></div>
           </>)}
       </section>
+      {modal?.t === 'react' && <ReasonModal title={modal.s ? `Qayta faollashtirish: ${modal.s.iccid}` : `${modal.ids.length} ta SIMni qayta faollashtirish`} okLabel="Faollashtirish" onClose={() => setModal(null)}
+        onOk={(v) => act('/zayavka/sims/reactivate', { ids: modal.ids, note: v }, modal.ids.length > 1 ? `${modal.ids.length} ta SIM qayta faollashtirildi` : 'SIM qayta faollashtirildi')} />}
       {modal?.t === 'hist' && <HistoryModal iccid={modal.s.iccid} meta={meta} onClose={() => setModal(null)} />}
       {modal?.t === 'install' && <InstallModal sim={modal.s} onClose={() => setModal(null)} onDone={() => { setModal(null); load() }} />}
       {modal?.t === 'report' && <ReportModal sim={modal.s} onClose={() => setModal(null)} onDone={() => { setModal(null); load() }} />}

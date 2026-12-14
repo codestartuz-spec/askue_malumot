@@ -312,6 +312,7 @@ def build_pdf(d: dict) -> bytes:
     story.append(KeepTogether([ct, Spacer(1, 8 * mm), sig, Spacer(1, 7 * mm), box]))
 
     no = d["no"]
+    cancelled = bool(d.get("cancelled"))
 
     class NumCanvas(rl_canvas.Canvas):
         """Har varaq pastida «Varaq x/y» (jami varaqlar soni oxirida ma'lum bo'ladi)."""
@@ -332,6 +333,14 @@ def build_pdf(d: dict) -> bytes:
                 self.drawCentredString(A4[0] / 2, 8 * mm, f"Varaq {i}/{n}")
                 if i > 1:
                     self.drawRightString(A4[0] - 14 * mm, A4[1] - 9 * mm, f"Hisob varaq faktura № {no} (davomi)")
+                if cancelled:                       # bekor qilingan zayavka fakturasi — har varaqda qiya qizil yozuv
+                    self.saveState()
+                    self.setFillColor(colors.Color(0.86, 0.1, 0.1, alpha=0.22))
+                    self.setFont(F, 64)
+                    self.translate(A4[0] / 2, A4[1] / 2)
+                    self.rotate(40)
+                    self.drawCentredString(0, 0, "BEKOR QILINGAN")
+                    self.restoreState()
                 super().showPage()
             super().save()
 
@@ -368,13 +377,16 @@ def _user(db: Session, username: str | None) -> User | None:
 def faktura_data(db: Session, r: ZvRequest) -> dict:
     cfg = get_settings(db)
     dist = dnames(db).get(r.district_id, r.district_name)
-    sims = db.scalars(select(ZvSim).where(ZvSim.request_id == r.id)).all()
     order = {op: i for i, op in enumerate(FAK_OPS)}
-    items = sorted(((s.oper, s.iccid) for s in sims), key=lambda x: (order.get(x[0], 9), x[0], x[1]))
-    if not items:          # SIM omborga qaytarilgan bo'lsa ham faktura berilgan holatni ko'rsatadi
-        evs = db.execute(select(ZvEvent.iccid, ZvSim.oper).join(ZvSim, ZvSim.iccid == ZvEvent.iccid)
-                         .where(ZvEvent.request_id == r.id, ZvEvent.action == "issue")).all()
-        items = sorted(((op, ic) for ic, op in evs), key=lambda x: (order.get(x[0], 9), x[1]))
+    # Faktura — berilgan paytdagi ro'yxat («issue» yozuvlari): keyin omborga qaytarilgan, boshqa tumanga o'tkazilgan
+    # yoki zayavka bekor qilingan bo'lsa ham o'zgarmaydi. Yozuvi yo'q eski (v1) zayavkalarda — hozirgi SIMlar.
+    evs = db.execute(select(ZvEvent.iccid, ZvSim.oper).join(ZvSim, ZvSim.iccid == ZvEvent.iccid)
+                     .where(ZvEvent.request_id == r.id, ZvEvent.action == "issue")).all()
+    if evs:
+        items = sorted({(op, ic) for ic, op in evs}, key=lambda x: (order.get(x[0], 9), x[1]))
+    else:
+        sims = db.scalars(select(ZvSim).where(ZvSim.request_id == r.id)).all()
+        items = sorted(((s.oper, s.iccid) for s in sims), key=lambda x: (order.get(x[0], 9), x[0], x[1]))
     counts = {op: 0 for op in OPERS}
     for op, _ in items:
         counts[op] = counts.get(op, 0) + 1
@@ -389,7 +401,7 @@ def faktura_data(db: Session, r: ZvRequest) -> dict:
             "taker": ((signer.full_name or "").strip() or signer.username) if signer else (r.signed_by or "" if r.signed_at else ""),
             "taker_phone": (signer.phone or "").strip() if signer else "",
             "taker_sign": req_sign(r), "sign_date": r.signed_at.strftime("%d.%m.%Y") if r.signed_at else None,
-            "rid": r.id}
+            "rid": r.id, "cancelled": r.status == "cancel"}
 
 
 def make_faktura(db: Session, r: ZvRequest) -> str:
@@ -441,14 +453,14 @@ def decode_png(data: str) -> bytes:
         raise HTTPException(400, "Imzo rasmi buzilgan") from None
 
 
-def sign_request(db: Session, user: User, rid: int, blob: bytes) -> ZvRequest:
-    """Fakturani faqat zayavka bergan xodim (o'z logini) yoki sadmin imzolaydi. Imzo fakturaning ikki joyiga qo'yiladi,
+def sign_request(db: Session, user: User, rid: int, blob: bytes, tuman_ok: bool = False) -> ZvRequest:
+    """Fakturani zayavka bergan xodim, shu tumanga biriktirilgan tuman xodimlari (tuman_ok) yoki sadmin imzolaydi. Imzo fakturaning ikki joyiga qo'yiladi,
     «Oldim» sanasi — imzolangan kun, F.I.Sh. va telefon — imzolagan login profilidan. Imzolangach faktura qulflanadi."""
     r = db.scalar(select(ZvRequest).where(ZvRequest.id == rid).with_for_update())
     if not r:
         raise HTTPException(404, "Zayavka topilmadi")
-    if not (user.is_super or (r.created_by and r.created_by == user.username)):
-        raise HTTPException(403, "Fakturani faqat zayavka bergan xodim yoki sadmin imzolay oladi")
+    if not (user.is_super or tuman_ok or (r.created_by and r.created_by == user.username)):
+        raise HTTPException(403, "Fakturani zayavka bergan xodim, shu tumanning xodimlari yoki sadmin imzolay oladi")
     if r.status == "done" and r.signed_at:
         raise HTTPException(400, "Faktura allaqachon imzolangan. Qayta imzolash uchun sadmin imzoni bekor qilishi kerak")
     if r.status != "sign":
