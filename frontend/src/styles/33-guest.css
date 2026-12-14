@@ -1,0 +1,18 @@
+/* v18: Mehmon roli */
+.tag.pink{background:#fde7f3;color:#a3175f}
+.usr-kpi.pink .ic{background:#fde7f3;color:#be185d}
+.ps-item.mehmon .ic{background:#fde7f3;color:#be185d}
+.guest-badge{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:linear-gradient(135deg,#fdf2f8,#fce7f3);
+  border:1px solid #f9a8d4;color:#9d174d;font-size:13px;white-space:nowrap;box-shadow:0 2px 10px rgba(190,24,93,.12)}
+.guest-badge b{font-weight:700}.guest-badge small{opacity:.8;font-size:12px}
+.uf-guest{margin:6px 0 10px;padding:12px 14px;border:1px solid #f9a8d4;border-radius:12px;background:rgba(253,231,243,.45)}
+.uf-guest .perm-title{margin-top:0}
+.uf-guest-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.uf-guest-row input[type=date]{width:auto;min-width:160px}
+.uf-guest-row .chip{cursor:pointer;border:1px solid var(--line, #dbe3f3);background:#fff;padding:5px 11px;border-radius:999px;font-size:13px}
+.uf-guest-row .chip.on{background:#be185d;color:#fff;border-color:#be185d}
+@media (max-width:760px){
+  .guest-badge small{display:none}
+  .guest-badge{padding:6px 9px}
+}
+@media (max-width:420px){.guest-badge span{display:none}}

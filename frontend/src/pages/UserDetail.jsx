@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Ban, History, CheckCircle2, Clock, Crown, IdCard, MapPinned, Phone, ScrollText, Search, Send, Settings2, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react'
+import { ArrowLeft, Ban, History, CheckCircle2, Clock, Crown, IdCard, MapPinned, Phone, ScrollText, Search, Send, Settings2, ShieldCheck, Trash2, UserCheck, X, CalendarClock } from 'lucide-react'
 import { api, qs } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dt } from '../fmt'
-import { DeleteModal, UserForm, hue, initials, isTuman } from './Users'
+import { DeleteModal, GuestTerm, UserForm, hue, initials, isTuman } from './Users'
 import { DevCell, KindChips, KindTag, label } from './Audit'
 import SignBox from './ZvSign'
 import { PermLog } from './Positions'
@@ -107,12 +107,14 @@ export default function UserDetail() {
   return (
     <div className="usr ud">
       <div className="card head-card ud-head">
-        <button className="btn ghost sm" onClick={() => nav(u.is_super || u.role === 'admin' ? '/xodimlar' : u.role === 'rahbar' ? '/xodimlar?tab=rah' : u.role === 'bolim' ? '/xodimlar?tab=bol' : '/xodimlar?tab=tum')}><ArrowLeft size={16} />Xodimlar</button>
+        <button className="btn ghost sm" onClick={() => nav(u.is_super || u.role === 'admin' ? '/xodimlar' : u.role === 'rahbar' ? '/xodimlar?tab=rah' : u.role === 'bolim' ? '/xodimlar?tab=bol' : u.role === 'mehmon' ? '/xodimlar?tab=meh' : '/xodimlar?tab=tum')}><ArrowLeft size={16} />Xodimlar</button>
         <div className="uc-av lg" style={{ '--h': hue(u.username) }}>{initials(u)}</div>
         <div className="titles"><h2 className="ttl">{u.full_name || u.username}</h2>
           <p className="sub">{u.is_super && <Crown size={13} className="crown" />}@{u.username} · {u.is_super ? 'Sadmin' : u.role === 'admin' ? roles.admin?.title : u.position_name || roles[u.role]?.title || u.role}</p></div>
         {u.is_active ? <span className="tag green"><CheckCircle2 size={13} />Faol</span> : <span className="tag red"><Ban size={13} />Bloklangan</span>}
+        {u.role === 'mehmon' && <GuestTerm u={u} />}
         <div className="spacer" />
+        {u.role === 'mehmon' && me.is_super && <button className="btn ghost" onClick={() => setSp({ t: 'sozlamalar' }, { replace: true })}><CalendarClock size={16} />Muddatni uzaytirish</button>}
         {!u.is_super && u.id !== me.id && <>
           <button className="btn ghost" onClick={toggle}>{u.is_active ? <><Ban size={16} />Bloklash</> : <><UserCheck size={16} />Faollashtirish</>}</button>
           <button className="btn ghost del" onClick={() => setDel(true)}><Trash2 size={16} />O'chirish</button></>}

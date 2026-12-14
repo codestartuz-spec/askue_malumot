@@ -151,6 +151,9 @@ def password_ask(cid: str) -> None:
         _send(cid, "🔑 Parolni tiklash uchun Telegram hisobingiz tizimdagi xodimga bog'langan bo'lishi kerak.\n\n"
                    "📱 «Raqamni ulashish» tugmasini bosing yoki administratorga murojaat qiling.", _kb(MENU_GUEST))
         return
+    if u["role"] == "mehmon":
+        _send(cid, "🔑 Mehmon hisobining parolini faqat sadmin o'zgartiradi. Administratorga murojaat qiling.", _kb(MENU_USER))
+        return
     _send(cid, f"🔑 <b>Parolni tiklash</b>\n\nLogin: <code>{html.escape(u['username'])}</code>\n\n"
                "Yangi vaqtinchalik parol berilsinmi? Eski parol ishlamay qoladi, barcha qurilmalardagi kirishlar "
                "yopiladi. Kirgach, parolni almashtirishingiz so'raladi.",
@@ -168,6 +171,8 @@ def password_cb(cq: dict) -> None:
     ok_chat = chat.get("type") == "private" and str((cq.get("from") or {}).get("id")) == cid
     u = _user(cid) if ok_chat else None
     done = "Bekor qilindi"
+    if u and u["role"] == "mehmon":
+        u, done = None, "Mehmon parolini faqat sadmin o'zgartiradi"
     if data == "pw:yes" and u:
         pw = make_password()
         with engine.begin() as c:
@@ -181,7 +186,7 @@ def password_cb(cq: dict) -> None:
         _send(cid, f"✅ <b>Vaqtinchalik parol</b>\n\n🆔 Login: <code>{html.escape(u['username'])}</code>\n"
                    f"🔑 Parol: <code>{pw}</code>\n\nTizimga kiring — birinchi kirishda o'zingizning yangi parolingizni "
                    "o'rnatasiz. Parolni hech kimga bermang.", _kb(MENU_USER))
-    elif data == "pw:yes":
+    elif data == "pw:yes" and done == "Bekor qilindi":
         done = "Hisob topilmadi"
     try:
         tg.call("answerCallbackQuery", {"callback_query_id": qid, "text": done}, retries=1)

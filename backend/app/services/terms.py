@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import TermsLog, TermsVersion, User
-from ..perms import is_tuman
+from ..perms import is_guest, is_tuman
 
 DEFAULT_TITLE = "«ASKUE ma'lumot» axborot tizimidan foydalanish shartlari"
 DEFAULT_BODY = """## 1. Umumiy qoidalar
@@ -80,7 +80,7 @@ def required_ver(db: Session) -> int:
 
 
 def pending(db: Session, user: User) -> bool:
-    return is_tuman(user) and (user.terms_ver or 0) < required_ver(db)
+    return (is_tuman(user) or is_guest(user)) and (user.terms_ver or 0) < required_ver(db)
 
 
 def out(t: TermsVersion | None) -> dict | None:
@@ -120,6 +120,6 @@ def accept(db: Session, user: User, version: int, ip: str, place: str = "kirish"
         raise HTTPException(409, "Shartlar yangilangan — sahifani yangilab, oxirgi versiya bilan tanishing")
     if (user.terms_ver or 0) < version:
         user.terms_ver = version
-    if req and is_tuman(user):
+    if req and (is_tuman(user) or is_guest(user)):
         db.add(TermsLog(version=version, user_id=user.id, username=user.username, full_name=user.full_name or "",
                         place=place, ip=(ip or "")[:64], accepted_at=datetime.now()))

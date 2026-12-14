@@ -41,6 +41,7 @@ class User(Base):
     # Alohida istisno (faqat sadmin): lavozim ruxsatiga qo'shimcha / undan olib tashlangan ruxsatlar
     perm_add: Mapped[list | None] = mapped_column(JSON, nullable=True)
     perm_del: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)      # Mehmon: shu vaqtdan keyin bloklanadi
 
 
 class Position(Base):

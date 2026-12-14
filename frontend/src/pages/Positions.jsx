@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, Building2, Download, History, Info, MapPinned, Pencil, Plus, Save, ScrollText, Search, ShieldCheck, Trash2, Undo2, Users as UsersIcon, X, AlertTriangle, ChevronRight } from 'lucide-react'
+import { Briefcase, Building2, Download, History, Info, MapPinned, Pencil, Plus, Save, ScrollText, Search, ShieldCheck, Trash2, Undo2, Users as UsersIcon, X, AlertTriangle, ChevronRight, Eye } from 'lucide-react'
 import { api, download, qs } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
@@ -8,7 +8,7 @@ import { dt } from '../fmt'
 import { PermEditor } from './Users'
 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x))
-const ICON = { rahbar: Briefcase, tuman: MapPinned, muhandis: MapPinned }
+const ICON = { rahbar: Briefcase, tuman: MapPinned, muhandis: MapPinned, mehmon: Eye }
 
 /** Ruxsatlar jurnali jadvali — Ruxsatlar tabida (hammasi) va xodim kartochkasida (url = /users/{id}/permlog) */
 export function PermLog({ url = '/positions/log', full = true, title = 'Ruxsatlar jurnali' }) {
@@ -129,6 +129,7 @@ export default function Positions() {
   const pos = d?.items.find((x) => x.id === sel)
   useEffect(() => { setUsers(null); if (pos) api.get(`/positions/${pos.id}/users`).then(setUsers).catch(() => setUsers([])) }, [pos?.id, pos?.users])
   const tumanSet = useMemo(() => new Set(d?.tuman_allowed || []), [d])
+  const guestSet = useMemo(() => new Set(d?.guest_allowed || []), [d])
   const fresh = useMemo(() => new Set(pos?.new || []), [pos])
   if (!d) return <Spinner />
   const dirty = pos && (!same(draft, pos.perms) || pos.new.length > 0)
@@ -187,12 +188,14 @@ export default function Positions() {
                 </div>) : (
                 <div className="ps-tt">
                   <h3>{pos.name}</h3>
-                  <span className={`tag ${pos.scope === 'tuman' ? 'green' : 'blue'}`}>{pos.scope === 'tuman' ? 'Tuman doirasi' : 'Butun viloyat'}</span>
+                  <span className={`tag ${pos.scope === 'tuman' ? 'green' : pos.scope === 'mehmon' ? 'pink' : 'blue'}`}>{pos.scope === 'tuman' ? 'Tuman doirasi' : pos.scope === 'mehmon' ? "Faqat ko'rish" : 'Butun viloyat'}</span>
                   {pos.kind === 'system' && <span className="tag">Tizim lavozimi</span>}
                   <button className="btn ghost sm" onClick={() => setRen({ name: pos.name, note: pos.note })}><Pencil size={14} />Nomi</button>
                   {pos.kind === 'bolim' && <button className="btn ghost sm del" onClick={() => setDel(true)} disabled={pos.users > 0} title={pos.users ? "Xodimi bor lavozimni o'chirib bo'lmaydi" : ''}><Trash2 size={14} />O'chirish</button>}
                 </div>)}
-              <p className="sub">{pos.note || (pos.scope === 'tuman'
+              <p className="sub">{pos.note || (pos.scope === 'mehmon'
+                ? "Mehmon butun viloyat ma'lumotini faqat ko'radi va solishtiradi: R-Dinamika, Dinamika, R-AG, CAS Dinamika (nomma-nom ro'yxat bilan) va Xarita. Yuklab olish, Telegramga yuborish va asl PDF hech qachon berilmaydi; hisob muddati tugagach avtomatik bloklanadi."
+                : pos.scope === 'tuman'
                 ? "Tuman xodimlari faqat o'zlariga biriktirilgan tuman(lar) ma'lumotini ko'radi (Dinamika, R-Dinamika va R-AG — barcha tumanlar). Viloyat darajasidagi bo'limlar (yuklash, sozlamalar, Telegram, Kunlik topshiriq…) bu ro'yxatda yo'q."
                 : pos.kind === 'bolim' ? "Bo'lim xodimlari belgilangan ruxsatlar doirasida butun viloyat ma'lumotini ko'radi va amallarni bajaradi." : "Rahbarlar belgilangan ruxsatlar doirasida butun viloyat ma'lumotini ko'radi.")}</p>
               <div className="ps-users">
@@ -204,7 +207,7 @@ export default function Positions() {
             </div>
             {pos.new.length > 0 && <div className="card ps-fresh"><AlertTriangle size={17} /><span><b>{pos.new.length} ta yangi ruxsat</b> katalogga qo'shilgan — avtomatik berilmagan. Ko'rib chiqib, keraklisini belgilang va saqlang.</span></div>}
             <div className="card pad">
-              <PermEditor key={pos.id} collapsed catalog={boot.perms} presets={boot.presets || []} value={draft} onChange={setDraft} allowed={pos.scope === 'tuman' ? tumanSet : null} fresh={fresh}
+              <PermEditor key={pos.id} collapsed catalog={boot.perms} presets={boot.presets || []} value={draft} onChange={setDraft} allowed={pos.scope === 'tuman' ? tumanSet : pos.scope === 'mehmon' ? guestSet : null} fresh={fresh}
                 title="Lavozimning umumiy ruxsatlari" />
             </div>
             <div className={`card ps-bar ${dirty ? 'dirty' : ''}`}>

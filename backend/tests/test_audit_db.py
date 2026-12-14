@@ -105,10 +105,10 @@ def test_audit_visit_download_and_kinds(client, admin, make_user):
 # ------------------------------------------------------------------ migratsiyalar
 def test_migrations_at_head_and_idempotent():
     from app import dbmigrate
-    assert dbmigrate.current() == "0019"
+    assert dbmigrate.current() == "0020"
     dbmigrate.upgrade()
     dbmigrate.upgrade()
-    assert dbmigrate.current() == "0019"
+    assert dbmigrate.current() == "0020"
 
 
 def test_legacy_database_is_upgraded():
@@ -127,7 +127,7 @@ def test_legacy_database_is_upgraded():
     assert "ix_audit_action" in {i["name"] for i in insp.get_indexes("audit")}
     with engine.connect() as c:
         assert c.execute(text("SELECT COUNT(*) FROM devices WHERE uid='legacyuid1234567890'")).scalar() == 1
-    assert dbmigrate.current() == "0019"
+    assert dbmigrate.current() == "0020"
 
 
 def test_models_match_database_schema():

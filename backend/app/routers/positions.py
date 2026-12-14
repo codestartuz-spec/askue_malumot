@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import log, need, sadmin_only
 from ..models import PermLog, Position, User
-from ..perms import PERM_CODES, TUMAN_ALLOWED, clear_position_cache, effective_codes
+from ..perms import GUEST_ALLOWED, PERM_CODES, TUMAN_ALLOWED, clear_position_cache, effective_codes
 from ..services import positions as P
 
 router = APIRouter(prefix="/positions", tags=["positions"])
@@ -52,7 +52,7 @@ def _get(db: Session, pid: int) -> Position:
 def list_positions(me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
     counts = P.users_count(db)
     items = [_out(p, counts) for p in db.scalars(select(Position).order_by(Position.sort, Position.id))]
-    return {"items": items, "tuman_allowed": sorted(TUMAN_ALLOWED), "actions": ACTIONS}
+    return {"items": items, "tuman_allowed": sorted(TUMAN_ALLOWED), "guest_allowed": sorted(GUEST_ALLOWED), "actions": ACTIONS}
 
 
 @router.post("")

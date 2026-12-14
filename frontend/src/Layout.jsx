@@ -161,6 +161,8 @@ export default function Layout({ children }) {
           <h1 className="top-title">{title}</h1>
           <div className="top-right">
             {pwa.standalone && <button className={`icon-btn pwa-reload ${spin ? 'spin' : ''}`} onClick={reload} aria-label="Yangilash" title="Sahifani yangilash"><RotateCw size={19} /></button>}
+            {user.role === 'mehmon' && <div className="guest-badge" title={user.expires_at ? `Mehmon hisobi ${new Date(user.expires_at).toLocaleDateString('ru-RU')} gacha amal qiladi` : ''}>
+              <Eye size={15} /><span><b>Mehmon rejimi</b><small> · faqat ko'rish</small></span></div>}
             {lu && <div className="chip" title={`Yuklagan: ${lu.by}, ${dt(lu.finished_at)}`}><Database size={15} /><span>Ma'lumot: {dmy(lu.snap_date)}</span></div>}
             <div className="user" onClick={() => setMenu(!menu)}>
               <div className="avatar">{(user.full_name || user.username).slice(0, 1).toUpperCase()}</div>
@@ -169,7 +171,7 @@ export default function Layout({ children }) {
               {menu && (
                 <div className="user-menu" onClick={(e) => e.stopPropagation()}>
                   <button onClick={() => { setProf(true); setMenu(false) }}><UserRound size={16} />Mening profilim</button>
-                  <button onClick={() => { setPw(true); setMenu(false) }}><KeyRound size={16} />Parolni almashtirish</button>
+                  {user.role !== 'mehmon' && <button onClick={() => { setPw(true); setMenu(false) }}><KeyRound size={16} />Parolni almashtirish</button>}
                   {!pwa.standalone && <button onClick={installApp}><Download size={16} />Ilovani o'rnatish</button>}
                   <button onClick={() => { setBye(true); setMenu(false) }}><LogOut size={16} />Chiqish</button>
                 </div>

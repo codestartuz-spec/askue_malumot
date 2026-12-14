@@ -1,6 +1,8 @@
 """Xodimlar va ruxsatlar. Sadmin — hammasi. `users.manage` ruxsatli admin — faqat Rahbar, bo'lim va tuman xodimlarini
 boshqaradi (ularning ruxsatlari lavozimdan keladi; admin o'zida yo'q ruxsatli lavozimni bera olmaydi).
 Lavozim ruxsatlari va alohida istisno (perm_add / perm_del) — faqat sadmin; har bir o'zgarish ruxsatlar jurnalida."""
+from datetime import date, datetime, time, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import delete, select
@@ -9,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import log, need
 from ..models import District, User, UserDistrict
-from ..perms import PERM_CODES, ROLES, TUMAN_ROLES, effective_codes, needs_closure
+from ..perms import GUEST_ALLOWED, GUEST_ROLE, PERM_CODES, ROLES, TUMAN_ROLES, effective_codes, needs_closure
 from ..security import hash_password
 from ..services import positions as P
 from ..services import scope as S
@@ -33,6 +35,7 @@ class UserIn(BaseModel):
     position_id: int | None = None
     perm_add: list[str] = []
     perm_del: list[str] = []
+    expires: str | None = None          # mehmon: amal qilish muddati (YYYY-MM-DD, shu kun oxirigacha)
 
 
 class UserPatch(BaseModel):
@@ -49,6 +52,20 @@ class UserPatch(BaseModel):
     position_id: int | None = None
     perm_add: list[str] | None = None
     perm_del: list[str] | None = None
+    expires: str | None = None
+
+
+def _expires(v: str | None) -> datetime:
+    """Mehmon muddati: sana (YYYY-MM-DD) shu kun 23:59:59 gacha; bugundan oldin va 2 yildan uzoq bo'lmasin."""
+    try:
+        d = date.fromisoformat((v or "").strip()[:10])
+    except ValueError:
+        raise HTTPException(400, "Mehmon uchun amal qilish muddatini (sana) kiriting") from None
+    if d < date.today():
+        raise HTTPException(400, "Muddat bugundan oldin bo'lishi mumkin emas")
+    if d > date.today() + timedelta(days=731):
+        raise HTTPException(400, "Muddat 2 yildan oshmasin")
+    return datetime.combine(d, time(23, 59, 59))
 
 
 def _tabel(db: Session, v: str | None, uid: int | None) -> str | None:
@@ -77,6 +94,8 @@ def _check_role(db: Session, me: User, role: str, position_id: int | None) -> No
         raise HTTPException(400, "Rol noto'g'ri")
     if not me.is_super and role not in FIXED:
         raise HTTPException(403, "Admin rolini faqat sadmin bera oladi")
+    if not me.is_super and role == GUEST_ROLE:
+        raise HTTPException(403, "Mehmon hisobini faqat sadmin ochadi")
     if role == "bolim" and P.pos_of(db, role, position_id) is None:
         raise HTTPException(400, "Bo'lim lavozimini tanlang")
     if not me.is_super and not _pos_codes(db, role, position_id) <= effective_codes(me):
@@ -87,7 +106,7 @@ def _can_touch(me: User, u: User) -> bool:
     if me.is_super:
         return True
     role = u.role or "admin"
-    if u.is_super or role not in FIXED:
+    if u.is_super or role not in FIXED or role == GUEST_ROLE:
         return False
     from sqlalchemy.orm import object_session
     db = object_session(u)
@@ -134,7 +153,8 @@ def _set_exceptions(db: Session, me: User, u: User, add, rem) -> None:
     if (u.role or "admin") not in FIXED:
         u.perm_add = u.perm_del = None
         return
-    a, r = P.norm_exceptions(_pos_codes(db, u.role, u.position_id), add, rem, u.role in TUMAN_ROLES)
+    a, r = P.norm_exceptions(_pos_codes(db, u.role, u.position_id), add, rem, u.role in TUMAN_ROLES,
+                             GUEST_ALLOWED if u.role == GUEST_ROLE else None)
     u.perm_add, u.perm_del = a or None, r or None
 
 
@@ -161,7 +181,7 @@ def _set_districts(db: Session, u: User, mode: str, ids: list[int], me: User | N
 def list_users(me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
     q = select(User).order_by(User.is_super.desc(), User.id)
     if not me.is_super:
-        q = q.where(User.is_super.is_(False), User.role.in_(FIXED))
+        q = q.where(User.is_super.is_(False), User.role.in_([r for r in FIXED if r != GUEST_ROLE]))
     return [user_out(u) for u in db.scalars(q)]
 
 
@@ -237,14 +257,16 @@ def create_user(body: UserIn, me: User = Depends(need("users.manage")), db: Sess
     perms = [] if body.role in FIXED else _clean(body.perms)
     u = User(username=name, full_name=body.full_name.strip(), password_hash=hash_password(body.password),
              role=body.role, perms=perms, phone=ph, chat_id=cid, tabel=_tabel(db, body.tabel, None),
-             position_id=body.position_id if body.role == "bolim" else None)
+             position_id=body.position_id if body.role == "bolim" else None,
+             expires_at=_expires(body.expires) if body.role == GUEST_ROLE else None)
     if body.perm_add or body.perm_del:
         _set_exceptions(db, me, u, body.perm_add, body.perm_del)
     db.add(u)
     db.flush()
     scope = _set_districts(db, u, body.district_mode, body.districts, me)
     _plog_user(db, me, u, {"role": "", "pos": "", "codes": set(), "add": [], "del": [], "ds": "", "mode": ""}, created=True)
-    log(db, me.username, "xodim_qo'shildi", f"{name}: {P.pos_name(db, u)}, {scope}" + (f", {u.perms}" if perms else ""))
+    log(db, me.username, "xodim_qo'shildi", f"{name}: {P.pos_name(db, u)}, {scope}" + (f", {u.perms}" if perms else "")
+        + (f", muddat {u.expires_at:%d.%m.%Y} gacha" if u.expires_at else ""))
     db.commit()
     return user_out(u)
 
@@ -278,6 +300,10 @@ def patch_user(uid: int, body: UserPatch, me: User = Depends(need("users.manage"
             u.perm_add = u.perm_del = None
         if u.role in TUMAN_ROLES and body.district_mode is None:
             u.district_mode = "selected"
+        if u.role != GUEST_ROLE:
+            u.expires_at = None
+        elif body.expires is None:
+            raise HTTPException(400, "Mehmon uchun amal qilish muddatini (sana) kiriting")
         if u.perm_add or u.perm_del:                 # istisno yangi lavozimga nisbatan ixchamlanadi
             _set_exceptions(db, me, u, u.perm_add, u.perm_del)
     if body.perm_add is not None or body.perm_del is not None:
@@ -294,6 +320,14 @@ def patch_user(uid: int, body: UserPatch, me: User = Depends(need("users.manage"
         cur = [d for (d,) in db.execute(select(UserDistrict.district_id).where(UserDistrict.user_id == u.id))]
         changes.append("tumanlar: " + _set_districts(db, u, body.district_mode or u.district_mode,
                                                      body.districts if body.districts is not None else cur, me))
+    if body.expires is not None and u.role == GUEST_ROLE:
+        if not me.is_super:
+            raise HTTPException(403, "Mehmon muddatini faqat sadmin o'zgartiradi")
+        new = _expires(body.expires)
+        if new != u.expires_at:
+            was = f"{u.expires_at:%d.%m.%Y}" if u.expires_at else "—"
+            u.expires_at = new
+            changes.append(f"muddat: {was} → {new:%d.%m.%Y}")
     if body.is_active is not None and body.is_active != u.is_active:
         u.is_active = body.is_active
         changes.append("faol" if u.is_active else "bloklandi")

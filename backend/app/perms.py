@@ -1,5 +1,6 @@
 """Ruxsatlar katalogi. Sadmin barcha ruxsatlarga ega; qolganlariga sadmin belgilaydi.
 Har bir ruxsat: (kod, guruh, nomi, izoh, bog'liq ruxsat). «Bog'liq» — shu ruxsat ishlashi uchun kerak bo'lgan boshqa ruxsat."""
+from datetime import datetime
 
 PERMS = [
     # (kod, guruh, nomi, izoh, needs). Guruhlar menyu tartibida: menyu bo'limi › sahifa (tab).
@@ -311,8 +312,13 @@ ROLES = {
     "tuman": {"title": "Tuman rahbari", "hint": "Biriktirilgan tuman(lar) ma'lumotini ko'radi va yuklab oladi; Dinamika va R-AG — barcha tumanlar; Zayavkalarda zayavka beradi va SIM o'rnatishni kiritadi"},
     "bolim": {"title": "Bo'lim xodimi", "hint": "Bo'lim lavozimining umumiy ruxsatlari bilan butun viloyat ma'lumotini ko'radi"},
     "muhandis": {"title": "Tuman muhandisi", "hint": "Tuman rahbari bilan bir xil ruxsatlar: biriktirilgan tuman(lar), Dinamika va R-AG — barcha tumanlar, zayavka va SIM o'rnatish"},
+    "mehmon": {"title": "Mehmon", "hint": "Faqat ko'rish: R-Dinamika, Dinamika, R-AG, CAS Dinamika va Xarita. Yuklab olish va Telegram yo'q; muddat tugasa avtomatik bloklanadi"},
 }
 TUMAN_ROLES = ("tuman", "muhandis")      # tuman xodimlari: ruxsatlari bir xil, tuman bilan cheklanadi
+GUEST_ROLE = "mehmon"
+# Mehmon: faqat ko'rish va solishtirish (butun viloyat). Yuklab olish, Telegram, asl PDF, fayl yuklash — hech qachon
+GUEST_ALLOWED = {"nation.view", "republic.view", "ag.view", "agq.view", "view.konsentrator", "view.aloqa", "view.obxod",
+                 "dynamics.compare", "drill.view", "map.view"}
 
 
 def _codes(roles_levels: tuple[str, ...], scoped_only: bool) -> set[str]:
@@ -327,6 +333,7 @@ def _codes(roles_levels: tuple[str, ...], scoped_only: bool) -> set[str]:
 
 ROLE_CODES = {"rahbar": _codes(("view", "download", "full"), False), "tuman": _codes(("view", "download"), True)}
 ROLE_CODES["muhandis"] = ROLE_CODES["tuman"]
+ROLE_CODES[GUEST_ROLE] = set(GUEST_ALLOWED)
 # Tuman rahbari kiritadigan ruxsatlar (masalan, Zayavkalar: zayavka berish va o'rnatish). ROLE_CODES ga qo'shilmaydi —
 # shuning uchun admin Tuman rahbari yaratishi uchun bu ruxsatlarga ega bo'lishi shart emas.
 TUMAN_INPUT = {c for m in MODULES if m.get("scoped") for c in m.get("tuman_input", [])}
@@ -339,8 +346,21 @@ def is_tuman(user) -> bool:
     return not getattr(user, "is_super", False) and (getattr(user, "role", None) or "admin") in TUMAN_ROLES
 
 
+def is_guest(user) -> bool:
+    return not getattr(user, "is_super", False) and getattr(user, "role", None) == GUEST_ROLE
+
+
+def guest_expired(user, now=None) -> bool:
+    """Mehmon hisobining amal qilish muddati tugaganmi (muddat qo'yilmagan mehmon ham — tugagan hisoblanadi)."""
+    if not is_guest(user):
+        return False
+    exp = getattr(user, "expires_at", None)
+    return exp is None or (now or datetime.now()) > exp
+
+
 # Lavozimlar: tizim lavozimlari (kaliti = users.role) o'chirilmaydi; bo'lim lavozimlarini sadmin qo'shadi (role="bolim")
-SYSTEM_POSITIONS = [("rahbar", "Rahbar", "viloyat"), ("tuman", "Tuman rahbari", "tuman"), ("muhandis", "Tuman muhandisi", "tuman")]
+SYSTEM_POSITIONS = [("rahbar", "Rahbar", "viloyat"), ("tuman", "Tuman rahbari", "tuman"), ("muhandis", "Tuman muhandisi", "tuman"),
+                    (GUEST_ROLE, "Mehmon", "mehmon")]
 # Butun viloyat bo'yicha amallar (yuklash, sozlash, ombor, SIM berish) — tuman xodimiga berilmaydi (server ham yopadi)
 TUMAN_DENY = {"data.upload", "data.delete", "brigade.edit", "brigade.assign", "op.upload", "op.delete",
               "zv.stock", "zv.issue", "zv.confirm", "zv.settings", "zv.cas", "akt.upload", "akt.settings",
@@ -396,6 +416,8 @@ def effective_codes(user) -> set[str]:
     out = (set(base) | set(getattr(user, "perm_add", None) or [])) - set(getattr(user, "perm_del", None) or [])
     if role in TUMAN_ROLES:
         out &= TUMAN_ALLOWED
+    elif role == GUEST_ROLE:
+        out &= GUEST_ALLOWED
     return out & PERM_CODES
 
 

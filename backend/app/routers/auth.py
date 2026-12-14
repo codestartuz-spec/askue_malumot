@@ -15,6 +15,7 @@ from ..models import Kv, PwReset, User, UserSession
 from ..services.devices import BLOCKED_MSG, client_ip, ctx_set, touch_device
 from ..services import telegram as tg
 from .. import throttle
+from ..perms import is_guest
 from ..security import hash_password, make_token, read_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def user_out(u: User) -> dict:
     from sqlalchemy.orm import object_session
     from ..models import UserDistrict
-    from ..perms import effective_codes
+    from ..perms import effective_codes, guest_expired
     db = object_session(u)
     ids = sorted(d for (d,) in db.execute(select(UserDistrict.district_id).where(UserDistrict.user_id == u.id))) if db and u.id else []
     from ..services import positions as P
@@ -36,7 +37,9 @@ def user_out(u: User) -> dict:
             "must_change_pw": bool(u.must_change_pw) and not u.is_super, "terms_ver": u.terms_ver or 0,
             "terms_pending": bool(db and u.id and T.pending(db, u)),
             "position_id": u.position_id, "position_name": P.pos_name(db, u) if db else "",
-            "perm_add": sorted(u.perm_add or []), "perm_del": sorted(u.perm_del or [])}
+            "perm_add": sorted(u.perm_add or []), "perm_del": sorted(u.perm_del or []),
+            "expires_at": u.expires_at.isoformat() if u.expires_at else None,
+            "expired": guest_expired(u)}
 
 
 class LoginIn(BaseModel):
@@ -80,6 +83,12 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         db.commit()
         raise HTTPException(401, "Login yoki parol noto'g'ri")
     throttle.clear(body.username, ip)
+    from ..deps import guest_expired_msg
+    from ..perms import guest_expired
+    if guest_expired(u):
+        log(db, u.username, "kirish_xato", f"Mehmon muddati tugagan • {dev.name}")
+        db.commit()
+        raise HTTPException(403, guest_expired_msg(u))
     u.last_login = datetime.now()
     dev.last_user = u.username
     # bitta login — bitta qurilma: boshqa faol sessiyalar tugatiladi
@@ -115,6 +124,8 @@ def me(user: User = Depends(current_user)):
     return user_out(user)
 
 
+GUEST_PW = "Mehmon hisobining parolini faqat sadmin o'zgartiradi"
+
 class PwIn(BaseModel):
     old_password: str
     new_password: str
@@ -122,6 +133,8 @@ class PwIn(BaseModel):
 
 @router.post("/change-password")
 def change_password(body: PwIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if is_guest(user):
+        raise HTTPException(403, GUEST_PW)
     if not verify_password(body.old_password, user.password_hash):
         raise HTTPException(400, "Joriy parol noto'g'ri")
     if len(body.new_password) < 6:
@@ -211,6 +224,8 @@ def forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
     u = db.scalar(select(User).where(User.username == body.username.strip().lower()))
     if not u or not u.is_active:
         raise HTTPException(404, "Bunday login topilmadi")
+    if is_guest(u):
+        raise HTTPException(403, GUEST_PW)
     if not u.chat_id:
         raise HTTPException(400, "Bu xodimga Telegram chat ID kiritilmagan. Sadmin'ga murojaat qiling")
     last = db.scalar(select(PwReset).where(PwReset.user_id == u.id).order_by(PwReset.id.desc()))
@@ -245,6 +260,8 @@ def reset(body: ResetIn, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(400, "Yangi parol kamida 6 belgidan iborat bo'lsin")
     u = db.scalar(select(User).where(User.username == body.username.strip().lower()))
     r = db.scalar(select(PwReset).where(PwReset.user_id == u.id).order_by(PwReset.id.desc())) if u else None
+    if u and is_guest(u):
+        raise HTTPException(403, GUEST_PW)
     if not u or not r or r.expires < datetime.now() or r.tries >= 5:
         raise HTTPException(400, "Kod eskirgan yoki noto'g'ri. Yangi kod so'rang")
     if not secrets.compare_digest(r.code_hash, _hash_code(body.code.strip(), u.id)):

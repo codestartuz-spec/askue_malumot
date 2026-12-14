@@ -3,10 +3,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import District, PermLog, Position, User, UserDistrict
-from ..perms import PERM_CODES, ROLES, TUMAN_ALLOWED, TUMAN_ROLES, needs_closure
+from ..perms import GUEST_ALLOWED, PERM_CODES, ROLES, TUMAN_ALLOWED, TUMAN_ROLES, needs_closure
 from .devices import req_ip
 
-POS_ROLES = ("rahbar", "bolim", "tuman", "muhandis")       # ruxsati lavozimdan keladigan rollar
+POS_ROLES = ("rahbar", "bolim", "tuman", "muhandis", "mehmon")       # ruxsati lavozimdan keladigan rollar
 
 
 def pos_of(db: Session, role: str, position_id: int | None) -> Position | None:
@@ -28,6 +28,8 @@ def pos_name(db: Session, u: User) -> str:
 
 
 def allowed_for(scope: str) -> set[str]:
+    if scope == "mehmon":
+        return set(GUEST_ALLOWED)
     return set(TUMAN_ALLOWED) if scope == "tuman" else set(PERM_CODES)
 
 
@@ -37,11 +39,13 @@ def clean_codes(codes, scope: str) -> list[str]:
     return sorted(ok & allowed_for(scope))
 
 
-def norm_exceptions(base: set[str], add, rem, tuman: bool) -> tuple[list[str], list[str]]:
+def norm_exceptions(base: set[str], add, rem, tuman: bool, cap: set[str] | None = None) -> tuple[list[str], list[str]]:
     """Istisnoni lavozimga nisbatan ixchamlaydi: qo'shilgan — lavozimda yo'qlari, olingan — lavozimda borlari."""
     a = needs_closure(c for c in (add or []) if c in PERM_CODES)
     if tuman:
         a &= TUMAN_ALLOWED
+    if cap is not None:
+        a &= cap
     r = {c for c in (rem or []) if c in PERM_CODES}
     return sorted(a - base), sorted((r & base) - a)
 
