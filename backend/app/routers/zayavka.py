@@ -215,9 +215,12 @@ def create_request(body: ReqIn, db: Session = Depends(get_db), user: User = Depe
 @router.post("/requests/{rid}/cancel")
 def cancel_request(rid: int, body: ReasonIn, db: Session = Depends(get_db), user: User = Depends(need("zv.view"))):
     # Tuman (zayavka bergan) o'z tumani zayavkasini, markaz (SIM beruvchi) istalganini bekor qiladi.
-    # Berilgan (faktura shakllangan) zayavkani faqat markaz bekor qiladi — tanlangan SIMlar omborga qaytadi.
+    # Berilgan, lekin imzolanmagan zayavkani markaz (zv.issue) bekor qiladi; imzolangan (Yakunlandi) — faqat sadmin.
+    # Tanlangan SIMlar omborga qaytadi, zayavka o'chirilmaydi — «Bekor qilindi», faktura raqami saqlanadi.
     r0 = db.get(ZvRequest, rid)
     if r0 is not None and r0.status in Z.GIVEN:
+        if r0.status == "done" and not user.is_super:
+            raise HTTPException(403, "Imzolangan zayavkani faqat sadmin bekor qila oladi")
         if not has_perm(user, "zv.issue"):
             raise HTTPException(403, "Berilgan zayavkani faqat markaz (SIM beruvchi) bekor qila oladi")
         S.deny_if_restricted(db, user, "Berilgan zayavkani bekor qilish")
@@ -331,6 +334,12 @@ def stock(oper: str, db: Session = Depends(get_db), user: User = Depends(need("z
     return Z.stock_list(db, oper)
 
 
+@router.get("/stock/avail")
+def stock_avail(db: Session = Depends(get_db), user: User = Depends(need_any("zv.request", "zv.issue", "zv.stock"))):
+    """Yangi zayavka oynasi uchun faqat sonlar: omborda / band / bo'sh (SIM ro'yxati emas)."""
+    return Z.stock_avail(db)
+
+
 @router.get("/stock/summary")
 def stock_summary(db: Session = Depends(get_db), user: User = Depends(need_any("zv.stock", "zv.issue"))):
     S.deny_if_restricted(db, user, "Ombor")
@@ -371,10 +380,10 @@ def add_receipt(body: ReceiptIn, db: Session = Depends(get_db), user: User = Dep
 
 
 @router.delete("/sims/{sid}")
-def delete_stock(sid: int, db: Session = Depends(get_db), user: User = Depends(need("zv.stock"))):
-    S.deny_if_restricted(db, user, "Ombordan o'chirish")
-    iccid = Z.delete_stock(db, user.username, sid)
-    log(db, user.username, "zv_ochirish", iccid)
+def delete_stock(sid: int, note: str = "", db: Session = Depends(get_db), user: User = Depends(sadmin_only)):
+    """Ombordan o'chirish — faqat sadmin."""
+    iccid = Z.delete_stock(db, user.username, sid, note)
+    log(db, user.username, "zv_ochirish", iccid + (f": {note.strip()[:200]}" if note.strip() else ""))
     db.commit()
     return {"ok": True}
 

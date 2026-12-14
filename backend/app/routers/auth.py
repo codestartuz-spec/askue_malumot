@@ -12,7 +12,7 @@ from ..db import get_db
 from ..deps import current_user, log
 from ..config import settings
 from ..models import Kv, PwReset, User, UserSession
-from ..services.devices import BLOCKED_MSG, client_ip, touch_device
+from ..services.devices import BLOCKED_MSG, client_ip, ctx_set, touch_device
 from ..services import telegram as tg
 from .. import throttle
 from ..security import hash_password, make_token, read_token, verify_password
@@ -68,6 +68,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         raise HTTPException(429, f"Urinishlar ko'p. {throttle.fmt_wait(wait)}dan keyin qayta urinib ko'ring",
                             headers={"Retry-After": str(wait)})
     dev = touch_device(db, request, body.device_id, response=response)
+    ctx_set(dev=(dev.id, dev.name))
     if dev.is_blocked:
         db.commit()
         raise HTTPException(403, BLOCKED_MSG)

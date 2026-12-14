@@ -149,7 +149,8 @@ qoidalar bilan sinaladi. CI (`.github/workflows/ci.yml`) testlarni ham `mysql:8.
 Ruxsatlar va tayyor to'plamlar (presetlar) faqat `backend/app/perms.py` da; frontend ularni `/api/meta/bootstrap` dan oladi.
 
 **Audit jurnali.** Qidiruv, foydalanuvchi/amal/IP/sana filtrlari, CSV va Excel eksport (formula in'ektsiyasidan himoyalangan),
-`AUDIT_KEEP_DAYS` (standart 365) dan eskilari kuniga bir marta tozalanadi.
+har bir yozuvda vaqt, IP va qurilma; turlari: amal, sahifa (1 daqiqada bir marta), yuklab olish. Sahifa ochilishlari
+`AUDIT_PAGE_KEEP_DAYS` (standart 180) dan keyin, qolganlari faqat `AUDIT_KEEP_DAYS` > 0 bo'lsa (standart 0 — muddatsiz) tozalanadi.
 
 **Testlar.** `cd backend && pip install -r requirements-dev.txt && python -m pytest` (alohida `askue_test` bazasi kerak:
 `TEST_DATABASE_URL`; Redis testlari uchun `redis-server` bo'lsa yoki `TEST_REDIS_URL`). Testlar ruxsatlar (har bir route),

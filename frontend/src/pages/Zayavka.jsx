@@ -18,7 +18,7 @@ import CasPage, { CasBox, CasCell, CasKpi, CasOpts } from './ZvCas'
 const OPS = ['ucell', 'beeline', 'mobiuz', 'uzmobile']
 const VOPS = ['ucell', 'beeline', 'uzmobile', 'mobiuz']          // svod ustunlari tartibi (Excel namunasidagidek)
 const OP_SHORT = { ucell: 'Ucell', beeline: 'Beeline', uzmobile: 'Uzmobile', mobiuz: 'MobiUz' }
-const ST_TONE = { stock: 'gray', issued: 'amber', installed: 'green', broken: 'red', lost: 'red', blocked: 'dark' }
+const ST_TONE = { stock: 'gray', issued: 'amber', installed: 'green', broken: 'red', lost: 'red', blocked: 'dark', deleted: 'dark' }
 const RQ_TONE = { new: 'blue', sign: 'amber', done: 'green', cancel: 'red' }
 const SECTIONS = {
   svod: { icon: LayoutDashboard, title: 'Zayavkalar svodi', sub: "Tumanlar va aloqa operatorlari kesimida: zayavka, berilgan, o'rnatilgan va o'rnatilmagan SIMlar — real vaqtda; «Statistika» tabida oylar kesimidagi dinamika. Raqamni bossangiz, nomma-nom ro'yxat ochiladi." },
@@ -331,14 +331,22 @@ function Svod({ meta }) {
 // ---------------------------------------------------------------- zayavkalar
 const toN = (v) => { const n = parseInt(String(v ?? '').trim() || '0', 10); return Number.isFinite(n) && n > 0 ? n : 0 }
 
-function QtyGrid({ meta, value, onChange, max }) {
+// avail — yangi zayavka uchun ombor qoldig'i: {oper: {stock, band, free}}; so'ralgan son bo'shdan oshmasligi kerak
+function QtyGrid({ meta, value, onChange, max, avail }) {
   return (
-    <div className="zv-qty">{OPS.map((o) => (
-      <label key={o} className={`zv-qty-i ${o} ${toN(value[o]) > 0 ? 'on' : ''}`}>
-        <span><i className={`zv-dot ${o}`} />{meta.opers[o]}{max && <small className="mut"> (hozir {max[o] || 0})</small>}</span>
-        <input type="number" min={0} max={max ? max[o] || 0 : 10000} value={value[o]} inputMode="numeric"
-          onFocus={(e) => e.target.select()} onChange={(e) => onChange({ ...value, [o]: e.target.value })} disabled={max && !max[o]} />
-      </label>))}
+    <div className="zv-qty">{OPS.map((o) => {
+      const a = avail?.[o]
+      const over = a && toN(value[o]) > a.free
+      return (
+        <label key={o} className={`zv-qty-i ${o} ${toN(value[o]) > 0 ? 'on' : ''} ${avail ? 'av' : ''} ${over ? 'over' : ''}`}>
+          <span><i className={`zv-dot ${o}`} />{meta.opers[o]}{max && <small className="mut"> (hozir {max[o] || 0})</small>}</span>
+          {a && <small className="zv-av" title="Omborda — jami; band — boshqa ochiq zayavkalarda so'ralgan; bo'sh — zayavka berish mumkin bo'lgan soni">
+            omborda <b>{a.stock}</b> · band <b>{a.band}</b> · bo'sh <b className={a.free ? 'g' : 'r'}>{a.free}</b></small>}
+          <input type="number" min={0} max={max ? max[o] || 0 : a ? a.free : 10000} value={value[o]} inputMode="numeric"
+            onFocus={(e) => e.target.select()} onChange={(e) => onChange({ ...value, [o]: e.target.value })}
+            disabled={(max && !max[o]) || (a && !a.free && !toN(value[o]))} />
+        </label>)
+    })}
     </div>)
 }
 
@@ -347,22 +355,30 @@ function NewRequest({ meta, onClose, onDone }) {
   const [f, setF] = useState({ district_id: meta.districts.length === 1 ? String(meta.districts[0].id) : '', note: '' })
   const [q, setQ] = useState(Object.fromEntries(OPS.map((o) => [o, '0'])))
   const [busy, setBusy] = useState(false)
+  const [av, setAv] = useState(null)
+  const loadAv = useCallback(() => api.get('/zayavka/stock/avail').then(setAv).catch((e) => toast(e.message, 'err')), [toast])
+  useEffect(() => { loadAv() }, [loadAv])
   const total = OPS.reduce((a, o) => a + toN(q[o]), 0)
+  const over = av ? OPS.filter((o) => toN(q[o]) > av[o].free) : []
+  const noFree = av && OPS.every((o) => !av[o].free)
   const save = async () => {
     setBusy(true)
     try {
       const r = await api.post('/zayavka/requests', { district_id: +f.district_id, qtys: Object.fromEntries(OPS.map((o) => [o, toN(q[o])])), note: f.note })
       toast(`Zayavka №${r.id} yuborildi (${r.qty} ta SIM)`); onDone()
-    } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+    } catch (e) { toast(e.message, 'err'); loadAv() } finally { setBusy(false) }
   }
   return (
     <Modal title="Yangi zayavka" icon={Plus} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={!f.district_id || total < 1 || busy} onClick={save}><Send size={16} />Yuborish{total > 0 && ` (${total} ta)`}</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Bekor qilish</button><button className="btn primary" disabled={!f.district_id || total < 1 || busy || !av || over.length > 0} onClick={save}><Send size={16} />Yuborish{total > 0 && ` (${total} ta)`}</button></>}>
       <label className="field"><span>Tuman</span><select value={f.district_id} onChange={(e) => setF({ ...f, district_id: e.target.value })}>
         <option value="">— tanlang —</option><DistrictOpts meta={meta} /></select></label>
       <div className="field"><span>Aloqa operatorlari bo'yicha soni</span>
-        <QtyGrid meta={meta} value={q} onChange={setQ} />
-        <small className={`hint ${total < 1 ? 'zv-red' : ''}`}>{total < 1 ? "Kamida bitta operatorga son kiriting (0 yoki bo'sh — o'sha operator olinmaydi)" : `Jami: ${total} ta SIM karta`}</small></div>
+        <QtyGrid meta={meta} value={q} onChange={setQ} avail={av} />
+        {over.length > 0
+          ? <small className="hint zv-red">Omborda yetarli emas: {over.map((o) => `${meta.opers[o]} — bo'sh ${av[o].free} ta`).join(', ')}. Sonni kamaytiring.</small>
+          : noFree ? <small className="hint zv-red">Hozir omborda bo'sh SIM karta yo'q — zayavka berib bo'lmaydi.</small>
+            : <small className={`hint ${total < 1 ? 'zv-red' : ''}`}>{total < 1 ? "Kamida bitta operatorga son kiriting (0 yoki bo'sh — o'sha operator olinmaydi)" : `Jami: ${total} ta SIM karta`}</small>}</div>
       <label className="field"><span>Izoh (ixtiyoriy)</span><input value={f.note} maxLength={500} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Masalan: yangi TP'lar uchun" /></label>
     </Modal>)
 }
@@ -655,7 +671,7 @@ function Requests({ meta }) {
                     {r.status === 'new' && c.issue && <button className="btn primary sm" onClick={() => setModal({ t: 'issue', r })}><Send size={14} />Berish</button>}
                     {r.status === 'new' && c.issue && <button className="btn ghost sm" title="Sonini kamaytirish" onClick={() => setModal({ t: 'reduce', r })}><MinusCircle size={14} /></button>}
                     {r.status === 'new' && (c.issue || c.request) && <button className="btn ghost sm" onClick={() => setModal({ t: 'cancel', r })}><XCircle size={14} />Bekor</button>}
-                    {given && c.issue && !meta.restricted && <button className="btn ghost sm" title="Berilgan zayavkani bekor qilish (SIMlarni omborga qaytarish)" onClick={() => setModal({ t: 'cancelg', r })}><XCircle size={14} /></button>}
+                    {given && c.issue && !meta.restricted && (r.status === 'sign' || meta.is_super) && <button className="btn ghost sm" title={r.status === 'done' ? "Imzolangan zayavkani bekor qilish (faqat sadmin)" : "Berilgan zayavkani bekor qilish (SIMlarni omborga qaytarish)"} onClick={() => setModal({ t: 'cancelg', r })}><XCircle size={14} /></button>}
                     {(r.status === 'new' || r.status === 'sign') && c.issue && !meta.restricted && <button className="btn ghost sm" title="Tumanni o'zgartirish" onClick={() => setModal({ t: 'move', r })}><Shuffle size={14} /></button>}
                     {canSign(r) && <button className="btn primary sm zv-signbtn" title="Fakturani imzolash" onClick={() => setModal({ t: 'sign', r })}><Signature size={14} />Imzolash</button>}
                     {given && r.signed && meta.is_super && <button className="btn ghost sm" title="Imzoni bekor qilish (qayta imzolash uchun)" onClick={() => setModal({ t: 'unsign', r })}><Eraser size={14} /></button>}
@@ -758,7 +774,7 @@ function Sims({ meta, initial }) {
   useEffect(() => { setPage(1) }, [params])
   const act = async (path, body, msg) => { try { await api.post(path, body); toast(msg); setModal(null); load() } catch (e) { toast(e.message, 'err') } }
   const dead = (d?.items || []).filter((x) => x.status === 'blocked' || x.status === 'lost')
-  const del = async (s) => { try { await api.del(`/zayavka/sims/${s.id}`); toast("O'chirildi"); setModal(null); load() } catch (e) { toast(e.message, 'err') } }
+  const del = async (s, note = '') => { try { await api.del(`/zayavka/sims/${s.id}${qs({ note })}`); toast("O'chirildi"); setModal(null); load() } catch (e) { toast(e.message, 'err') } }
   const dl = async () => { try { await download(`/zayavka/sims/download${qs(params)}`, 'SIM_kartalar.xlsx') } catch (e) { toast(e.message, 'err') } }
   const dlh = async () => { try { await download('/zayavka/events/download', 'SIM_tarixi.xlsx') } catch (e) { toast(e.message, 'err') } }
   const c = meta.can
@@ -812,9 +828,9 @@ function Sims({ meta, initial }) {
                       {c.confirm && s.report_kind && <button className="btn primary sm" onClick={() => setModal({ t: 'confirm', s })}><ShieldCheck size={14} />Tasdiqlash</button>}
                       {c.confirm && s.report_kind && <button className="btn ghost sm" onClick={() => setModal({ t: 'reject', s })}>Rad etish</button>}
                       {c.issue && free && s.status === 'issued' && <button className="btn ghost sm" title="Omborga qaytarib olish" onClick={() => setModal({ t: 'return', s })}><Warehouse size={14} /></button>}
-                      {c.confirm && !['lost', 'blocked'].includes(s.status) && <button className="btn ghost sm" title="Bloklash" onClick={() => setModal({ t: 'block', s })}><Ban size={14} /></button>}
+                      {c.confirm && !['lost', 'blocked', 'deleted'].includes(s.status) && <button className="btn ghost sm" title="Bloklash" onClick={() => setModal({ t: 'block', s })}><Ban size={14} /></button>}
                       {c.confirm && ['lost', 'blocked'].includes(s.status) && <button className="btn ghost sm zv-react" title={s.status === 'lost' ? 'Topildi — qayta faollashtirish' : 'Qayta faollashtirish'} onClick={() => setModal({ t: 'react', ids: [s.id], s })}><Power size={14} />Faollashtirish</button>}
-                      {c.stock && s.status === 'stock' && !s.issued_at && <button className="btn ghost sm" title="Xato kiritilgan — o'chirish" onClick={() => setModal({ t: 'del', s })}><Trash2 size={14} /></button>}
+                      {meta.is_super && s.status === 'stock' && <button className="btn ghost sm" title={s.issued_at ? "Ombordan o'chirish (tarixi saqlanadi)" : "Xato kiritilgan — o'chirish"} onClick={() => setModal({ t: s.issued_at ? 'delh' : 'del', s })}><Trash2 size={14} /></button>}
                     </td>
                   </tr>)
               })}</tbody></table></div>
@@ -838,6 +854,8 @@ function Sims({ meta, initial }) {
         onOk={(v) => act(`/zayavka/sims/${modal.s.id}/block`, { note: v }, 'SIM bloklandi')} />}
       {modal?.t === 'del' && <Confirm danger icon={Trash2} title="SIMni ombordan o'chirish" ok="O'chirish" onCancel={() => setModal(null)} onOk={() => del(modal.s)}>
         <code>{modal.s.iccid}</code> xato kiritilgan deb o'chiriladi (tarixda qayd qoladi).</Confirm>}
+      {modal?.t === 'delh' && <ReasonModal danger need title={`Ombordan o'chirish: ${modal.s.iccid}`} okLabel="O'chirish" onClose={() => setModal(null)}
+        onOk={(v) => del(modal.s, v)} />}
     </>)
 }
 

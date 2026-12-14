@@ -23,7 +23,7 @@ from . import zv_cas as C
 
 OPERS = {"ucell": "Ucell", "beeline": "Beeline", "mobiuz": "Mobiuz", "uzmobile": "Uzmobile"}
 STATUS = {"stock": "Omborda", "issued": "Tumanga berilgan (o'rnatilmagan)", "installed": "O'rnatilgan",
-          "broken": "Buzilgan", "lost": "Yo'qolgan", "blocked": "Bloklangan"}
+          "broken": "Buzilgan", "lost": "Yo'qolgan", "blocked": "Bloklangan", "deleted": "O'chirilgan"}
 REQ_STATUS = {"new": "Yangi", "sign": "Imzo kutilmoqda", "done": "Yakunlandi", "cancel": "Bekor qilindi"}
 ACTIONS = {"receive": "Omborga kirim", "issue": "Tumanga berildi", "install": "O'rnatildi", "move": "Boshqa qurilmaga ko'chirildi",
            "uninstall": "Demontaj (qurilmadan olindi)", "report": "Tuman xabari", "unreport": "Xabar qaytarib olindi",
@@ -326,6 +326,9 @@ def create_request(db: Session, user: str, allowed: set[int] | None, district_id
     if not d or not d.active:
         raise HTTPException(400, "Tuman topilmadi yoki faol emas")
     q = {op: n for op, n in _qtys(qtys).items() if n > 0}
+    # parallel so'rovlar bir xil bo'sh SIMni band qilmasligi uchun ombor qatorlari qulflanadi
+    db.execute(select(ZvSim.id).where(ZvSim.status == "stock", ZvSim.oper.in_(list(q) or [""])).with_for_update())
+    check_avail(db, q)
     r = ZvRequest(district_id=d.id, district_name=d.name, oper="", qty=sum(q.values()), issued=0, status="new",
                   note=_txt(note, 500), created_by=user, created_at=datetime.now())
     db.add(r)
@@ -495,6 +498,26 @@ def stock_summary(db: Session) -> dict[str, int]:
     return out
 
 
+def stock_avail(db: Session, exclude: int | None = None) -> dict[str, dict]:
+    """Yangi zayavka uchun: operator bo'yicha omborda (stock), band (boshqa ochiq «Yangi» zayavkalardagi so'ralgan soni)
+    va bo'sh = omborda − band (manfiy bo'lsa 0)."""
+    stock = stock_summary(db)
+    q = (select(ZvReqLine.oper, func.coalesce(func.sum(ZvReqLine.qty - ZvReqLine.issued), 0))
+         .join(ZvRequest, ZvRequest.id == ZvReqLine.request_id).where(ZvRequest.status.in_(ACTIVE)))
+    if exclude:
+        q = q.where(ZvRequest.id != exclude)
+    band = {op: int(n or 0) for op, n in db.execute(q.group_by(ZvReqLine.oper))}
+    return {op: {"stock": stock[op], "band": band.get(op, 0), "free": max(stock[op] - band.get(op, 0), 0)} for op in OPERS}
+
+
+def check_avail(db: Session, q: dict[str, int], exclude: int | None = None) -> None:
+    """So'ralgan son ombordagi bo'sh SIMlardan oshmasligi kerak (aks holda zayavka berilmaydi)."""
+    av = stock_avail(db, exclude)
+    bad = [f"{OPERS[op]}: so'ralgan {n}, bo'sh {av[op]['free']}" for op, n in q.items() if n > av[op]["free"]]
+    if bad:
+        raise HTTPException(400, "Omborda yetarli SIM karta yo'q — " + "; ".join(bad))
+
+
 def stock_list(db: Session, oper: str) -> list[dict]:
     """Berish oynasi uchun: shu operatorning omborda turgan SIMlari (ICCID tartibida — ketma-ket raqamlar)."""
     op = oper_key(oper)
@@ -565,7 +588,9 @@ def check(db: Session, raw, mode: str, rid: int | None = None) -> list[dict]:
         elif not iccid_ok(x):
             item.update(state="error", msg="18–20 xonali raqam bo'lishi kerak")
         elif mode == "stock":
-            if s:
+            if s and s.status == "deleted":
+                item.update(state="warn", msg="Avval o'chirilgan — omborga qayta tiklanadi")
+            elif s:
                 item.update(state="error", msg=f"Bazada bor: {STATUS.get(s.status, s.status)}")
             elif not luhn_ok(x):
                 item.update(state="warn", msg="Nazorat raqami mos emas — raqamni tekshiring")
@@ -601,11 +626,18 @@ def add_receipt(db: Session, user: str, oper: str, doc_no: str, doc_date: str, n
     db.add(rc)
     db.flush()
     try:
+        old = {s.iccid: s for s in db.scalars(select(ZvSim).where(ZvSim.iccid.in_(iccids), ZvSim.status == "deleted")
+                                               .with_for_update())}
         for x in iccids:
-            s = ZvSim(iccid=x, oper=op, receipt_id=rc.id, status="stock", created_at=t, updated_at=t)
-            db.add(s)
-            db.flush()
-            _event(db, s, "receive", user, None, f"Kirim №{rc.id}" + (f", hujjat {rc.doc_no}" if rc.doc_no else ""))
+            s = old.get(x)
+            if s:                                  # o'chirilgan SIM qayta kirim qilindi — tarixi bilan tiklanadi
+                s.oper, s.receipt_id, s.status, s.updated_at = op, rc.id, "stock", t
+            else:
+                s = ZvSim(iccid=x, oper=op, receipt_id=rc.id, status="stock", created_at=t, updated_at=t)
+                db.add(s)
+                db.flush()
+            _event(db, s, "receive", user, "deleted" if x in old else None,
+                   f"Kirim №{rc.id}" + (f", hujjat {rc.doc_no}" if rc.doc_no else "") + (" (qayta tiklandi)" if x in old else ""))
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Ba'zi SIMlar boshqa foydalanuvchi tomonidan hozirgina kiritildi — qayta tekshiring") from None
@@ -621,10 +653,23 @@ def receipts(db: Session) -> list[dict]:
             for r in db.scalars(select(ZvReceipt).order_by(ZvReceipt.id.desc()).limit(2000))]
 
 
-def delete_stock(db: Session, user: str, sid: int) -> str:
+def delete_stock(db: Session, user: str, sid: int, note: str = "") -> str:
+    """Ombordagi SIMni o'chirish. Hech qachon berilmagan (xato kiritilgan) SIM bazadan o'chiriladi.
+    Tarixi bor SIM (tumanga berilib, omborga qaytarilgan) o'chirilmaydi, «O'chirilgan» holatiga o'tadi:
+    fakturalar, svod va statistika buzilmaydi, tarix saqlanadi; qayta kirim qilinsa omborga tiklanadi."""
     s = _sim(db, sid, None)
-    if s.status != "stock" or s.issued_at is not None:
-        raise HTTPException(400, "Faqat hali berilmagan (omborda turgan) SIMni o'chirish mumkin")
+    if s.status != "stock":
+        raise HTTPException(400, "Faqat omborda turgan SIMni o'chirish mumkin")
+    if s.issued_at is not None or db.scalar(select(func.count()).select_from(ZvEvent).where(
+            ZvEvent.sim_id == s.id, ZvEvent.action != "receive")):
+        note = _txt(note, 300)
+        if not note and s.issued_at is not None:
+            raise HTTPException(400, "Tarixi bor SIMni o'chirish uchun sababini yozing")
+        s.status, s.district_id, s.request_id, s.updated_at = "deleted", None, None, datetime.now()
+        s.report_kind = s.report_note = s.report_by = s.report_at = None
+        s.cas_state = s.cas_warn = s.cas_note = None
+        _event(db, s, "delete", user, "stock", note or "Ombordan o'chirildi")
+        return s.iccid
     if s.receipt_id:
         rc = db.get(ZvReceipt, s.receipt_id)
         if rc and rc.qty > 0:
@@ -716,6 +761,8 @@ def _sim_query(allowed, status="", district_id=None, oper="", q="", age="", rece
         if status not in STATUS:
             raise HTTPException(400, "Holat noto'g'ri")
         qq = qq.where(ZvSim.status == status)
+    else:                                          # «Hammasi» — o'chirilganlar faqat o'z filtri bilan ko'rinadi
+        qq = qq.where(ZvSim.status != "deleted")
     if age in ("a1", "a2", "a3"):
         today = datetime.combine(date.today(), datetime.min.time())
         b7, b30 = today - timedelta(days=7), today - timedelta(days=30)
@@ -850,7 +897,7 @@ def confirm(db: Session, user: str, sid: int, ok: bool, note: str) -> dict:
 
 def block(db: Session, user: str, sid: int, note: str) -> dict:
     s = _sim(db, sid, None)
-    if s.status in ("lost", "blocked"):
+    if s.status in ("lost", "blocked", "deleted"):
         raise HTTPException(400, f"SIM holati: {STATUS[s.status]}")
     frm, old = s.status, s.device_no
     s.status, s.device_no, s.updated_at = "blocked", None, datetime.now()

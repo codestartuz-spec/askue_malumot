@@ -1,0 +1,27 @@
+/* v15: yangi zayavkada ombor qoldig'i (omborda / band / bo'sh) + harakatlar jurnali turlari. Oxirgi stylesheet. */
+.zv-qty-i.av{flex-wrap:wrap;row-gap:6px}
+.zv-qty-i.av .zv-av{order:3;flex:1 0 100%;border-top:1px dashed #dbe3ef;padding-top:5px}
+.zv-av{font-weight:500;font-size:12px;color:#64748b;white-space:nowrap}
+.zv-qty+.hint.zv-red,.field .hint.zv-red{color:#dc2626;font-weight:600}
+.zv-av b{color:#334155;font-weight:700}
+.zv-av b.g{color:#15803d}.zv-av b.r{color:#dc2626}
+.zv-qty-i.over{border-color:#dc2626!important;background:#fef2f2!important}
+.zv-qty-i.over input{border-color:#dc2626;color:#b91c1c}
+.zv-qty-i input:disabled{background:#f1f5f9;color:#94a3b8}
+
+/* Harakatlar jurnali: tur tugmalari, tur ranglari, qurilma ustuni */
+.aud-kinds{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.aud-kind{display:inline-flex;align-items:center;gap:7px;border:1.5px solid #d5deec;background:#fff;color:#334155;border-radius:999px;padding:7px 14px;font-weight:600;font-size:13.5px;cursor:pointer;transition:.15s;--kc:#2563eb}
+.aud-kind b{background:#eef2f8;color:#475569;border-radius:999px;padding:1px 8px;font-size:12px}
+.aud-kind:hover{border-color:var(--kc)}
+.aud-kind.on{background:var(--kc);border-color:var(--kc);color:#fff;box-shadow:0 4px 14px color-mix(in srgb,var(--kc) 30%,transparent)}
+.aud-kind.on b{background:rgba(255,255,255,.22);color:#fff}
+.aud-kind.amal{--kc:#2563eb}.aud-kind.sahifa{--kc:#0d9488}.aud-kind.yuklash{--kc:#c2410c}.aud-kind.all{--kc:#334155}
+.tag.aud-k.sahifa{background:#ccfbf1;color:#0f766e}
+.tag.aud-k.yuklash{background:#ffedd5;color:#c2410c}
+.aud-dev{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:#475569;white-space:nowrap;max-width:230px;overflow:hidden;text-overflow:ellipsis}
+.aud-dev svg{flex:none;color:#94a3b8}
+@media (max-width:560px){
+  .aud-kinds{gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .aud-kind{padding:6px 11px;font-size:12.5px;flex:none}
+}

@@ -6,7 +6,7 @@ import { useAuth } from '../auth'
 import { Empty, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dt } from '../fmt'
 import { DeleteModal, UserForm, hue, initials, isTuman } from './Users'
-import { label } from './Audit'
+import { DevCell, KindChips, KindTag, label } from './Audit'
 import SignBox from './ZvSign'
 import { PermLog } from './Positions'
 
@@ -53,7 +53,7 @@ function Overview({ u, catalog, roles, dnames }) {
 
 function Journal({ uid }) {
   const toast = useToast()
-  const [f, setF] = useState({ q: '', action: '', date_from: '', date_to: '' })
+  const [f, setF] = useState({ q: '', action: '', date_from: '', date_to: '', kind: '' })
   const [page, setPage] = useState(1)
   const [d, setD] = useState(null)
   const q = useDebounced(f.q)
@@ -68,18 +68,19 @@ function Journal({ uid }) {
   const dirty = Object.values(f).some(Boolean)
   return (
     <>
+      <KindChips value={f.kind} onChange={(k) => setF({ ...f, kind: k })} counts={d?.counts} />
       <div className="card aud-filters">
         <label className="aud-search"><Search size={16} /><input value={f.q} onChange={set('q')} placeholder="Qidirish: tafsilot, IP, amal…" /></label>
         <select value={f.action} onChange={set('action')} aria-label="Amal"><option value="">Barcha amallar</option>{(d?.actions || []).map((a) => <option key={a} value={a}>{label(a)}</option>)}</select>
         <input type="date" value={f.date_from} onChange={set('date_from')} aria-label="Sanadan" />
         <input type="date" value={f.date_to} onChange={set('date_to')} aria-label="Sanagacha" />
-        {dirty && <button className="btn ghost" onClick={() => setF({ q: '', action: '', date_from: '', date_to: '' })}><X size={15} />Tozalash</button>}
+        {dirty && <button className="btn ghost" onClick={() => setF({ q: '', action: '', date_from: '', date_to: '', kind: '' })}><X size={15} />Tozalash</button>}
       </div>
       <div className="card tcard">
         {!d ? <Spinner /> : d.items.length === 0 ? <Empty icon={ScrollText}>{dirty ? 'Filtrga mos yozuv topilmadi' : "Bu xodim hali hech qanday amal bajarmagan"}</Empty> : (
           <div className="tbl-scroll"><table className="list">
-            <thead><tr><th>Vaqt</th><th>Amal</th><th>IP manzil</th><th>Tafsilot</th></tr></thead>
-            <tbody>{d.items.map((r) => <tr key={r.id}><td className="mut nowrap">{dt(r.created_at)}</td><td><span className="tag">{label(r.action)}</span></td><td className="mono nowrap">{r.ip}</td><td>{r.detail}</td></tr>)}</tbody>
+            <thead><tr><th>Vaqt</th><th>Amal</th><th>Tafsilot</th><th>IP manzil</th><th>Qurilma</th></tr></thead>
+            <tbody>{d.items.map((r) => <tr key={r.id}><td className="mut nowrap">{dt(r.created_at)}</td><td><KindTag r={r} /></td><td className="wrap">{r.detail}</td><td className="mono nowrap">{r.ip || '—'}</td><td><DevCell r={r} /></td></tr>)}</tbody>
           </table></div>)}
         {d && <div className="pager-wrap"><span className="mut">Jami: {d.total.toLocaleString('uz')}</span><Pager page={page} size={30} total={d.total} onPage={setPage} /></div>}
       </div>

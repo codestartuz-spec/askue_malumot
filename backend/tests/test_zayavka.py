@@ -303,7 +303,15 @@ def test_scope_and_cancel(client, admin, clean):
     sid = client.get("/api/zayavka/sims", headers=h1).json()["items"][0]["id"]
     assert client.post(f"/api/zayavka/sims/{sid}/install", json={"device_no": "123456789012"}, headers=h2).status_code == 404
     assert client.get(f"/api/zayavka/search?q={ids[0]}", headers=h2).json()["items"] == []
+    _receive(client, admin, "ucell", iccids(1, 310))
+    _receive(client, admin, "mobiuz", iccids(2, 320))
+    assert client.get("/api/zayavka/stock/avail", headers=h1).json()["mobiuz"] == {"stock": 2, "band": 0, "free": 2}
+    r = _req(client, h1, d1, mobiuz=3)
+    assert r.status_code == 400 and "yetarli" in r.text                       # ombordagidan ko'p — berilmaydi
     rid2 = _req(client, h1, d1, ucell=1, mobiuz=2).json()["id"]
+    av = client.get("/api/zayavka/stock/avail", headers=h1).json()
+    assert av["mobiuz"] == {"stock": 2, "band": 2, "free": 0} and av["ucell"]["free"] == 0
+    assert _req(client, h2, d2, mobiuz=1).status_code == 400                  # band qilingan — boshqa tuman ololmaydi
     assert client.post(f"/api/zayavka/requests/{rid2}/cancel", json={"reason": "kerak emas"}, headers=h1).json()["status"] == "cancel"
     assert client.get("/api/zayavka/stock?oper=beeline", headers=h1).status_code == 403
     new = iccids(1, 400)
@@ -329,6 +337,8 @@ def test_admin_granted_stock(client, admin, make_user, clean):
     assert _receive(client, h, "ucell", iccids(2, 700)).json()["ok"]
     assert client.get("/api/zayavka/receipts", headers=h).json()[0]["qty"] == 2
     assert client.get("/api/zayavka/stock/summary", headers=h).json()["ucell"] == 2
+    s0 = client.get("/api/zayavka/sims?status=stock", headers=h).json()["items"][0]
+    assert client.delete(f"/api/zayavka/sims/{s0['id']}", headers=h).status_code == 403  # faqat sadmin
     d1 = _dids(client, admin)[0]
     rid = _req(client, admin, d1, ucell=1).json()["id"]
     assert _issue(client, h, rid, ucell=iccids(1, 700)).status_code == 403
@@ -508,3 +518,68 @@ def test_tuman_staff_sign_cancel_move_reactivate(client, admin, clean):
     j = client.post("/api/zayavka/sims/reactivate", json={"ids": [s1["id"], s2["id"]], "note": "xato bloklangan"}, headers=admin).json()
     got = {x["id"]: x["status"] for x in j["items"]}
     assert j["n"] == 2 and got[s1["id"]] == "issued" and got[s2["id"]] == "stock"
+
+
+def test_delete_returned_sim(client, admin, clean):
+    """Tumanga berilib omborga qaytarilgan SIM ham o'chiriladi: «O'chirilgan» holatiga o'tadi, tarix va faktura saqlanadi."""
+    d1 = _dids(client, admin)[0]
+    ht = _tuman(client, admin, "zv_del1", d1)
+    _setup(client, admin)
+    ids = iccids(2, 700)
+    _receive(client, admin, "ucell", ids)
+    rid = _req(client, ht, d1, ucell=2).json()["id"]
+    assert _issue(client, admin, rid, ucell=ids).json()["ok"]
+    sims = client.get("/api/zayavka/sims?status=issued", headers=admin).json()["items"]
+    s = next(x for x in sims if x["iccid"] == ids[0])
+    assert client.post(f"/api/zayavka/sims/{s['id']}/return", json={"note": "ortiqcha"}, headers=admin).status_code == 200
+
+    # sababsiz bo'lmaydi; tuman xodimi o'chira olmaydi
+    assert client.delete(f"/api/zayavka/sims/{s['id']}", headers=admin).status_code == 400
+    assert client.delete(f"/api/zayavka/sims/{s['id']}?note=x", headers=ht).status_code == 403
+    assert client.delete(f"/api/zayavka/sims/{s['id']}?note=singan", headers=admin).status_code == 200
+
+    st = {x["iccid"]: x["status"] for x in client.get("/api/zayavka/sims", headers=admin).json()["items"]}
+    assert ids[0] not in st                                          # «Hammasi»da ko'rinmaydi
+    dl = client.get("/api/zayavka/sims?status=deleted", headers=admin).json()["items"]
+    assert [x["iccid"] for x in dl] == [ids[0]] and dl[0]["status_name"] == "O'chirilgan"
+    res = client.get(f"/api/zayavka/search?q={ids[0]}", headers=admin).json()["items"][0]
+    assert [e["action"] for e in res["events"]] == ["receive", "issue", "return", "delete"]
+    assert res["events"][-1]["note"] == "singan"
+    assert client.get(f"/api/zayavka/requests/{rid}/faktura", headers=admin).status_code == 200
+    assert client.get("/api/zayavka/stats", headers=admin).status_code == 200
+    assert client.get("/api/zayavka/svod", headers=admin).status_code == 200
+    # o'chirilganni qayta o'chirish / berish mumkin emas
+    assert client.post(f"/api/zayavka/sims/{s['id']}/block", json={"note": "x"}, headers=admin).status_code == 400
+    assert client.delete(f"/api/zayavka/sims/{s['id']}?note=x", headers=admin).status_code == 400
+
+    # qayta kirim qilinsa omborga tiklanadi (tarixi bilan)
+    chk = client.post("/api/zayavka/check", json={"iccids": [ids[0]], "mode": "stock"}, headers=admin)
+    if chk.status_code == 200:
+        assert chk.json()[0]["state"] == "warn"
+    _receive(client, admin, "ucell", [ids[0]])
+    one = client.get(f"/api/zayavka/sims?status=stock&q={ids[0]}", headers=admin).json()["items"]
+    assert len(one) == 1 and one[0]["id"] == s["id"]
+    res = client.get(f"/api/zayavka/search?q={ids[0]}", headers=admin).json()["items"][0]
+    assert [e["action"] for e in res["events"]][-1] == "receive"
+
+
+def test_cancel_signed_only_sadmin(client, admin, make_user, clean):
+    d1 = _dids(client, admin)[0]
+    _setup(client, admin)
+    ids = iccids(3, 720)
+    _receive(client, admin, "ucell", ids)
+    _, hi = make_user(["zv.view", "zv.issue"])                                # markaz xodimi (sadmin emas)
+    r1 = _req(client, admin, d1, ucell=1).json()["id"]
+    r2 = _req(client, admin, d1, ucell=2).json()["id"]
+    assert _issue(client, admin, r1, ucell=ids[:1]).json()["ok"]
+    assert _issue(client, admin, r2, ucell=ids[1:]).json()["ok"]
+    # imzolanmagan (Imzo kutilmoqda) — markaz bekor qiladi, SIM omborga qaytadi
+    s = client.get(f"/api/zayavka/requests/{r1}/sims", headers=admin).json()["items"]
+    j = client.post(f"/api/zayavka/requests/{r1}/cancel", json={"reason": "xato", "return_ids": [s[0]["id"]]}, headers=hi).json()
+    assert j["status"] == "cancel" and j["faktura_no"]
+    # imzolangan (Yakunlandi) — faqat sadmin
+    assert _sign(client, admin, r2).json()["status"] == "done"
+    r = client.post(f"/api/zayavka/requests/{r2}/cancel", json={"reason": "xato"}, headers=hi)
+    assert r.status_code == 403 and "sadmin" in r.text
+    assert client.post(f"/api/zayavka/requests/{r2}/cancel", json={"reason": "xato"}, headers=admin).json()["status"] == "cancel"
+    assert client.get("/api/zayavka/stock/summary", headers=admin).json()["ucell"] == 1

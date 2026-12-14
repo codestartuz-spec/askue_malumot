@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from .models import Audit, Device, User, UserSession
 from .security import read_token
-from .services.devices import BLOCKED_MSG, client_ip, req_ip
+from .services.devices import BLOCKED_MSG, client_ip, ctx_set, req_ctx, req_ip
 
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -28,6 +28,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     user = db.get(User, uid)
     if not user or not user.is_active:
         raise HTTPException(401, "Foydalanuvchi faol emas")
+    ctx_set(user=user.username, dev=(dev.id, dev.name) if dev else None)
     gate = gate_reason(db, user)
     if gate and request.url.path.rstrip("/") not in GATE_OK:
         raise HTTPException(403, gate)
@@ -43,7 +44,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
 
 # Vaqtinchalik parol yoki tasdiqlanmagan foydalanish shartlari bo'lsa, faqat shu so'rovlar ochiq (frontend to'siq oynasini ko'rsatadi)
 GATE_OK = {"/api/auth/me", "/api/auth/logout", "/api/auth/change-password", "/api/auth/terms", "/api/auth/terms/accept",
-           "/api/meta/bootstrap"}
+           "/api/meta/bootstrap", "/api/audit/visit"}
 GATE_PW = "GATE:PAROL Avval vaqtinchalik parolni almashtiring"
 GATE_TERMS = "GATE:SHARTLAR Foydalanish shartlarining yangi versiyasi bilan tanishib, tasdiqlang"
 
@@ -84,5 +85,9 @@ def sadmin_only(user: User = Depends(current_user)) -> User:
     return user
 
 
-def log(db: Session, username: str, action: str, detail: str = "") -> None:
-    db.add(Audit(username=username, action=action, detail=detail[:4000], ip=req_ip.get() or None))
+def log(db: Session, username: str, action: str, detail: str = "", kind: str = "amal") -> None:
+    """Harakatlar jurnaliga yozuv: vaqt, IP va qurilma (joriy so'rovdan) bilan."""
+    c = req_ctx.get() or {}
+    dev = c.get("dev") or (None, "")
+    db.add(Audit(username=username, action=action, detail=detail[:4000], ip=req_ip.get() or None, kind=kind,
+                 device_id=dev[0], device=(dev[1] or "")[:120]))

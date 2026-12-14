@@ -42,8 +42,10 @@ class Settings(BaseSettings):
     max_upload_mb: int = 800
     max_unzipped_mb: int = 6000
     send_delay_sec: float = 3.2            # Telegram chegarasi: guruhga daqiqasiga ~20 xabar
-    # Audit jurnali saqlash muddati (kun). 0 — o'chirmaslik
-    audit_keep_days: int = 365
+    # Harakatlar jurnali: sahifa ochilishlari saqlanadigan muddat (kun, 6 oy); amallar va yuklab olishlar —
+    # AUDIT_KEEP_DAYS (kun), 0 — muddatsiz saqlanadi (standart)
+    audit_page_keep_days: int = 180
+    audit_keep_days: int = 0
 
 
 settings = Settings()

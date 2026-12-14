@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .init_db import init_db
-from .services.devices import client_ip, req_ip
+from .services.devices import client_ip, req_ctx, req_ip
 from .routers import (botusers, register, terms, audit, auth, brigades, drill, dynamics, map as map_router, meta, posts, republic, nation, reports, system,
                       telegram, uploads, users, devices, ag, agq, appsettings, daily, loss, akt, districts, operators, generator, zayavka, rdash, cdash, positions)
 
@@ -31,7 +31,19 @@ app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.co
 @app.middleware("http")
 async def _ip_ctx(request, call_next):
     req_ip.set(client_ip(request))
+    ctx: dict = {}
+    req_ctx.set(ctx)
     resp = await call_next(request)
+    # Fayl yuklab olish / ochish (Excel, PDF, rasm, asl PDF, faktura, zaxira...) — harakatlar jurnaliga «yuklash»
+    if (resp.status_code == 200 and ctx.get("user") and request.url.path.startswith("/api/")
+            and "content-disposition" in resp.headers):
+        from starlette.concurrency import run_in_threadpool
+        from .routers.audit import log_download
+        try:
+            await run_in_threadpool(log_download, ctx, req_ip.get(), request.url.path, str(request.url.query),
+                                    resp.headers.get("content-disposition", ""))
+        except Exception:  # noqa: BLE001 — jurnal xatosi yuklab olishni to'xtatmasin
+            pass
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     # same-origin bo'lsa OSM plitkalari Referer'siz so'raladi va 403 «Access blocked» qaytaradi; origin yetarli.

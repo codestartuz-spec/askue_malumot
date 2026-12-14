@@ -66,13 +66,49 @@ def test_audit_retention_purges_old_rows(monkeypatch):
     assert purge_old() == 0
 
 
+def test_audit_page_retention_keeps_actions(monkeypatch):
+    """Standart: sahifa ochilishlari 6 oydan keyin o'chadi, amallar va yuklab olishlar — muddatsiz."""
+    from app.routers.audit import purge_old
+    old = datetime.now() - timedelta(days=200)
+    with engine.begin() as c:
+        for k in ("sahifa", "amal", "yuklash"):
+            c.execute(text("INSERT INTO audit (username,action,detail,kind,created_at) VALUES ('ret',:a,'old',:k,:t)"),
+                      {"a": "r_" + k, "k": k, "t": old})
+    monkeypatch.setattr(settings, "audit_keep_days", 0)
+    monkeypatch.setattr(settings, "audit_page_keep_days", 180)
+    assert purge_old() >= 1
+    with engine.connect() as c:
+        left = {r[0] for r in c.execute(text("SELECT kind FROM audit WHERE username='ret'"))}
+    assert left == {"amal", "yuklash"}
+
+
+def test_audit_visit_download_and_kinds(client, admin, make_user):
+    name, h = make_user(["audit.view", "report.download"])
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM audit WHERE username=:u"), {"u": name})
+    assert client.post("/api/audit/visit", json={"path": "/dinamika?t=ub&token=SECRET", "title": "CAS Dinamika"}, headers=h).json() == {"ok": True}
+    assert client.post("/api/audit/visit", json={"path": "/dinamika?t=ub", "title": "CAS Dinamika"}, headers=h).json()["dup"]
+    assert client.post("/api/audit/visit", json={"path": "/xarita", "title": "Xarita"}, headers=h).json() == {"ok": True}
+    assert client.post("/api/audit/visit", json={"path": "javascript:x"}, headers=h).status_code == 400
+    assert client.get("/api/audit/export?fmt=csv&q=nimadir", headers=h).status_code == 200      # fayl — «yuklash»
+    r = client.get(f"/api/audit?user={name}&kind=sahifa", headers=admin).json()
+    assert r["total"] == 2 and all("SECRET" not in x["detail"] for x in r["items"])
+    assert r["items"][1]["detail"] == "CAS Dinamika — /dinamika?t=ub"
+    assert all(x["device"] for x in r["items"])                               # qurilma (testda IP bo'sh)
+    d = client.get(f"/api/audit?user={name}&kind=yuklash", headers=admin).json()
+    assert d["total"] == 1 and d["items"][0]["action"] == "yuklab_olish" and "audit_" in d["items"][0]["detail"]
+    a = client.get(f"/api/audit?user={name}&kind=amal", headers=admin).json()
+    assert a["total"] == 1 and a["items"][0]["action"] == "audit_eksport"
+    assert client.get("/api/audit/facets", headers=admin).json()["kinds"]["yuklash"] == "Yuklab olish"
+
+
 # ------------------------------------------------------------------ migratsiyalar
 def test_migrations_at_head_and_idempotent():
     from app import dbmigrate
-    assert dbmigrate.current() == "0017"
+    assert dbmigrate.current() == "0018"
     dbmigrate.upgrade()
     dbmigrate.upgrade()
-    assert dbmigrate.current() == "0017"
+    assert dbmigrate.current() == "0018"
 
 
 def test_legacy_database_is_upgraded():
@@ -91,7 +127,7 @@ def test_legacy_database_is_upgraded():
     assert "ix_audit_action" in {i["name"] for i in insp.get_indexes("audit")}
     with engine.connect() as c:
         assert c.execute(text("SELECT COUNT(*) FROM devices WHERE uid='legacyuid1234567890'")).scalar() == 1
-    assert dbmigrate.current() == "0017"
+    assert dbmigrate.current() == "0018"
 
 
 def test_models_match_database_schema():

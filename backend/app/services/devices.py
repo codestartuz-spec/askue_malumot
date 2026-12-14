@@ -16,6 +16,15 @@ from ..config import settings
 from ..models import Device
 
 req_ip: ContextVar[str] = ContextVar("req_ip", default="")
+# So'rov konteksti (middleware har so'rovga yangi dict qo'yadi): user — login, dev — (qurilma id, nomi).
+# Dict o'zgaruvchan: sinxron bog'liqliklar (threadpool) yozgani middleware'ga ham ko'rinadi.
+req_ctx: ContextVar[dict | None] = ContextVar("req_ctx", default=None)
+
+
+def ctx_set(**kw) -> None:
+    c = req_ctx.get()
+    if c is not None:
+        c.update(kw)
 
 BLOCKED_MSG = "Bu qurilma administrator tomonidan bloklangan. Administratorga murojaat qiling."
 COOKIE = "askue_did"

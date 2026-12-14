@@ -223,6 +223,10 @@ class Audit(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    # amal — har qanday amal; sahifa — sahifa ochildi; yuklash — fayl yuklab olindi / ochildi
+    kind: Mapped[str] = mapped_column(String(10), default="amal", server_default="amal")
+    device_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    device: Mapped[str] = mapped_column(String(120), default="", server_default="")
 
 
 class Device(Base):

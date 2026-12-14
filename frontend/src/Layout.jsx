@@ -122,6 +122,15 @@ export default function Layout({ children }) {
   const groupOf = (path) => { let g = ''; for (const n of shown) { if (n.group) g = n.group; else if (n.to && (n.end ? path === n.to : path.startsWith(n.to))) return g } return '' }
   const [openG, setOpenG] = useState(() => groupOf(loc.pathname))
   useEffect(() => { const g = groupOf(loc.pathname); if (g) setOpenG(g) }, [loc.pathname])
+  // Harakatlar jurnali: ochilgan sahifa (server bir xil sahifani 1 daqiqada bir marta yozadi). Qisqa kechikish —
+  // yo'naltirishlar (redirect) zanjiri alohida yozilmasin.
+  useEffect(() => {
+    let g = ''
+    const n = NAV.find((x) => { if (x.group) g = x.group; return x.to && (x.end ? loc.pathname === x.to : loc.pathname.startsWith(x.to)) })
+    const name = n ? (g && n.label !== g ? `${g} › ${n.label}` : n.label) : ''
+    const tm = setTimeout(() => { api.post('/audit/visit', { path: loc.pathname + loc.search, title: name }).catch(() => {}) }, 700)
+    return () => clearTimeout(tm)
+  }, [loc.pathname, loc.search])
   return (
     <div className={`shell ${collapsed ? 'collapsed' : ''}`}>
       <EnergyBackground calm />

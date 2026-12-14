@@ -179,7 +179,7 @@ def get_user(uid: int, me: User = Depends(need("users.manage")), db: Session = D
 
 @router.get("/{uid}/audit")
 def user_audit(uid: int, page: int = 1, size: int = 30, q: str = "", action: str = "", date_from: str = "", date_to: str = "",
-               me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
+               kind: str = "", me: User = Depends(need("users.manage")), db: Session = Depends(get_db)):
     """Xodimning o'z harakatlari jurnali (login bo'yicha) + uning amallar turlari ro'yxati."""
     from datetime import date, datetime, timedelta
     from sqlalchemy import text
@@ -192,6 +192,9 @@ def user_audit(uid: int, page: int = 1, size: int = 30, q: str = "", action: str
     if action:
         w.append("action=:a")
         p["a"] = action
+    if kind in ("amal", "sahifa", "yuklash"):
+        w.append("kind=:k")
+        p["k"] = kind
     try:
         if date_from:
             w.append("created_at>=:df")
@@ -203,10 +206,11 @@ def user_audit(uid: int, page: int = 1, size: int = 30, q: str = "", action: str
         raise HTTPException(400, "Sana noto'g'ri (YYYY-MM-DD)") from e
     where = " WHERE " + " AND ".join(w)
     total = db.execute(text(f"SELECT COUNT(*) FROM audit{where}"), p).scalar()
-    rows = db.execute(text(f"SELECT id, action, detail, ip, created_at FROM audit{where} ORDER BY id DESC LIMIT :l OFFSET :o"),
+    rows = db.execute(text(f"SELECT id, action, detail, ip, created_at, kind, device FROM audit{where} ORDER BY id DESC LIMIT :l OFFSET :o"),
                       p | {"l": size, "o": (max(page, 1) - 1) * size}).mappings()
     actions = [a for (a,) in db.execute(text("SELECT DISTINCT action FROM audit WHERE username=:u ORDER BY action"), {"u": u.username})]
-    return {"total": total, "actions": actions,
+    counts = dict(db.execute(text("SELECT kind, COUNT(*) FROM audit WHERE username=:u GROUP BY kind"), {"u": u.username}).all())
+    return {"total": total, "actions": actions, "counts": counts,
             "items": [dict(r) | {"created_at": r["created_at"].isoformat()} for r in rows]}
 
 
