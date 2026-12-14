@@ -18,6 +18,7 @@ from ..deps import log, need, need_any, sadmin_only
 from ..models import User
 from ..services import posts as P
 from ..services import telegram as tg
+from ..services.tgbot import DEFAULT_SITE
 
 router = APIRouter(prefix="/telegram", tags=["telegram"])
 
@@ -52,7 +53,7 @@ def overview(_: User = Depends(need_any("settings.manage", "telegram.send", "tel
     hb = _kv(db, "tg_poll_hb")
     return {"configured": bool(token), "token": _mask(token), "bot_username": _kv(db, "tg_bot_username"),
             "bot_name": _kv(db, "tg_bot_name"), "poll_alive": bool(hb and time.time() - int(hb) < 60),
-            "chats": _chats(db, False)}
+            "chats": _chats(db, False), "site_url": _kv(db, "tg_site_url") or DEFAULT_SITE, "site_default": DEFAULT_SITE}
 
 
 class TokenIn(BaseModel):
@@ -71,7 +72,24 @@ def set_token(body: TokenIn, me: User = Depends(sadmin_only), db: Session = Depe
     _set_kv(db, "tg_bot_name", bot.get("first_name", ""))
     log(db, me.username, "telegram_token", f"Bot ulandi: @{bot.get('username')}")
     db.commit()
+    tg.forget_token()
     return {"ok": True, "bot_username": bot.get("username"), "bot_name": bot.get("first_name")}
+
+
+class SiteIn(BaseModel):
+    url: str
+
+
+@router.put("/site")
+def set_site(body: SiteIn, me: User = Depends(need("settings.manage")), db: Session = Depends(get_db)):
+    """Bot tugmalaridagi («Tizimga kirish», «Ro'yxatdan o'tish») sayt manzili."""
+    url = body.url.strip().rstrip("/")
+    if url and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d{2,5})?(/[\w./-]*)?", url):
+        raise HTTPException(400, "Manzil https:// bilan boshlanishi kerak, masalan: https://askue.elshod.date")
+    _set_kv(db, "tg_site_url", url or DEFAULT_SITE)
+    log(db, me.username, "sozlama", f"Bot sayt manzili: {url or DEFAULT_SITE}")
+    db.commit()
+    return {"ok": True, "site_url": url or DEFAULT_SITE}
 
 
 @router.delete("/token")
@@ -80,6 +98,7 @@ def del_token(me: User = Depends(sadmin_only), db: Session = Depends(get_db)):
         db.execute(text("DELETE FROM kv WHERE k=:k"), {"k": k})
     log(db, me.username, "telegram_token", "Bot uzildi")
     db.commit()
+    tg.forget_token()
     return {"ok": True}
 
 

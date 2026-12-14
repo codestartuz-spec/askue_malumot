@@ -79,7 +79,7 @@ export default function SendReport({ espId, dates, onClose }) {
         <div>
           <div className="mp-sec dark">2. Qaysi kanal yoki guruhga</div>
           {!chats ? <Spinner /> : chats.length === 0 ? (
-            <div className="empty sm"><Megaphone size={30} /><div>Hali kanal yoki guruh qo'shilmagan.{can('settings.manage') ? <> <Link to="/sozlamalar" onClick={onClose}>Sozlamalar</Link> bo'limidan qo'shing.</> : " Sadmin'ga murojaat qiling."}</div></div>
+            <div className="empty sm"><Megaphone size={30} /><div>Hali kanal yoki guruh qo'shilmagan.{can('settings.manage') ? <> <Link to="/xabarlar?t=bot" onClick={onClose}>Xabar yuborish → Bot va guruh sozlamalari</Link> bo'limidan qo'shing.</> : " Sadmin'ga murojaat qiling."}</div></div>
           ) : (
             <ChatTable chats={chats} sel={sel} busy={busy} onToggle={(id) => tg(sel, setSel, id)} onAll={(v) => setSel(v ? new Set(chats.map((c) => c.id)) : new Set())} />)}
         </div>

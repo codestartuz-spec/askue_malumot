@@ -2,7 +2,6 @@
 import html
 import json
 import re
-import secrets
 import threading
 import time
 import traceback
@@ -15,7 +14,6 @@ from ..config import settings
 from ..db import engine, upsert_kv
 from ..store import acquire_lock, OWNER
 from .crypto import decrypt_text
-from ..security import hash_password
 
 
 class TgError(Exception):
@@ -30,13 +28,25 @@ def _proxies() -> dict | None:
     return {"http": p, "https": p} if p else None
 
 
-def get_token() -> str:
+_tok = {"v": "", "at": 0.0}
+TOKEN_CACHE_SEC = 20            # har bir yuborishda bazadan o'qib, shifrni ochmaslik uchun
+
+
+def get_token(fresh: bool = False) -> str:
+    if not fresh and time.time() - _tok["at"] < TOKEN_CACHE_SEC:
+        return _tok["v"]
     with engine.connect() as c:
-        return decrypt_text(c.execute(text("SELECT v FROM kv WHERE k='tg_token'")).scalar() or "")
+        v = decrypt_text(c.execute(text("SELECT v FROM kv WHERE k='tg_token'")).scalar() or "")
+    _tok.update(v=v, at=time.time())
+    return v
+
+
+def forget_token() -> None:
+    _tok["at"] = 0.0
 
 
 def call(method: str, params: dict | None = None, files: dict | None = None,
-         timeout: int | tuple = 30, token: str | None = None, retries: int = 3) -> dict:
+         timeout: int | tuple = (10, 30), token: str | None = None, retries: int = 3) -> dict:
     token = token if token is not None else get_token()
     if not token:
         raise TgError("Telegram bot tokeni kiritilmagan")
@@ -236,8 +246,6 @@ def _handle_message(m: dict) -> None:
                        "ON DUPLICATE KEY UPDATE name=VALUES(name), username=VALUES(username), "
                        "last_seen=VALUES(last_seen), blocked=0, first_seen=COALESCE(first_seen, VALUES(first_seen))"),
                   {"i": cid, "n": name[:200], "u": frm.get("username"), "t": datetime.now()})
-        user = c.execute(text("SELECT id, username, full_name FROM users WHERE chat_id=:i AND is_active=1"),
-                         {"i": cid}).mappings().first()
     cmd = txt.split()[0].split("@")[0].lower() if txt.startswith("/") else ""
     arg = txt.split()[1] if cmd == "/start" and len(txt.split()) > 1 else ""
     if m.get("contact"):                                  # ro'yxatdan o'tish: «Raqamni yuborish» tugmasi
@@ -248,34 +256,19 @@ def _handle_message(m: dict) -> None:
         from .reg import bot_start
         bot_start(cid, frm, arg[4:])
         return
-    if cmd in ("/start", "/id"):
-        msg = (f"Assalomu alaykum{', ' + name if name else ''}!\n\n"
-               f"Sizning Telegram chat ID raqamingiz:\n{cid}\n\n"
-               "Shu raqamni ASKUE ma'lumot tizimida xodim profiliga kiriting — shunda parolni "
-               "shu bot orqali tiklay olasiz.")
-        if user:
-            msg += f"\n\n✅ Siz tizimda «{user['username']}» ({user['full_name'] or '—'}) sifatida bog'langansiz."
-        send_text(cid, msg)
-    elif cmd in ("/parol", "/password"):
-        if not user:
-            send_text(cid, "Bu chat ID hech bir xodimga bog'lanmagan. Avval chat ID'ni tizimda profilingizga "
-                           f"kiriting.\n\nChat ID: {cid}")
-            return
-        pw = secrets.token_urlsafe(8)
-        with engine.begin() as c:
-            c.execute(text("UPDATE users SET password_hash=:h WHERE id=:i"),
-                      {"h": hash_password(pw), "i": user["id"]})
-            c.execute(text("INSERT INTO audit (username,action,detail,created_at) VALUES (:u,'parol_tiklash',"
-                           "'Telegram bot orqali yangi parol berildi',:t)"), {"u": user["username"], "t": datetime.now()})
-        send_text(cid, f"🔑 Yangi parol: {pw}\nLogin: {user['username']}\n\nKirgach, parolni almashtirib qo'ying.")
-    else:
-        send_text(cid, "Buyruqlar:\n/start — chat ID'ni bilish\n/parol — yangi parol olish (xodim bo'lsangiz)")
+    from .tgbot import handle_text
+    if txt:
+        handle_text(cid, name, txt)
 
 
 def _handle_callback(cq: dict) -> None:
     """«Tanishdim» tugmasi: har bir foydalanuvchi bir xabarga bir marta; kim va qachon — jurnalga yoziladi."""
     from .posts import markup
     qid, data = cq.get("id"), cq.get("data") or ""
+    if data.startswith("pw:"):                                # parolni tiklash tasdig'i (shaxsiy chat)
+        from .tgbot import password_cb
+        password_cb(cq)
+        return
     if not data.startswith("ack:") or not data[4:].isdigit():
         call("answerCallbackQuery", {"callback_query_id": qid}, retries=1)
         return
@@ -319,16 +312,33 @@ def _handle_update(u: dict) -> None:
             upsert_chat(e["chat"], active=status in ("administrator", "member"))
 
 
+POLL_LOCK_TTL = 40              # qulf: jarayon to'xtasa, boshqasi ko'pi bilan shuncha soniyada davom ettiradi
+_pool = None
+
+
+def _dispatch(u: dict) -> None:
+    try:
+        _handle_update(u)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+
+
 def poll_forever() -> None:
-    """Yangilanishlarni oladi. Bir vaqtda faqat bitta nusxa (yetakchi qulf) — aks holda Telegram 409 xatosini beradi."""
+    """Yangilanishlarni oladi (long polling). Bir vaqtda faqat bitta nusxa (yetakchi qulf) — aks holda Telegram 409 beradi.
+    Har bir yangilanish kichik oqimlar hovuzida qayta ishlanadi: sekin javob (parol xeshi, Telegram kechikishi)
+    keyingi foydalanuvchilarni kuttirmaydi."""
+    global _pool
+    from concurrent.futures import ThreadPoolExecutor
+    _pool = _pool or ThreadPoolExecutor(max_workers=6, thread_name_prefix="tg-upd")
     offset = 0
     last_token = None
+    setup_at = 0.0
     while True:
         try:
-            if not acquire_lock("tg-poll", 90, OWNER):
-                time.sleep(10)
+            if not acquire_lock("tg-poll", POLL_LOCK_TTL, OWNER):
+                time.sleep(3)
                 continue
-            token = get_token()
+            token = get_token(fresh=True)
             if not token:
                 time.sleep(5)
                 continue
@@ -338,27 +348,56 @@ def poll_forever() -> None:
                     call("deleteWebhook", token=token, timeout=15)
                 except TgError:
                     pass
-            updates = call("getUpdates", {"offset": offset, "timeout": 20,
+                setup_at = 0.0
+            if setup_at >= 0 and time.time() - setup_at > 600:     # buyruqlar/tavsif; xato bo'lsa 10 daqiqadan keyin qayta
+                from .tgbot import setup_bot
+                setup_at = -1.0 if setup_bot(token) else time.time()
+            updates = call("getUpdates", {"offset": offset, "timeout": 25,
                                           "allowed_updates": '["message","my_chat_member","channel_post","callback_query"]'},
-                           timeout=35, token=token, retries=1)
+                           timeout=(10, 40), token=token, retries=1)
             with engine.begin() as c:
                 upsert_kv(c, "tg_poll_hb", str(int(time.time())))
             for u in updates:
                 offset = u["update_id"] + 1
-                try:
-                    _handle_update(u)
-                except Exception:  # noqa: BLE001
-                    traceback.print_exc()
+                _pool.submit(_dispatch, u)
         except TgError as e:
             print(f"Telegram: {e}", flush=True)
-            time.sleep(8)
+            time.sleep(3 if "Conflict" in str(e) else 5)
         except Exception:  # noqa: BLE001
             traceback.print_exc()
-            time.sleep(8)
+            time.sleep(5)
+
+
+def _poll_main() -> None:
+    """Alohida jarayon kirish nuqtasi: og'ir ishlar (Excel tahlili, PDF, generatsiya) worker jarayonining GIL'ini
+    band qilsa ham bot darhol javob beradi."""
+    import signal
+    from ..store import get_store, OWNER as me
+
+    def _bye(*_a):
+        try:
+            s = get_store()
+            if s.get("askue:lock:tg-poll") == me:
+                s.delete("askue:lock:tg-poll")       # qulf darhol bo'shaydi — yangi jarayon kutmaydi
+        finally:
+            raise SystemExit(0)
+    signal.signal(signal.SIGTERM, _bye)
+    poll_forever()
 
 
 def start_polling() -> None:
-    threading.Thread(target=poll_forever, daemon=True, name="tg-poll").start()
+    """Botni alohida jarayonda ishga tushiradi va kuzatadi: jarayon to'xtab qolsa, qayta ishga tushiriladi."""
+    import multiprocessing as mp
+    ctx = mp.get_context("spawn")
+
+    def watch():
+        while True:
+            p = ctx.Process(target=_poll_main, name="tg-poll", daemon=True)
+            p.start()
+            p.join()
+            print(f"Telegram bot jarayoni to'xtadi (kod {p.exitcode}) — qayta ishga tushirilmoqda", flush=True)
+            time.sleep(3)
+    threading.Thread(target=watch, daemon=True, name="tg-poll-watch").start()
 
 
 def refresh_members(max_age_min: int = 0) -> int:

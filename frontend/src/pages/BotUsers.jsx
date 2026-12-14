@@ -136,7 +136,7 @@ export default function BotUsers() {
   return (
     <div className="settings msgs bu">
       <div className="card head-card">
-        <div className="titles"><h2 className="ttl">Telegram bot foydalanuvchilari</h2>
+        <div className="titles"><h2 className="ttl">Telegram Bot</h2>
           <p className="sub">Botga /start bosganlar ro'yxati, bot guruhlari va ularga bot orqali shaxsiy xabar yuborish. Har bir xabar jurnalga yoziladi — kim va qachon «Tanishdim» bosgani ko'rinadi.</p></div>
         <div className="filters"><div className="spacer" /><TgBotLink label="Botga o'tish" /><button className="icon-btn" title="Yangilash" onClick={load}><RefreshCw size={16} /></button></div>
       </div>

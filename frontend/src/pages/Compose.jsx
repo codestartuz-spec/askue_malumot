@@ -131,7 +131,7 @@ export default function Compose({ chats, endpoint = '/telegram/send', statusPath
 
   if (active.length === 0) {
     return <div className="card pad set-card"><p className="hint">{bot ? "Xabar yuborish uchun kamida bitta bot guruhi bo'lishi kerak. «Bot guruhlari» tabida guruh yarating va unga a'zo qo'shing."
-      : "Xabar yuborish uchun kamida bitta kanal yoki guruh bo'lishi kerak. Sozlamalar → «Bot va guruh sozlamalari» bo'limidan qo'shing."}</p></div>
+      : "Xabar yuborish uchun kamida bitta kanal yoki guruh bo'lishi kerak. «Xabar yuborish» → «Bot va guruh sozlamalari» tabidan qo'shing."}</p></div>
   }
   return (
     <div className="compose">

@@ -170,7 +170,7 @@ function SendModal({ b, defaults, onClose }) {
           <div>
             <div className="mp-sec dark">2. Qaysi kanal yoki guruhga</div>
             {!chats ? <Spinner /> : chats.length === 0 ? (
-              <div className="empty sm"><Megaphone size={30} /><div>Hali kanal yoki guruh qo'shilmagan. <Link to="/sozlamalar" onClick={onClose}>Sozlamalar</Link> bo'limidan qo'shing.</div></div>
+              <div className="empty sm"><Megaphone size={30} /><div>Hali kanal yoki guruh qo'shilmagan. <Link to="/xabarlar?t=bot" onClick={onClose}>Xabar yuborish → Bot va guruh sozlamalari</Link> bo'limidan qo'shing.</div></div>
             ) : <ChatTable chats={chats} sel={sel} busy={busy} onToggle={(id) => flip(setSel, id)} onAll={(v) => setSel(v ? new Set(chats.map((c) => c.id)) : new Set())} />}
           </div>
         </div>

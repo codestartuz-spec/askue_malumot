@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Send, ScrollText, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, ChevronRight, MailCheck, Globe2, Table2, RefreshCw, FileBarChart2, Bot } from 'lucide-react'
+import { Send, ScrollText, Settings2, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, ChevronRight, MailCheck, Globe2, Table2, RefreshCw, FileBarChart2, Bot } from 'lucide-react'
 import { api, qs } from '../api'
 import { Empty, Modal, Pager, Spinner, useToast } from '../ui'
 import { dt } from '../fmt'
 import { useAuth } from '../auth'
 import Compose from './Compose'
+import BotSettings from './BotSettings'
 
 const KIND = { xabar: { label: 'Xabar', icon: Send, cls: 'blue' }, hisobot: { label: 'Kunlik hisobot', icon: Table2, cls: 'green' }, respublika: { label: 'Qashqadaryo', icon: Globe2, cls: 'amber' }, republic: { label: 'Qashqadaryo', icon: Globe2, cls: 'amber' }, nation: { label: 'Respublika', icon: Globe2, cls: 'teal' }, ag: { label: 'AG', icon: FileBarChart2, cls: 'purple' }, bot: { label: 'Bot guruhi', icon: Bot, cls: 'teal' } }
 
@@ -86,23 +87,26 @@ export function Journal({ only }) {
 export default function Messages() {
   const [sp, setSp] = useSearchParams()
   const { can } = useAuth()
-  const cm = can('telegram.message'), cj = can('telegram.journal')
-  const tab = (sp.get('t') === 'jurnal' && cj) || !cm ? 'jurnal' : 'yangi'
+  const cm = can('telegram.message'), cj = can('telegram.journal'), cs = can('settings.manage')
+  const TABS = [cm && { k: 'yangi', label: 'Yangi xabar', icon: Send }, cj && { k: 'jurnal', label: 'Yuborilganlar jurnali', icon: ScrollText },
+    cs && { k: 'bot', label: 'Bot va guruh sozlamalari', icon: Settings2 }].filter(Boolean)
+  const tab = TABS.find((t) => t.k === sp.get('t'))?.k || TABS[0]?.k
   const [chats, setChats] = useState(null)
-  useEffect(() => { api.get('/telegram/chats').then(setChats).catch(() => setChats([])) }, [])
-  const TABS = [cm && { k: 'yangi', label: 'Yangi xabar', icon: Send }, cj && { k: 'jurnal', label: 'Yuborilganlar jurnali', icon: ScrollText }].filter(Boolean)
+  useEffect(() => { if (cm) api.get('/telegram/chats').then(setChats).catch(() => setChats([])) }, [tab])
   return (
     <div className="settings msgs">
       <div className="card head-card">
         <div className="titles"><h2 className="ttl">Xabar yuborish</h2>
-          <p className="sub">Telegram kanal va guruhlarga xabar, rasm va video yuboring. Har bir yuborilgan xabar jurnalga yoziladi — kim, qachon va kimlar «Tanishdim» tugmasini bosgani ko'rinadi.</p></div>
+          <p className="sub">Telegram kanal va guruhlarga xabar, rasm va video yuboring. Har bir yuborilgan xabar jurnalga yoziladi — kim, qachon va kimlar «Tanishdim» tugmasini bosgani ko'rinadi. Bot va kanal/guruhlar shu yerda sozlanadi.</p></div>
       </div>
       {TABS.length > 1 && <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.k} role="tab" aria-selected={t.k === tab} className={`tab ${t.k === tab ? 'on' : ''}`} onClick={() => setSp({ t: t.k }, { replace: true })}>
             <t.icon size={18} /><span>{t.label}</span></button>))}
       </div>}
-      {tab === 'jurnal' ? <Journal /> : chats ? <Compose chats={chats} onSent={() => {}} /> : <Spinner />}
+      {tab === 'jurnal' && <Journal />}
+      {tab === 'bot' && <div className="settings"><BotSettings /></div>}
+      {tab === 'yangi' && (chats ? <Compose chats={chats} onSent={() => {}} /> : <Spinner />)}
     </div>
   )
 }

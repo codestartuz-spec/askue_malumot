@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Monitor, Smartphone, Tablet, Ban, ShieldCheck, LogOut, RefreshCw, Users as UsersIcon, Globe } from 'lucide-react'
+import { Monitor, Smartphone, Tablet, Ban, ShieldCheck, LogOut, RefreshCw, Users as UsersIcon, Globe, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import { Confirm, Empty, Spinner, useToast } from '../ui'
 import { dt } from '../fmt'
@@ -18,7 +18,8 @@ export default function Devices() {
   const act = async () => {
     const { kind, dev } = ask
     try {
-      if (kind === 'logout') { const r = await api.post(`/devices/${dev.id}/logout`); toast(`${r.closed} ta sessiya tugatildi`) }
+      if (kind === 'delete') { const r = await api.del(`/devices/${dev.id}`); toast(r.closed ? `Qurilma o'chirildi, ${r.closed} ta sessiya yopildi` : "Qurilma o'chirildi") }
+      else if (kind === 'logout') { const r = await api.post(`/devices/${dev.id}/logout`); toast(`${r.closed} ta sessiya tugatildi`) }
       else { await api.post(`/devices/${dev.id}/block`, { blocked: kind === 'block' }); toast(kind === 'block' ? 'Qurilma bloklandi' : 'Qurilma ochildi') }
       setAsk(null); load()
     } catch (e) { toast(e.message, 'err'); setAsk(null) }
@@ -66,18 +67,20 @@ export default function Devices() {
                     {x.active_user && !x.is_blocked && <button className="btn sm" onClick={() => setAsk({ kind: 'logout', dev: x })}><LogOut size={14} />Chiqarish</button>}{' '}
                     {x.is_blocked
                       ? <button className="btn sm" onClick={() => setAsk({ kind: 'unblock', dev: x })}><ShieldCheck size={14} />Ochish</button>
-                      : <button className="btn sm danger" onClick={() => setAsk({ kind: 'block', dev: x })}><Ban size={14} />Bloklash</button>}
+                      : <button className="btn sm danger" onClick={() => setAsk({ kind: 'block', dev: x })}><Ban size={14} />Bloklash</button>}{' '}
+                    {!x.is_blocked && !x.mine && <button className="icon-btn danger" title="Ro'yxatdan o'chirish" onClick={() => setAsk({ kind: 'delete', dev: x })}><Trash2 size={16} /></button>}
                   </td>
                 </tr>) })}</tbody>
             </table></div>)}
         </div>
       </>)}
       {ask && (
-        <Confirm danger={ask.kind !== 'unblock'} icon={ask.kind === 'unblock' ? ShieldCheck : Ban}
-          title={ask.kind === 'block' ? 'Qurilmani bloklash' : ask.kind === 'logout' ? 'Qurilmadan chiqarish' : 'Qurilmani ochish'}
-          ok={ask.kind === 'block' ? 'Bloklash' : ask.kind === 'logout' ? 'Chiqarish' : 'Ochish'} onOk={act} onCancel={() => setAsk(null)}>
+        <Confirm danger={ask.kind !== 'unblock'} icon={ask.kind === 'unblock' ? ShieldCheck : ask.kind === 'delete' ? Trash2 : Ban}
+          title={{ block: 'Qurilmani bloklash', logout: 'Qurilmadan chiqarish', delete: "Qurilmani o'chirish" }[ask.kind] || 'Qurilmani ochish'}
+          ok={{ block: 'Bloklash', logout: 'Chiqarish', delete: "O'chirish" }[ask.kind] || 'Ochish'} onOk={act} onCancel={() => setAsk(null)}>
           {ask.kind === 'block' && <>«{ask.dev.name}» ({ask.dev.ip}) bloklansa, undagi barcha foydalanuvchilar darhol chiqarib yuboriladi va qayta kira olmaydi. Ularga «Bu qurilma administrator tomonidan bloklangan. Administratorga murojaat qiling» xabari ko'rsatiladi.</>}
           {ask.kind === 'logout' && <>«{ask.dev.name}» qurilmasidagi <b>{ask.dev.active_user}</b> tizimdan chiqariladi (qurilma bloklanmaydi).</>}
+          {ask.kind === 'delete' && <>«{ask.dev.name}» ({ask.dev.ip || 'IP yo\'q'}) ro'yxatdan o'chiriladi.{ask.dev.active_user && <> Undagi <b>{ask.dev.active_user}</b> tizimdan chiqariladi.</>} Harakatlar jurnalidagi yozuvlar saqlanadi. Shu qurilmadan qayta kirilsa, u ro'yxatda yangidan paydo bo'ladi.</>}
           {ask.kind === 'unblock' && <>«{ask.dev.name}» qurilmasi yana tizimga kira oladi.</>}
         </Confirm>)}
     </div>

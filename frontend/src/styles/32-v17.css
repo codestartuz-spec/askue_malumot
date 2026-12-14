@@ -1,0 +1,8 @@
+/* v17: bot sayt manzili, qurilmani o'chirish */
+.bot-site{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line, rgba(120,160,255,.25));border-radius:12px;background:rgba(76,141,255,.05)}
+.bot-site-row{display:flex;gap:8px;flex-wrap:wrap}
+.bot-site-row input{flex:1 1 220px;min-width:0}
+.bot-site small{display:block;margin-top:6px;opacity:.75;font-size:12px}
+.dev-table td.acts .icon-btn{vertical-align:middle}
+.icon-btn.danger{color:#b91c1c}
+@media (max-width:760px){.bot-site-row .btn{width:100%;justify-content:center}}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Settings as Cog, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, Smartphone, Warehouse, Bot, ClipboardCheck, Download, RotateCw } from 'lucide-react'
+import { Home, Table2, MapPinned, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, Smartphone, Warehouse, Bot, ClipboardCheck, Download, RotateCw, ServerCog, FolderCog } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -32,9 +32,10 @@ const NAV = [
   { to: '/zayavkalar/sim', icon: Smartphone, label: 'SIM kartalar', perm: 'zv.view' },
   { to: '/zayavkalar/ombor', icon: Warehouse, label: 'Ombor', perm: 'zv.stock' },
   { group: 'Boshqaruv' },
-  { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal'] },
-  { to: '/bot', icon: Bot, label: 'Bot foydalanuvchilari', perm: 'telegram.bot' },
-  { to: '/sozlamalar', icon: Cog, label: 'Sozlamalar', any: ['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view', 'terms.manage', 'zv.settings'] },
+  { to: '/xabarlar', icon: Send, label: 'Xabar yuborish', any: ['telegram.message', 'telegram.journal', 'settings.manage'] },
+  { to: '/bot', icon: Bot, label: 'Telegram Bot', perm: 'telegram.bot' },
+  { to: '/tizim-sozlamalari', icon: ServerCog, label: 'Tizim sozlamalari', any: ['system.view', 'backup.manage', 'audit.view'] },
+  { to: '/loyiha-sozlamalari', icon: FolderCog, label: 'Loyiha sozlamalari', any: ['districts.manage', 'terms.manage', 'zv.settings'] },
   { to: '/xodimlar', icon: Users, label: 'Xodimlar va ruxsatlar', perm: 'users.manage' },
   { to: '/arizalar', icon: ClipboardCheck, label: 'Arizalar', perm: 'users.apply' },
 ]

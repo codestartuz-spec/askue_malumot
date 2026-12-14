@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { useAuth } from './auth'
 import Layout from './Layout'
 import Login from './pages/Login'
@@ -23,6 +23,15 @@ const UserDetail = lazy(() => import('./pages/UserDetail'))
 const Applications = lazy(() => import('./pages/Applications'))
 const BotUsers = lazy(() => import('./pages/BotUsers'))
 
+// Eski /sozlamalar?t=… havolalari yangi joyga yo'naltiriladi
+function SettingsRedirect() {
+  const [sp] = useSearchParams()
+  const t = sp.get('t') || ''
+  const to = t === 'bot' ? '/xabarlar?t=bot' : ['tumanlar', 'shartlar', 'zayavka'].includes(t) ? `/loyiha-sozlamalari?t=${t}`
+    : `/tizim-sozlamalari${t ? `?t=${t}` : ''}`
+  return <Navigate to={to} replace />
+}
+
 function Guard({ perm, any, sadmin, children }) {
   const { can, user } = useAuth()
   if (sadmin ? !user?.is_super : any ? !any.some(can) : perm && !can(perm)) return <div className="card pad denied">Bu sahifaga kirish uchun ruxsat berilmagan.</div>
@@ -40,7 +49,7 @@ export default function App() {
       <Suspense fallback={<Spinner />}>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/xabarlar" element={<Guard any={['telegram.message', 'telegram.journal']}><Messages /></Guard>} />
+          <Route path="/xabarlar" element={<Guard any={['telegram.message', 'telegram.journal', 'settings.manage']}><Messages /></Guard>} />
           <Route path="/dinamika" element={<Dynamics />} />
           <Route path="/konsentratorlar" element={<Navigate to="/dinamika?t=konsentrator" replace />} />
           <Route path="/aloqa" element={<Navigate to="/dinamika?t=aloqa" replace />} />
@@ -62,13 +71,15 @@ export default function App() {
           <Route path="/zayavkalar/qidiruv" element={<Navigate to="/zayavkalar/sim?t=qidiruv" replace />} />
           <Route path="/zayavkalar/cas" element={<Navigate to="/zayavkalar/sim?t=cas" replace />} />
           <Route path="/zayavkalar/statistika" element={<Navigate to="/zayavkalar/svod?t=statistika" replace />} />
-          <Route path="/zayavkalar/sozlamalar" element={<Navigate to="/sozlamalar?t=zayavka" replace />} />
-          <Route path="/tumanlar" element={<Navigate to="/sozlamalar?t=tumanlar" replace />} />
+          <Route path="/zayavkalar/sozlamalar" element={<Navigate to="/loyiha-sozlamalari?t=zayavka" replace />} />
+          <Route path="/tumanlar" element={<Navigate to="/loyiha-sozlamalari?t=tumanlar" replace />} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
           <Route path="/respublika-dinamikasi" element={<Guard any={['nation.view', 'nation.upload']}><Nation /></Guard>} />
           <Route path="/respublika" element={<Guard any={['republic.view', 'republic.upload']}><Republic /></Guard>} />
           <Route path="/ag" element={<Guard any={['ag.view', 'ag.upload', 'agq.view', 'agq.upload']}><Ag /></Guard>} />
-          <Route path="/sozlamalar" element={<Guard any={['settings.manage', 'system.view', 'backup.manage', 'districts.manage', 'audit.view', 'terms.manage', 'zv.settings']}><Settings /></Guard>} />
+          <Route path="/tizim-sozlamalari" element={<Guard any={['system.view', 'backup.manage', 'audit.view']}><Settings section="tizim" /></Guard>} />
+          <Route path="/loyiha-sozlamalari" element={<Guard any={['districts.manage', 'terms.manage', 'zv.settings']}><Settings section="loyiha" /></Guard>} />
+          <Route path="/sozlamalar" element={<SettingsRedirect />} />
           <Route path="/brigadalar" element={<Navigate to="/dinamika?t=ub" replace />} />
           <Route path="/yuklash" element={<Navigate to="/ag?t=yuklash" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
@@ -76,8 +87,8 @@ export default function App() {
           <Route path="/arizalar" element={<Guard perm="users.apply"><Applications /></Guard>} />
           <Route path="/bot" element={<Guard perm="telegram.bot"><BotUsers /></Guard>} />
           <Route path="/royxat" element={<Navigate to="/" replace />} />
-          <Route path="/qurilmalar" element={<Navigate to="/sozlamalar?t=qurilmalar" replace />} />
-          <Route path="/jurnal" element={<Navigate to="/sozlamalar?t=jurnal" replace />} />
+          <Route path="/qurilmalar" element={<Navigate to="/tizim-sozlamalari?t=qurilmalar" replace />} />
+          <Route path="/jurnal" element={<Navigate to="/tizim-sozlamalari?t=jurnal" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

@@ -342,9 +342,9 @@ def bot_contact(cid: str, frm: dict, contact: dict) -> None:
         else:
             c.execute(text("UPDATE reg_apps SET mismatch=1, verified_at=NULL, tg_phone=:p WHERE id=:i"),
                       {"p": ph or contact.get("phone_number", "")[:20], "i": a["id"]})
-    if not a:
-        _send(cid, "Tasdiqlanadigan ariza topilmadi. Formaga qaytib, «Telegramda tasdiqlash» tugmasini bosing.",
-              reply_markup=REMOVE_KB)
+    if not a:                                             # ariza yo'q — «Raqamni ulashish»: xodimga avtomatik bog'lash
+        from .tgbot import on_phone
+        on_phone(cid, ph or contact.get("phone_number", "")[:20])
     elif a["verified_at"]:
         _send(cid, "✅ Raqamingiz allaqachon tasdiqlangan. Formaga qayting.", reply_markup=REMOVE_KB)
     elif ph and ph == a["phone"]:
