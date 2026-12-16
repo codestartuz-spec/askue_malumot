@@ -104,13 +104,96 @@ def _peek(src, limit: int = 15) -> list[tuple]:
         wb.close()
 
 
-def detect(src, filename: str = "") -> tuple[str, int]:
-    """Fayl turini ma'lumot qatorlarining ko'rinishiga qarab aniqlaydi (sarlavha matniga qaramaydi) → (tur, 0)."""
-    try:
-        rows = _peek(src)
-    except Exception as e:  # noqa: BLE001
-        raise DailyError(f"«{filename}» — Excel (.xlsx) faylni o'qib bo'lmadi") from e
-    fname = re.sub(r"[^a-z0-9_]", "", (filename or "").lower())
+_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_RNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+def _col(ref: str) -> int:
+    n = 0
+    for ch in ref:
+        if not ch.isalpha():
+            break
+        n = n * 26 + ord(ch.upper()) - 64
+    return n - 1
+
+
+def _peek_fast(src, limit: int = 15) -> list[tuple]:
+    """Birinchi qatorlarni XML'dan oqim bilan o'qiydi: openpyxl butun sharedStrings'ni (o'n minglab satr) yuklaydi —
+    katta faylda bu sekin (sekin serverda yuklash so'rovi 100 soniyadan oshib, Cloudflare uzib qo'yardi)."""
+    import zipfile
+    from xml.etree.ElementTree import iterparse
+    with zipfile.ZipFile(src) as z:
+        names = set(z.namelist())
+        sheet = "xl/worksheets/sheet1.xml"
+        try:      # birinchi varaq (workbook.xml tartibi bo'yicha)
+            from xml.etree.ElementTree import fromstring
+            wb = fromstring(z.read("xl/workbook.xml"))
+            rid = wb.find(f"{_NS}sheets/{_NS}sheet").get(f"{_RNS}id")
+            rels = fromstring(z.read("xl/_rels/workbook.xml.rels"))
+            for r in rels:
+                if r.get("Id") == rid:
+                    t = r.get("Target").lstrip("/")
+                    sheet = t if t.startswith("xl/") else "xl/" + t
+        except Exception:  # noqa: BLE001
+            pass
+        if sheet not in names:
+            raise ValueError("varaq topilmadi")
+        raw: list[dict] = []
+        need_ss: set[int] = set()
+        with z.open(sheet) as fh:
+            row: dict | None = None
+            for ev, el in iterparse(fh, events=("start", "end")):
+                tag = el.tag
+                if ev == "start" and tag == f"{_NS}row":
+                    row = {}
+                elif ev == "end" and tag == f"{_NS}c" and row is not None:
+                    i = _col(el.get("r") or "") if el.get("r") else len(row)
+                    t = el.get("t")
+                    if t == "inlineStr":
+                        v = "".join(x.text or "" for x in el.iter(f"{_NS}t"))
+                    else:
+                        ve = el.find(f"{_NS}v")
+                        v = ve.text if ve is not None else None
+                        if t == "s" and v is not None:
+                            v = ("ss", int(v))
+                            need_ss.add(v[1])
+                        elif t in (None, "n") and v is not None:
+                            f = float(v)
+                            v = int(f) if f.is_integer() else f
+                    row[i] = v
+                    el.clear()
+                elif ev == "end" and tag == f"{_NS}row":
+                    rn = el.get("r")
+                    while rn and rn.isdigit() and len(raw) < min(int(rn) - 1, limit):
+                        raw.append({})          # bo'sh qatorlar (openpyxl kabi)
+                    if len(raw) >= limit:
+                        break
+                    raw.append(row or {})
+                    row = None
+                    el.clear()
+                    if len(raw) >= limit:
+                        break
+        ss: dict[int, str] = {}
+        if need_ss and "xl/sharedStrings.xml" in names:
+            top = max(need_ss)
+            with z.open("xl/sharedStrings.xml") as fh:
+                k = 0
+                for ev, el in iterparse(fh, events=("end",)):
+                    if el.tag == f"{_NS}si":
+                        if k in need_ss:
+                            ss[k] = "".join(x.text or "" for x in el.iter(f"{_NS}t"))
+                        k += 1
+                        el.clear()
+                        if k > top:
+                            break
+    out = []
+    for r in raw:
+        n = max(r) + 1 if r else 0
+        out.append(tuple(ss.get(r[i][1], "") if isinstance(r.get(i), tuple) else r.get(i) for i in range(n)))
+    return out
+
+
+def _score(rows, fname: str):
     best, best_kind = 0.0, None
     for kind in KINDS:
         score = float(sum(_is_data(kind, r) for r in rows))
@@ -118,6 +201,24 @@ def detect(src, filename: str = "") -> tuple[str, int]:
             score += 0.5            # faqat teng holatda yordam beradi
         if score > best:
             best, best_kind = score, kind
+    return best_kind
+
+
+def detect(src, filename: str = "") -> tuple[str, int]:
+    """Fayl turini ma'lumot qatorlarining ko'rinishiga qarab aniqlaydi (sarlavha matniga qaramaydi) → (tur, 0).
+    Avval tezkor XML o'qish; tur aniqlanmasa (masalan, sana katakda Excel sanasi sifatida) — openpyxl bilan."""
+    fname = re.sub(r"[^a-z0-9_]", "", (filename or "").lower())
+    try:
+        kind = _score(_peek_fast(src), fname)
+        if kind:
+            return kind, 0
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        rows = _peek(src)
+    except Exception as e:  # noqa: BLE001
+        raise DailyError(f"«{filename}» — Excel (.xlsx) faylni o'qib bo'lmadi") from e
+    best_kind = _score(rows, fname)
     if not best_kind:
         raise DailyError(f"«{filename}» — fayl turi aniqlanmadi: ustunlar tartibi 5 ta kutilgan fayldan birortasiga mos kelmadi")
     return best_kind, 0

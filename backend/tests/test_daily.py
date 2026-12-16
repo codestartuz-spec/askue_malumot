@@ -99,6 +99,7 @@ def test_detect_kinds_by_header_and_name(tmp_path):
     for name, blob in make_files().items():
         p = tmp_path / name
         p.write_bytes(blob)
+        assert D._peek_fast(p) == D._peek(p)          # tezkor o'qish openpyxl bilan bir xil qatorlar beradi
         kind, _ = D.detect(p, name)
         assert kind == {"AreaInformationReport": "area", "CommissioningStatus": "status", "DirectMeter": "direct",
                         "NoMeterData": "nometer", "Online_Device_Monitroing_Report_23112026_154148": "online"}[name[:-5]]

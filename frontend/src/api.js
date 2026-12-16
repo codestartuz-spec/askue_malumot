@@ -88,13 +88,17 @@ export function uploadForm(path, form, onProgress) {
     const t = getToken()
     if (t) xhr.setRequestHeader('Authorization', `Bearer ${t}`)
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
+    xhr.timeout = 10 * 60 * 1000
+    const fail = (msg, status) => { const er = new Error(msg); er.status = status; reject(er) }
     xhr.onload = () => {
       let j = {}
       try { j = JSON.parse(xhr.responseText) } catch { /* */ }
       if (xhr.status >= 200 && xhr.status < 300) resolve(j)
-      else reject(new Error(j.detail || `Xatolik (${xhr.status})`))
+      else if ([502, 504, 524].includes(xhr.status) && !j.detail) fail('Server javobi kechikdi — fayllar serverda qayta ishlanayotgan bo\'lishi mumkin', xhr.status)
+      else fail(j.detail || `Xatolik (${xhr.status})`, xhr.status)
     }
-    xhr.onerror = () => reject(new Error("Serverga ulanib bo'lmadi"))
+    xhr.onerror = () => fail("Serverga ulanib bo'lmadi", 0)
+    xhr.ontimeout = () => fail('Server javobi kechikdi', 524)
     xhr.send(form)
   })
 }

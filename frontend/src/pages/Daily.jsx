@@ -263,8 +263,15 @@ function UploadTab({ defaults }) {
     files.forEach((f) => form.append('files', f))
     form.append('day', day)
     setPr(0)
+    const want = day || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
     try { const r = await uploadForm('/daily/upload', form, setPr); setCur(r.id); setFiles([]); toast(r.replaced ? 'Shu sana qayta yuklandi — jadvallar tayyorlanmoqda' : 'Fayllar yuklandi — jadvallar tayyorlanmoqda') }
-    catch (e) { toast(e.message, 'err') } finally { setPr(null) }
+    catch (e) {
+      // javob yo'lda uzilgan bo'lsa (Cloudflare 100 soniya), fayllar baribir qabul qilingan bo'lishi mumkin — tekshiramiz
+      const b = e.status === 524 || e.status === 504 || e.status === 502 || e.status === 0
+        ? await api.get('/daily').then((l) => l.find((x) => x.date === want && Date.now() - new Date(x.at) < 15 * 60000)).catch(() => null) : null
+      if (b) { setCur(b.id); setFiles([]); toast('Fayllar serverga yetib borgan — jadvallar tayyorlanmoqda') }
+      else toast(e.message, 'err')
+    } finally { setPr(null) }
   }
   if (!can('daily.upload')) return <div className="card pad"><Empty icon={UploadCloud}>Fayl yuklash uchun ruxsat berilmagan. Arxivdan tayyor fayllarni ko'rishingiz mumkin.</Empty></div>
   return (
@@ -285,7 +292,7 @@ function UploadTab({ defaults }) {
         {files.some((f) => !kindOf(f.name)) && <small className="hint">Ba'zi fayl nomlari tanish emas — server fayl turini ustunlar tartibi va ma'lumot ko'rinishi bo'yicha o'zi aniqlaydi.</small>}
         <div className="daily-go">
           <label className="field"><span>Sana (bo'sh qoldirsangiz — bugungi kun)</span><input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
-          <button className="btn primary" disabled={files.length !== 5 || pr !== null} onClick={go}>{pr !== null ? <Loader2 size={16} className="spin" /> : <UploadCloud size={16} />}Yuklash va jadvallarni tayyorlash{pr !== null ? ` · ${Math.round(pr * 100)}%` : ''}</button>
+          <button className="btn primary" disabled={files.length !== 5 || pr !== null} onClick={go}>{pr !== null ? <Loader2 size={16} className="spin" /> : <UploadCloud size={16} />}{pr === null ? 'Yuklash va jadvallarni tayyorlash' : pr >= 0.999 ? 'Server fayllarni tekshirmoqda…' : `Yuklanmoqda · ${Math.round(pr * 100)}%`}</button>
         </div>
         {files.length > 0 && !ok && files.length === 5 && <small className="hint">Bir xil turdagi ikkita fayl bor bo'lishi mumkin — server tekshiradi.</small>}
       </div>
