@@ -339,3 +339,42 @@ def test_other_sections_are_not_mixed():
     from app.models import Base
     assert "daily_batches" in Base.metadata.tables
     assert D.folder(date(2026, 11, 23)).parts[-2:] == ("daily", "2026-11-23")
+
+
+def test_chunked_upload(client, ops, make_user, monkeypatch):
+    """Bo'laklab yuklash: start → bo'laklar (har biri alohida so'rov) → finish; bo'lak yetishmasa yoki boshqa xodim — rad."""
+    import hashlib
+    from app.routers import daily as RD
+    monkeypatch.setattr(RD, "CHUNK", 1000)
+    f = make_files()
+    names = list(f)
+    st = client.post("/api/daily/upload/start", json={"day": "2026-11-19", "files": [{"name": n, "size": len(f[n])} for n in names]},
+                     headers=ops)
+    assert st.status_code == 200, st.text
+    st = st.json()
+    tok = st["token"]
+    _, other = make_user(["daily.upload"])
+    assert client.put(f"/api/daily/upload/{tok}/0/0", content=f[names[0]][:1000], headers=other).status_code == 404
+    assert client.post(f"/api/daily/upload/{tok}/finish", headers=other).status_code == 404
+    for idx, n in enumerate(names):
+        blob = f[n]
+        for i in range(st["files"][idx]["chunks"]):
+            part = blob[i * 1000:(i + 1) * 1000]
+            if idx == 0 and i == 0:     # buzilgan bo'lak rad etiladi
+                bad = client.put(f"/api/daily/upload/{tok}/0/0", content=part,
+                                 headers={**ops, "X-Chunk-Sha256": hashlib.sha256(b"x").hexdigest()})
+                assert bad.status_code == 422
+            r = client.put(f"/api/daily/upload/{tok}/{idx}/{i}", content=part,
+                           headers={**ops, "X-Chunk-Sha256": hashlib.sha256(part).hexdigest()})
+            assert r.status_code == 200, r.text
+    r = client.post(f"/api/daily/upload/{tok}/finish", headers=ops)
+    assert r.status_code == 200, r.text
+    d = _wait(client, ops, r.json()["id"])
+    assert d["status"] == "done" and d["date"] == "2026-11-19"
+    assert client.post(f"/api/daily/upload/{tok}/finish", headers=ops).status_code == 404     # token bir martalik
+    # bo'lak yetishmasa — aniq xabar
+    st = client.post("/api/daily/upload/start", json={"files": [{"name": n, "size": len(f[n])} for n in names]}, headers=ops).json()
+    r = client.post(f"/api/daily/upload/{st['token']}/finish", headers=ops)
+    assert r.status_code == 400 and "yetishmaydi" in r.json()["detail"]
+    assert client.post("/api/daily/upload/start", json={"files": [{"name": "a.txt", "size": 5}] * 5}, headers=ops).status_code == 400
+    client.delete(f"/api/daily/{d['id']}", headers=ops)

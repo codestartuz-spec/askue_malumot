@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Archive, ArrowDown, ArrowUp, CheckCircle2, ClipboardList, Clock, Download, Eye, FileArchive, FileSpreadsheet, Image as ImageIcon, Loader2, Megaphone, Package, RefreshCw, Save, Send, Settings2, Trash2, UploadCloud, X, AlertTriangle, MailCheck } from 'lucide-react'
-import { api, download, uploadForm } from '../api'
+import { api, download, putChunk } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Confirm, Empty, Modal, Spinner, useToast } from '../ui'
 import { dmy, dt, num } from '../fmt'
@@ -242,6 +242,12 @@ function Batch({ id, onChanged, onDeleted, defaults }) {
 }
 
 /* ------------------------------------------------------------------ Fayl yuklash tabi */
+async function sha256(buf) {
+  if (!window.crypto?.subtle) return null
+  const h = await window.crypto.subtle.digest('SHA-256', buf)
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 function UploadTab({ defaults }) {
   const toast = useToast()
   const { can } = useAuth()
@@ -258,20 +264,41 @@ function UploadTab({ defaults }) {
   })
   const by = Object.fromEntries(files.map((f) => [kindOf(f.name), f]))
   const ok = files.length === 5 && KINDS.every((x) => by[x.k])
+  // Fayllar 2 MB lik bo'laklarda yuboriladi: bitta katta so'rov Cloudflare yoki ofis proksi-serverida uzilib qolardi
   const go = async () => {
-    const form = new FormData()
-    files.forEach((f) => form.append('files', f))
-    form.append('day', day)
     setPr(0)
-    const want = day || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-    try { const r = await uploadForm('/daily/upload', form, setPr); setCur(r.id); setFiles([]); toast(r.replaced ? 'Shu sana qayta yuklandi — jadvallar tayyorlanmoqda' : 'Fayllar yuklandi — jadvallar tayyorlanmoqda') }
-    catch (e) {
-      // javob yo'lda uzilgan bo'lsa (Cloudflare 100 soniya), fayllar baribir qabul qilingan bo'lishi mumkin — tekshiramiz
-      const b = e.status === 524 || e.status === 504 || e.status === 502 || e.status === 0
-        ? await api.get('/daily').then((l) => l.find((x) => x.date === want && Date.now() - new Date(x.at) < 15 * 60000)).catch(() => null) : null
-      if (b) { setCur(b.id); setFiles([]); toast('Fayllar serverga yetib borgan — jadvallar tayyorlanmoqda') }
-      else toast(e.message, 'err')
-    } finally { setPr(null) }
+    try {
+      const st = await api.post('/daily/upload/start', { day, files: files.map((f) => ({ name: f.name, size: f.size })) })
+      const cs = st.chunk_size
+      const total = files.reduce((a, f) => a + f.size, 0)
+      const live = {}
+      const todo = []
+      files.forEach((f, idx) => { for (let i = 0; i < st.files[idx].chunks; i += 1) todo.push([idx, i]) })
+      const bump = () => setPr(Math.min(0.999, Object.values(live).reduce((a, b) => a + b, 0) / total))
+      const worker = async () => {
+        while (todo.length) {
+          const [idx, i] = todo.shift()
+          const blob = files[idx].slice(i * cs, (i + 1) * cs)
+          const sha = await sha256(await blob.arrayBuffer())
+          for (let a = 0; ; a += 1) {
+            try {
+              await putChunk(`/daily/upload/${st.token}/${idx}/${i}`, blob, sha, null, (n) => { live[`${idx}.${i}`] = n; bump() })
+              live[`${idx}.${i}`] = blob.size; bump()
+              break
+            } catch (e) {
+              live[`${idx}.${i}`] = 0
+              if (e.retry === false || a >= 5) throw e
+              await new Promise((r) => setTimeout(r, 1000 * 2 ** a))
+            }
+          }
+        }
+      }
+      await Promise.all([worker(), worker(), worker()])
+      setPr(1)
+      const r = await api.post(`/daily/upload/${st.token}/finish`, {})
+      setCur(r.id); setFiles([])
+      toast(r.replaced ? 'Shu sana qayta yuklandi — jadvallar tayyorlanmoqda' : 'Fayllar yuklandi — jadvallar tayyorlanmoqda')
+    } catch (e) { toast(e.message, 'err') } finally { setPr(null) }
   }
   if (!can('daily.upload')) return <div className="card pad"><Empty icon={UploadCloud}>Fayl yuklash uchun ruxsat berilmagan. Arxivdan tayyor fayllarni ko'rishingiz mumkin.</Empty></div>
   return (

@@ -2,7 +2,9 @@
 
 Yuklash → fon vazifasi (parse, hisoblash, Excel fayllar) → arxiv; Telegramga yuborish mavjud bot va kanallar orqali.
 Asl fayllar serverda saqlanadi (data/daily/<sana>/orig), tayyor fayllar — (data/daily/<sana>/out)."""
+import hashlib
 import io
+import json
 import shutil
 import time
 import traceback
@@ -11,7 +13,7 @@ import zipfile
 from datetime import date, datetime
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select, text
@@ -78,39 +80,58 @@ def _save_stream(f: UploadFile, dest) -> None:
 @router.post("/upload")
 def upload(files: list[UploadFile] = File(...), day: str = Form(""), user: User = Depends(need("daily.upload")),
            db: Session = Depends(get_db)):
-    try:
-        end = date.fromisoformat(day) if day.strip() else date.today()
-    except ValueError:
-        raise HTTPException(400, "Sana noto'g'ri")
+    end = _day(day)
     if len(files) != len(D.KINDS):
         raise HTTPException(400, f"Aynan {len(D.KINDS)} ta fayl kerak: " + ", ".join(D.LABEL.values()))
     tmp = settings.data_dir / "daily" / f"_tmp_{uuid.uuid4().hex}"
     tmp.mkdir(parents=True)
     try:
-        found: dict[str, tuple] = {}
+        items = []
         for i, f in enumerate(files):
-            if not (f.filename or "").lower().endswith(".xlsx"):
-                raise HTTPException(400, f"«{f.filename}» — faqat .xlsx fayl qabul qilinadi")
+            _check_name(f.filename or "")
             p = tmp / f"{i}.xlsx"
             _save_stream(f, p)
-            try:
-                kind, _h = D.detect(p, f.filename or "")
-            except D.DailyError as e:
-                raise HTTPException(400, str(e))
-            if kind in found:
-                raise HTTPException(400, f"Ikkita «{D.LABEL[kind]}» fayli yuklandi: «{found[kind][1]}» va «{f.filename}»")
-            found[kind] = (p, f.filename or "", p.stat().st_size)
-        miss = [D.LABEL[k] for k in D.KINDS if k not in found]
-        if miss:
-            raise HTTPException(400, "Yetishmayotgan fayl: " + ", ".join(miss))
-        folder = _dir(end)
-        if folder.exists():
-            shutil.rmtree(folder, ignore_errors=True)
-        (folder / "orig").mkdir(parents=True)
-        for k, (p, _n, _s) in found.items():
-            shutil.move(str(p), folder / "orig" / f"{k}.xlsx")
+            items.append((p, f.filename or ""))
+        return _ingest(db, user, end, items)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _day(day: str) -> date:
+    try:
+        return date.fromisoformat(day) if (day or "").strip() else date.today()
+    except ValueError:
+        raise HTTPException(400, "Sana noto'g'ri") from None
+
+
+def _check_name(name: str) -> None:
+    if not name.lower().endswith(".xlsx"):
+        raise HTTPException(400, f"«{name}» — faqat .xlsx fayl qabul qilinadi")
+
+
+def _ingest(db: Session, user: User, end: date, items: list[tuple]) -> dict:
+    """Saqlangan 5 ta fayl: turini aniqlaydi, sana papkasiga ko'chiradi va hisoblash vazifasini navbatga qo'yadi."""
+    found: dict[str, tuple] = {}
+    for p, fname in items:
+        with open(p, "rb") as chk:
+            if chk.read(2) != b"PK":
+                raise HTTPException(400, f"«{fname}» — Excel (.xlsx) fayl emas")
+        try:
+            kind, _h = D.detect(p, fname)
+        except D.DailyError as e:
+            raise HTTPException(400, str(e)) from None
+        if kind in found:
+            raise HTTPException(400, f"Ikkita «{D.LABEL[kind]}» fayli yuklandi: «{found[kind][1]}» va «{fname}»")
+        found[kind] = (p, fname, p.stat().st_size)
+    miss = [D.LABEL[k] for k in D.KINDS if k not in found]
+    if miss:
+        raise HTTPException(400, "Yetishmayotgan fayl: " + ", ".join(miss))
+    folder = _dir(end)
+    if folder.exists():
+        shutil.rmtree(folder, ignore_errors=True)
+    (folder / "orig").mkdir(parents=True)
+    for k, (p, _n, _s) in found.items():
+        shutil.move(str(p), folder / "orig" / f"{k}.xlsx")
     meta = {k: {"name": v[1], "size": v[2]} for k, v in found.items()}
     b = db.scalar(select(DailyBatch).where(DailyBatch.task_date == end))
     replaced = bool(b)
@@ -123,6 +144,109 @@ def upload(files: list[UploadFile] = File(...), day: str = Form(""), user: User 
     db.commit()
     submit("daily.process", b.id)
     return {"id": b.id, "date": end.isoformat(), "replaced": replaced}
+
+
+# ----------------------------------------------------------------------------------------- bo'laklab yuklash
+# Katta so'rov Cloudflare / ofis proksi-serverida uzilib qolmasligi uchun fayllar kichik bo'laklarda yuboriladi.
+CHUNK = 2 * 1048576
+
+
+def _up_dir(token: str):
+    if not token.isalnum() or len(token) != 32:
+        raise HTTPException(404, "Yuklash topilmadi")
+    return settings.data_dir / "daily" / f"_up_{token}"
+
+
+def _up_meta(token: str, user: User) -> tuple:
+    d = _up_dir(token)
+    try:
+        meta = json.loads((d / "meta.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(404, "Yuklash topilmadi yoki eskirgan — qaytadan yuklang") from None
+    if meta.get("user") != user.username:
+        raise HTTPException(404, "Yuklash topilmadi")
+    return d, meta
+
+
+class UpFile(BaseModel):
+    name: str
+    size: int
+
+
+class UpStart(BaseModel):
+    day: str = ""
+    files: list[UpFile]
+
+
+@router.post("/upload/start")
+def upload_start(body: UpStart, user: User = Depends(need("daily.upload"))):
+    _day(body.day)
+    if len(body.files) != len(D.KINDS):
+        raise HTTPException(400, f"Aynan {len(D.KINDS)} ta fayl kerak: " + ", ".join(D.LABEL.values()))
+    for f in body.files:
+        _check_name(f.name)
+        if f.size <= 0:
+            raise HTTPException(400, f"«{f.name}» — bo'sh fayl")
+        if f.size > LIMIT:
+            raise HTTPException(400, f"«{f.name}» juda katta ({D.MAX_XLSX_MB} MB dan oshmasin)")
+    root = settings.data_dir / "daily"
+    root.mkdir(parents=True, exist_ok=True)
+    for old in root.glob("_up_*"):          # bir kundan eski, tugallanmagan yuklashlar
+        try:
+            if time.time() - old.stat().st_mtime > 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+    token = uuid.uuid4().hex
+    d = _up_dir(token)
+    d.mkdir(parents=True)
+    files = [{"name": f.name, "size": f.size, "chunks": max(1, -(-f.size // CHUNK))} for f in body.files]
+    (d / "meta.json").write_text(json.dumps({"user": user.username, "day": body.day, "files": files}), "utf-8")
+    return {"token": token, "chunk_size": CHUNK, "files": files}
+
+
+@router.put("/upload/{token}/{idx}/{i}")
+async def upload_chunk(token: str, idx: int, i: int, request: Request, user: User = Depends(need("daily.upload"))):
+    d, meta = _up_meta(token, user)
+    files = meta["files"]
+    if not 0 <= idx < len(files) or not 0 <= i < files[idx]["chunks"]:
+        raise HTTPException(400, "Bo'lak raqami noto'g'ri")
+    f = files[idx]
+    exp = CHUNK if i < f["chunks"] - 1 else f["size"] - CHUNK * (f["chunks"] - 1)
+    data = await request.body()
+    if len(data) != exp:
+        raise HTTPException(422, f"Bo'lak to'liq kelmadi ({len(data)} / {exp} bayt) — qayta yuboriladi")
+    sha = request.headers.get("x-chunk-sha256")
+    if sha and hashlib.sha256(data).hexdigest() != sha.lower():
+        raise HTTPException(422, "Bo'lak buzilib keldi — qayta yuboriladi")
+    part = d / f"{idx}.{i}.part"
+    part.with_suffix(".tmp").write_bytes(data)
+    part.with_suffix(".tmp").replace(part)
+    return {"ok": True}
+
+
+@router.post("/upload/{token}/finish")
+def upload_finish(token: str, user: User = Depends(need("daily.upload")), db: Session = Depends(get_db)):
+    d, meta = _up_meta(token, user)
+    end = _day(meta.get("day", ""))
+    try:
+        items = []
+        for idx, f in enumerate(meta["files"]):
+            parts = [d / f"{idx}.{i}.part" for i in range(f["chunks"])]
+            lost = [i for i, p in enumerate(parts) if not p.exists()]
+            if lost:
+                raise HTTPException(400, f"«{f['name']}» to'liq yuklanmadi ({len(lost)} ta bo'lak yetishmaydi) — qaytadan yuklang")
+            out = d / f"{idx}.xlsx"
+            with open(out, "wb") as w:
+                for p in parts:
+                    w.write(p.read_bytes())
+                    p.unlink()
+            if out.stat().st_size != f["size"]:
+                raise HTTPException(400, f"«{f['name']}» hajmi mos kelmadi — qaytadan yuklang")
+            items.append((out, f["name"]))
+        return _ingest(db, user, end, items)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 # ----------------------------------------------------------------------------------------- ishlov berish
