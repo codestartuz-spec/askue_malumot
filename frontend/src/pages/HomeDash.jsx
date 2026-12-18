@@ -103,17 +103,17 @@ export default class HomeDash extends React.Component {
     const still = (this.mq && this.mq.matches) || typeof IntersectionObserver === 'undefined';
     if (still) { this.setState({ armed: false, seen: {}, tp: {} }); return; }
     this.io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) this.reveal(e.target.getAttribute('data-rv')); }), { threshold: 0.06, rootMargin: '0px 0px -6% 0px' });
-    this.setState({ armed: true, seen: {}, tp: {} }, () => setTimeout(() => this.observe(), 30));
+    this.pend = {}; this.setState({ armed: true, seen: {}, tp: {} }, () => setTimeout(() => this.observe(), 30));
   }
   observe() { if (!this.io) return; this.io.disconnect(); document.querySelectorAll('.hd-root [data-rv]').forEach((el) => this.io.observe(el)); }
-  reveal(id) { if (!id || this.state.seen[id]) return; const seen = Object.assign({}, this.state.seen); seen[id] = true; this.setState({ seen }); this.start([id]); }
+  reveal(id) { if (!id || this.state.seen[id] || (this.pend && this.pend[id])) return; this.pend = Object.assign({}, this.pend, { [id]: true }); this.setState((st) => ({ seen: Object.assign({}, st.seen, { [id]: true }) }), () => { delete this.pend[id]; }); this.start([id]); }
   start(ids) {
     const now = performance.now(); ids.forEach((id) => { this.starts[id] = now; });
     cancelAnimationFrame(this.raf);
     const tick = (t) => {
-      const tp = Object.assign({}, this.state.tp); let live = false;
-      Object.keys(this.starts).forEach((id) => { const p = Math.min(1, (t - this.starts[id]) / 1300); tp[id] = 1 - Math.pow(1 - p, 3); if (p < 1) live = true; else delete this.starts[id]; });
-      this.setState({ tp }); if (live) this.raf = requestAnimationFrame(tick);
+      const upd = {}; let live = false;
+      Object.keys(this.starts).forEach((id) => { const p = Math.min(1, (t - this.starts[id]) / 1300); upd[id] = 1 - Math.pow(1 - p, 3); if (p < 1) live = true; else delete this.starts[id]; });
+      this.setState((st) => ({ tp: Object.assign({}, st.tp, upd) })); if (live) this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
   }
@@ -340,7 +340,7 @@ export default class HomeDash extends React.Component {
         <div className="hd-root" onClick={v.onJump} style={{ position: "relative", background: "radial-gradient(900px 520px at 10% -5%, rgba(59,130,246,.28), transparent 60%), radial-gradient(900px 600px at 95% 10%, rgba(139,92,246,.30), transparent 60%), radial-gradient(800px 500px at 50% 100%, rgba(236,72,153,.12), transparent 60%), #07071f", color: "#eef0ff", fontFamily: "inherit", overflow: "clip", borderRadius: "24px" }}>
           <div aria-hidden="true" style={{ position: "absolute", inset: "0", backgroundImage: "linear-gradient(rgba(165,180,252,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(165,180,252,.045) 1px, transparent 1px)", backgroundSize: "44px 44px", pointerEvents: "none" }}>
           </div>
-          <div style={{ position: "relative", maxWidth: "1440px", margin: "0 auto", padding: "16px 20px 26px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "18px" }}>
+          <div style={{ position: "relative", maxWidth: "1680px", margin: "0 auto", padding: "16px 20px 26px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "18px" }}>
             <header className="hd-bar" style={{ position: "sticky", top: "calc(var(--rd-top, 70px) + 8px)", zIndex: "20", display: "flex", flexDirection: "column", gap: "12px", padding: "12px 14px", borderRadius: "20px", background: "rgba(12,11,40,.86)", backdropFilter: "blur(14px)", border: "1px solid rgba(129,140,248,.25)", boxShadow: "0 18px 50px rgba(0,0,0,.45)" }}>
               <div role="tablist" aria-label="Dashboard turi" style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
                 {(v.tabs || []).map((b, b_i) => (<React.Fragment key={b_i}>
@@ -396,10 +396,10 @@ export default class HomeDash extends React.Component {
                 </nav>
               </div>
             </header>
-            <section data-rv="hero" className={v.hero.cls} aria-label="Umumiy holat" style={{ position: "relative", overflow: "hidden", borderRadius: "24px", padding: "22px", background: "linear-gradient(135deg, rgba(37,40,120,.55), rgba(29,20,80,.55) 55%, rgba(60,20,90,.45))", border: "1px solid rgba(165,180,252,.28)", boxShadow: "0 30px 80px rgba(20,10,60,.5), inset 0 1px 0 rgba(255,255,255,.08)", display: "flex", flexWrap: "wrap", gap: "20px" }}>
+            <section data-rv="hero" className={`hd-hero ${v.hero.cls}`} aria-label="Umumiy holat" style={{ position: "relative", overflow: "hidden", borderRadius: "24px", padding: "22px", background: "linear-gradient(135deg, rgba(37,40,120,.55), rgba(29,20,80,.55) 55%, rgba(60,20,90,.45))", border: "1px solid rgba(165,180,252,.28)", boxShadow: "0 30px 80px rgba(20,10,60,.5), inset 0 1px 0 rgba(255,255,255,.08)", display: "flex", flexWrap: "wrap", gap: "20px" }}>
               <div aria-hidden="true" className="hd-flow" style={{ position: "absolute", left: "0", right: "0", bottom: "0", height: "3px" }}>
               </div>
-              <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px", minWidth: "0" }}>
+              <div className="hd-hring" style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px", minWidth: "0" }}>
                 <span style={{ fontSize: "12px", letterSpacing: ".1em", textTransform: "uppercase", color: "#a9b0e8", fontWeight: "700" }}>
                   {"48 soat ichida obxod"}
                 </span>
@@ -442,7 +442,7 @@ export default class HomeDash extends React.Component {
                   {v.hero.rank}
                 </span>
               </div>
-              <div style={{ flex: "2 1 480px", minWidth: "0", padding: "16px", borderRadius: "18px", background: "rgba(10,10,40,.45)", border: "1px solid rgba(129,140,248,.18)" }}>
+              <div className="hd-hchart" style={{ flex: "2 1 480px", minWidth: "0", padding: "16px", borderRadius: "18px", background: "rgba(10,10,40,.45)", border: "1px solid rgba(129,140,248,.18)" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "8px", alignItems: "baseline" }}>
                   <div>
                     <h2 style={{ margin: "0", font: "600 17px var(--hd-num)", color: "#fff" }}>
@@ -497,10 +497,10 @@ export default class HomeDash extends React.Component {
                     </defs>
                     <path d="M0 20H600M0 65H600M0 110H600M0 155H600M0 200H600" stroke="rgba(129,140,248,.12)" strokeWidth="1" fill="none" />
                     <path d={v.hc.area} fill="url(#ha)" />
-                    <path className={v.hc.dcls} pathlength="1" d={v.hc.l1} fill="none" stroke="#22d3ee" strokeWidth="3.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #22d3ee)" }} />
-                    <path className={v.hc.dcls} pathlength="1" d={v.hc.l2} fill="none" stroke="#34d399" strokeWidth="2.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #34d399)" }} />
-                    <path className={v.hc.dcls} pathlength="1" d={v.hc.l3} fill="none" stroke="#fbbf24" strokeWidth="2.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #fbbf24)" }} />
-                    <path className={v.hc.dcls} pathlength="1" d={v.hc.l4} fill="none" stroke="#a78bfa" strokeWidth="2.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #a78bfa)" }} />
+                    <path className={v.hc.dcls} pathLength="1" d={v.hc.l1} fill="none" stroke="#22d3ee" strokeWidth="3.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #22d3ee)" }} />
+                    <path className={v.hc.dcls} pathLength="1" d={v.hc.l2} fill="none" stroke="#34d399" strokeWidth="2.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #34d399)" }} />
+                    <path className={v.hc.dcls} pathLength="1" d={v.hc.l3} fill="none" stroke="#fbbf24" strokeWidth="2.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #fbbf24)" }} />
+                    <path className={v.hc.dcls} pathLength="1" d={v.hc.l4} fill="none" stroke="#a78bfa" strokeWidth="2.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px #a78bfa)" }} />
                     {(v.hc.pts || []).map((q, q_i) => (<React.Fragment key={q_i}>
                       <circle cx={q.x} cy={q.y} r="3" fill="#0e0c2e" stroke={q.c} strokeWidth="2" />
                     </React.Fragment>))}
@@ -555,11 +555,11 @@ export default class HomeDash extends React.Component {
                   </span>
                 </div>
               </div>
-              <div style={{ flex: "1 1 280px", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px", alignContent: "center" }}>
+              <div className="hd-heads" style={{ flex: "1 1 280px", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px", alignContent: "center" }}>
                 {(v.heads || []).map((h, h_i) => (<React.Fragment key={h_i}>
-                  <div style={{ padding: "14px", borderRadius: "16px", background: "rgba(255,255,255,.05)", border: "1px solid rgba(165,180,252,.18)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.06)" }}>
+                  <div className="hd-head" style={{ padding: "14px", borderRadius: "16px", background: "rgba(255,255,255,.05)", border: "1px solid rgba(165,180,252,.18)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.06)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "12px", color: "#a9b0e8", fontWeight: "600" }}>
+                      <span className="hd-hl" style={{ fontSize: "12px", color: "#a9b0e8", fontWeight: "600" }}>
                         {h.l}
                       </span>
                       <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: h.c, boxShadow: `0 0 10px ${h.c}` }}>
@@ -981,7 +981,7 @@ export default class HomeDash extends React.Component {
                           <path d="M0 20H600M0 70H600M0 120H600M0 170H600" stroke="rgba(129,140,248,.12)" strokeWidth="1" fill="none" />
                           <path d={s.ch.area} fill={`url(#ag${s.n})`} />
                           <path d={s.ch.cmp} fill="none" stroke="#e2e8f0" strokeWidth="2" strokeDasharray="6 5" opacity=".7" />
-                          <path className={s.ch.dcls} pathlength="1" d={s.ch.line} fill="none" stroke={s.c} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" style={{ filter: `drop-shadow(0 0 6px ${s.c})` }} />
+                          <path className={s.ch.dcls} pathLength="1" d={s.ch.line} fill="none" stroke={s.c} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" style={{ filter: `drop-shadow(0 0 6px ${s.c})` }} />
                           {(s.ch.pts || []).map((q, q_i) => (<React.Fragment key={q_i}>
                             <circle cx={q.x} cy={q.y} r="3" fill="#0e0c2e" stroke={q.c} strokeWidth="2" />
                           </React.Fragment>))}
