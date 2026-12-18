@@ -90,13 +90,16 @@ def test_audit_visit_download_and_kinds(client, admin, make_user):
     assert client.post("/api/audit/visit", json={"path": "/dinamika?t=ub", "title": "CAS Dinamika"}, headers=h).json()["dup"]
     assert client.post("/api/audit/visit", json={"path": "/xarita", "title": "Xarita"}, headers=h).json() == {"ok": True}
     assert client.post("/api/audit/visit", json={"path": "javascript:x"}, headers=h).status_code == 400
+    assert client.post("/api/audit/download", json={"name": "dashboard.pdf", "path": "/"}, headers=h).json() == {"ok": True}
+    assert client.post("/api/audit/download", json={"name": " "}, headers=h).status_code == 400
     assert client.get("/api/audit/export?fmt=csv&q=nimadir", headers=h).status_code == 200      # fayl — «yuklash»
     r = client.get(f"/api/audit?user={name}&kind=sahifa", headers=admin).json()
     assert r["total"] == 2 and all("SECRET" not in x["detail"] for x in r["items"])
     assert r["items"][1]["detail"] == "CAS Dinamika — /dinamika?t=ub"
     assert all(x["device"] for x in r["items"])                               # qurilma (testda IP bo'sh)
     d = client.get(f"/api/audit?user={name}&kind=yuklash", headers=admin).json()
-    assert d["total"] == 1 and d["items"][0]["action"] == "yuklab_olish" and "audit_" in d["items"][0]["detail"]
+    assert d["total"] == 2 and d["items"][0]["action"] == "yuklab_olish" and "audit_" in d["items"][0]["detail"]
+    assert d["items"][1]["detail"] == "dashboard.pdf (yuklab olindi) — /"
     a = client.get(f"/api/audit?user={name}&kind=amal", headers=admin).json()
     assert a["total"] == 1 and a["items"][0]["action"] == "audit_eksport"
     assert client.get("/api/audit/facets", headers=admin).json()["kinds"]["yuklash"] == "Yuklab olish"

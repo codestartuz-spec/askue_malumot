@@ -139,3 +139,33 @@
 .hd-hl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-right:6px}
 @media (max-width:1380px){.hd-hero{grid-template-columns:minmax(220px,260px) minmax(0,1fr)}.hd-heads{grid-column:1 / -1;grid-template-columns:repeat(4,minmax(0,1fr))!important}}
 @media (max-width:900px){.hd-hero{grid-template-columns:1fr}.hd-heads{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* ---------- v21d: to'liq ekran tugmasi (video pleerdagidek), PDF slaydlar ---------- */
+.hd-fs{position:fixed;right:24px;bottom:24px;z-index:60;width:54px;height:54px;border-radius:16px;display:grid;place-items:center;cursor:pointer;color:#fff;
+  background:rgba(15,13,48,.78);border:1px solid rgba(165,180,252,.38);box-shadow:0 14px 36px rgba(0,0,0,.5),0 0 22px rgba(139,92,246,.35);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:.72;transition:opacity .2s,transform .2s,background .2s}
+.hd-fs:hover,.hd-fs:focus-visible{opacity:1;transform:scale(1.07);background:linear-gradient(135deg,#3b82f6,#8b5cf6)}
+.hd-fs:focus-visible{outline:2px solid #c4b5fd;outline-offset:3px}
+.hd-fs::after{content:attr(data-tip);position:absolute;right:0;bottom:calc(100% + 10px);white-space:nowrap;padding:6px 10px;border-radius:9px;font:600 12px/1.2 system-ui,sans-serif;
+  background:rgba(10,9,35,.95);border:1px solid rgba(129,140,248,.35);color:#e4e7ff;opacity:0;transform:translateY(4px);pointer-events:none;transition:all .18s}
+.hd-fs:hover::after,.hd-fs:focus-visible::after{opacity:1;transform:none}
+.hd-wrap:fullscreen{overflow-y:auto;overflow-x:hidden;background:#07071f}
+.hd-wrap:-webkit-full-screen{overflow-y:auto;overflow-x:hidden;background:#07071f;width:100%;height:100%}
+.hd-wrap:fullscreen::backdrop{background:#07071f}
+.hd-wrap.fs .hd-root{border-radius:0!important;min-height:100vh}
+.hd-wrap.fs .hd-root>div:last-child{max-width:none!important}
+.hd-pdfb{display:inline-flex;align-items:center;gap:7px}
+.hd-pdfb:disabled{opacity:.55;cursor:wait}
+.hd-err{font-size:12.5px;font-weight:600;color:#fda4af}
+.hd-pdfov{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(5,5,22,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.hd-pdfov>div{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:300px;padding:26px 30px;border-radius:20px;background:rgba(18,16,56,.95);
+  border:1px solid rgba(129,140,248,.35);color:#eef0ff;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.hd-pdfov b{font-size:16px}.hd-pdfov span:not(.hd-spin){font-size:13px;color:#a9b0e8}
+.hd-pdfov i{display:block;width:100%;height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden}
+.hd-pdfov em{display:block;height:100%;background:linear-gradient(90deg,#3b82f6,#a855f7);transition:width .3s}
+@media (max-width:760px){.hd-fs{right:14px;bottom:14px;width:48px;height:48px;border-radius:14px}}
+@media print{.hd-fs,.hd-pdfov{display:none!important}}
+/* PDF tayyorlanayotganda bloklar keng (16:9 slaydga yaqin) maketda rasmga olinadi — sahifa ustida yopuvchi oyna turadi */
+.hd-wrap.pdfing{overflow:hidden}
+.hd-wrap.pdfing .hd-root *{transition:none!important;animation:none!important}
+.hd-wrap.pdfing[data-wide] .hd-root>div:last-child{width:1900px!important;max-width:none!important}

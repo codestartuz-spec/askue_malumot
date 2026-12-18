@@ -1,10 +1,12 @@
 import React from 'react'
 import { api, qs } from '../api'
+import { buildSlides } from './homeSlides'
 
 // Bosh sahifa dashboardi (v21): R-Dinamika (viloyatlar) va Qashqadaryo Dinamika (tumanlar) PDF'lari bo'yicha
 // 7 jadval va 72 ko'rsatkich. Tizimga kirgan har bir foydalanuvchi ko'radi (GET /api/rdash/home).
 // Bloklar ekranga kirganda paydo bo'ladi (IntersectionObserver), raqamlar sanaladi, grafiklar chiziladi;
 // grafik nuqtalari ustiga sichqoncha borganda shu sanadagi qiymatlar chiqadi.
+// v21d: pastki o'ng burchakda to'liq ekran tugmasi (monitorga qo'yish uchun, F tugmasi ham) va «PDF slaydlar» yuklab olish.
 
 const IC = {
   radio: 'M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
@@ -86,18 +88,33 @@ const short = (s) => s.replace(' shahar ETK', ' sh.').replace(' HETK', '');
 const GOOD = '#34d399', BAD = '#fb7185', NEU = '#94a3b8';
 const dcol = (d, dir) => (!dir || !isFinite(d) || Math.abs(d) < 1e-9 ? NEU : d * dir > 0 ? GOOD : BAD);
 const dash = (pct, r) => { const C = 2 * Math.PI * (r || 42); const p = Math.max(0, Math.min(100, pct)); return (C * p / 100).toFixed(1) + ' ' + C.toFixed(1); };
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const fsExit = () => { const f = document.exitFullscreen || document.webkitExitFullscreen; try { const r = f && f.call(document); if (r && r.catch) r.catch(() => {}); } catch { /* */ } };
+const FS_OK = () => typeof document !== 'undefined' && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const IC_MAX = 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3';
+const IC_MIN = 'M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M16 21v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3';
+const IC_PDF = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3';
 const sgn = (d, txt) => (!isFinite(d) ? '' : (d >= 0 ? '▲ +' : '▼ ') + txt);
 
 export default class HomeDash extends React.Component {
-  constructor(props) { super(props); this.state = { hov: null, tab: 'r', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '' }; this.cache = {}; this.starts = {}; this.seq = 0; }
+  constructor(props) { super(props); this.state = { hov: null, tab: 'r', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '', fs: false, pdf: null }; this.cache = {}; this.starts = {}; this.seq = 0; }
   componentDidMount() {
     this.mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.onMq = () => this.setup();
     if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
     this.setup();
     this.load('r');
+    this.onFs = () => { const on = !!fsEl(); this.setState({ fs: on }); if (!on && this.wrap) this.wrap.scrollTop = 0; };
+    document.addEventListener('fullscreenchange', this.onFs); document.addEventListener('webkitfullscreenchange', this.onFs);
+    this.onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'f' && e.key !== 'F')) return;
+      const t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      e.preventDefault(); this.toggleFs();
+    };
+    document.addEventListener('keydown', this.onKey);
   }
-  componentWillUnmount() { this.dead = true; cancelAnimationFrame(this.raf); if (this.io) this.io.disconnect(); if (this.mq && this.mq.removeEventListener) this.mq.removeEventListener('change', this.onMq); }
+  componentWillUnmount() { this.dead = true; document.removeEventListener('fullscreenchange', this.onFs); document.removeEventListener('webkitfullscreenchange', this.onFs); document.removeEventListener('keydown', this.onKey); if (fsEl() && fsEl() === this.wrap) fsExit(); cancelAnimationFrame(this.raf); if (this.io) this.io.disconnect(); if (this.mq && this.mq.removeEventListener) this.mq.removeEventListener('change', this.onMq); }
   setup() {
     cancelAnimationFrame(this.raf); if (this.io) this.io.disconnect(); this.starts = {};
     const still = (this.mq && this.mq.matches) || typeof IntersectionObserver === 'undefined';
@@ -276,6 +293,49 @@ export default class HomeDash extends React.Component {
       hero, hc, heads, rings, ringsCls: this.rvCls('rings'), worse, better, alertsCls: this.rvCls('alerts'), heat, heatCls: this.rvCls('heat'), secs, flow, fstats, flowCls: this.rvCls('flow')
     };
   }
+  toggleFs() {
+    if (!this.wrap || !FS_OK()) return;
+    if (fsEl()) { fsExit(); return; }
+    const el = this.wrap, go = el.requestFullscreen || el.webkitRequestFullscreen;
+    try { const r = go.call(el); if (r && r.catch) r.catch(() => {}); } catch { /* brauzer ruxsat bermadi */ }
+  }
+  async exportPdf() {
+    if (this.state.pdf || !this.wrap) return;
+    const st = this.state, TB = TABS[st.tab], d = st.data[st.tab], P = PERS.find((p) => p.id === st.per) || PERS[0];
+    const was = st.armed;
+    cancelAnimationFrame(this.raf); this.starts = {};
+    await new Promise((r) => this.setState({ pdf: { i: 0, n: 0 }, hov: null, armed: false }, r));        // barcha bloklar to'liq ko'rinsin
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 400))));
+    const ids = [];
+    try {
+      const root = this.wrap.querySelector('.hd-root'), q = (id) => root.querySelector(`[data-rv="${id}"]`), lab = (el, x) => (el && el.getAttribute('aria-label')) || x;
+      root.querySelectorAll('[data-rv]').forEach((el) => ids.push(el.getAttribute('data-rv')));
+      const secs = Array.from(root.querySelectorAll('[data-rv^="t"]')).map((el) => ({ title: (el.querySelector('span') && /-jadval/.test(el.querySelector('span').textContent) ? el.querySelector('span').textContent.split('·')[0].trim() + ' · ' : '') + lab(el, ''), els: [el], wide: true }));
+      const slides = [
+        { title: 'Umumiy holat', els: [q('hero')] },
+        { title: "Asosiy ko'rsatkichlar va o'zgarishlar", els: [q('rings'), q('alerts')] },
+        { title: TB.heatTitle, els: [q('heat')] },
+        ...secs,
+        { title: "Ma'lumot oqimi", els: [q('flow')] },
+      ].filter((s) => s.els.some(Boolean));
+      const now = new Date(), two = (x) => String(x).padStart(2, '0');
+      const made = `${two(now.getDate())}.${two(now.getMonth() + 1)}.${now.getFullYear()} ${two(now.getHours())}:${two(now.getMinutes())}`;
+      const region = st.want[st.tab] || TB.jami;
+      const meta = { title: 'Dinamika dashboardi', sub: TB.l, region, period: P.l, last: dmy(d && d.last_date), made, stamp: 'Ma\'lumot: ' + dmy(d && d.last_date) };
+      const pdf = await buildSlides(slides, meta, (i, n) => { if (!this.dead) this.setState({ pdf: { i, n } }); }, this.wrap);
+      const name = `Dashboard_${TB.l}_${region}_${(d && d.last_date ? d.last_date.slice(0, 10) : now.toISOString().slice(0, 10))}.pdf`.replace(/[\\/:*?"<>|()\s]+/g, '_').replace(/_+/g, '_');
+      pdf.save(name);
+      api.post('/audit/download', { name, path: '/' }).catch(() => {});
+    } catch (e) {
+      if (!this.dead) this.setState({ err: "PDF tayyorlab bo'lmadi: " + ((e && e.message) || 'xatolik') });
+    } finally {
+      if (this.wrap) delete this.wrap.dataset.wide;
+      if (!this.dead) {
+        const seen = {}, tp = {}; ids.forEach((id) => { seen[id] = true; tp[id] = 1; });
+        this.setState((s) => ({ pdf: null, armed: was, seen: was ? Object.assign({}, s.seen, seen) : s.seen, tp: was ? Object.assign({}, s.tp, tp) : s.tp }), () => setTimeout(() => this.observe(), 30));
+      }
+    }
+  }
   pickTab(k) {
     if (k === this.state.tab) return;
     this.setState({ tab: k, sel: {}, hov: null }, () => {
@@ -336,7 +396,13 @@ export default class HomeDash extends React.Component {
     }
     const v = this.renderVals()
     return (
-      <div className={st.busy ? 'hd-wrap busy' : 'hd-wrap'}>
+      <div ref={(el) => { this.wrap = el; }} className={'hd-wrap' + (st.busy ? ' busy' : '') + (st.fs ? ' fs' : '') + (st.pdf ? ' pdfing' : '')}>
+        {FS_OK() && <button type="button" className={st.fs ? 'hd-fs on' : 'hd-fs'} onClick={() => this.toggleFs()} aria-label={st.fs ? "To'liq ekrandan chiqish" : "To'liq ekran"} data-tip={st.fs ? 'Kichiklashtirish (Esc)' : "To'liq ekran (F)"}>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={st.fs ? IC_MIN : IC_MAX} /></svg>
+        </button>}
+        {st.pdf && <div className="hd-pdfov" role="status" aria-live="polite"><div><span className="hd-spin" /><b>PDF slaydlar tayyorlanmoqda…</b>
+          <span>{st.pdf.n ? `${st.pdf.i} / ${st.pdf.n} slayd` : 'Tayyorlanmoqda'}</span>
+          <i><em style={{ width: (st.pdf.n ? Math.round(st.pdf.i / st.pdf.n * 100) : 4) + '%' }} /></i></div></div>}
         <div className="hd-root" onClick={v.onJump} style={{ position: "relative", background: "radial-gradient(900px 520px at 10% -5%, rgba(59,130,246,.28), transparent 60%), radial-gradient(900px 600px at 95% 10%, rgba(139,92,246,.30), transparent 60%), radial-gradient(800px 500px at 50% 100%, rgba(236,72,153,.12), transparent 60%), #07071f", color: "#eef0ff", fontFamily: "inherit", overflow: "clip", borderRadius: "24px" }}>
           <div aria-hidden="true" style={{ position: "absolute", inset: "0", backgroundImage: "linear-gradient(rgba(165,180,252,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(165,180,252,.045) 1px, transparent 1px)", backgroundSize: "44px 44px", pointerEvents: "none" }}>
           </div>
@@ -384,6 +450,11 @@ export default class HomeDash extends React.Component {
                     </button>
                   </React.Fragment>))}
                 </div>
+                <button type="button" className="hd-btn hd-pdfb" onClick={() => this.exportPdf()} disabled={!!st.pdf} title="Dashboardni PDF slaydlar ko'rinishida yuklab olish">
+                  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d={IC_PDF} /></svg>
+                  {"PDF slaydlar"}
+                </button>
+                {st.err && <span className="hd-err" role="alert">{st.err}</span>}
                 <nav aria-label="Bo'limlar" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", flex: "1 1 420px", minWidth: "0" }}>
                   {(v.secs || []).map((s, s_i) => (<React.Fragment key={s_i}>
                     <a href={`#hd-t${s.n}`} style={{ flex: "none", display: "inline-flex", alignItems: "center", gap: "7px", minHeight: "36px", padding: "0 11px 0 5px", borderRadius: "30px", background: "rgba(30,27,75,.6)", border: "1px solid rgba(129,140,248,.22)", color: "#dfe2ff", fontSize: "12.5px", fontWeight: "600", textDecoration: "none" }}>

@@ -41,18 +41,31 @@ export function setPreview(k) {
 
 // Joriy bezak: null — o'chirilgan (odatiy header)
 export function useSeason(on) {
-  const [tick, setTick] = useState(0)
+  const sig = () => getPreview() + '|' + themeFor()      // faqat bezak o'zgarganda qayta chiziladi
+  const [stamp, setStamp] = useState(sig)
   useEffect(() => {
-    const f = () => setTick((x) => x + 1)
+    // Sana o'zgarishi bilan fasl/bayram sahifani yangilamasdan almashadi: aniq yarim tunda (taymer), har 10 daqiqada
+    // va oyna/varaq qayta ochilganda (kompyuter uyqudan chiqqanda taymerlar kechikishi mumkin) qayta tekshiriladi.
+    const f = () => setStamp(sig())
+    let mid = 0
+    const arm = () => {
+      clearTimeout(mid)
+      const n = new Date(), next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5)
+      mid = setTimeout(() => { f(); arm() }, Math.min(next - n, 2147000000))
+    }
+    const wake = () => { if (document.visibilityState !== 'hidden') { f(); arm() } }
+    arm()
     window.addEventListener('askue-season', f)
-    const t = setInterval(f, 30 * 60 * 1000)            // yarim tunda fasl/bayram o'zgarsa — sahifani yangilamasdan
-    return () => { window.removeEventListener('askue-season', f); clearInterval(t) }
+    window.addEventListener('focus', wake)
+    document.addEventListener('visibilitychange', wake)
+    const t = setInterval(f, 10 * 60 * 1000)
+    return () => { window.removeEventListener('askue-season', f); window.removeEventListener('focus', wake); document.removeEventListener('visibilitychange', wake); clearInterval(t); clearTimeout(mid) }
   }, [])
   return useMemo(() => {
     const pv = getPreview()
     if (pv && THEMES[pv]) return pv
     return on ? themeFor() : null
-  }, [on, tick])
+  }, [on, stamp])
 }
 
 // --- shakllar ---

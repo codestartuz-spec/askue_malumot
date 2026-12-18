@@ -10,6 +10,8 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "html-to-image": "1.11.13",
+    "jspdf": "4.2.1",
     "leaflet": "1.9.4",
     "lucide-react": "0.468.0",
     "qrcode-generator": "1.4.4",

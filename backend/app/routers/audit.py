@@ -177,6 +177,23 @@ def visit(body: VisitIn, me: User = Depends(current_user), db: Session = Depends
     return {"ok": True}
 
 
+class DownloadIn(BaseModel):
+    name: str
+    path: str = ""
+
+
+@router.post("/download")
+def download(body: DownloadIn, me: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Brauzerning o'zida tayyorlangan fayl (masalan, Bosh sahifa dashboardi PDF slaydlari) — «yuklash» yozuvi."""
+    name = re.sub(r"[\x00-\x1f]", "", body.name or "").strip()[:200]
+    if not name:
+        raise HTTPException(400, "Fayl nomi yo'q")
+    path = _clean_path(body.path or "")
+    log(db, me.username, "yuklab_olish", f"{name} (yuklab olindi)" + (f" — {path}" if path.startswith("/") else ""), kind="yuklash")
+    db.commit()
+    return {"ok": True}
+
+
 def _fname(cd: str) -> str:
     m = re.search(r"filename\*=UTF-8''([^;]+)", cd, re.I)
     if m:
