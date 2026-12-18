@@ -191,29 +191,29 @@ export default class HomeDash extends React.Component {
     const g0 = A0[6][2], g1 = A1[6][2], gAll = RA.map((A) => A[6][2]);
     const grade = g0 >= 95 ? ["A'lo", GOOD] : g0 >= 90 ? ['Yaxshi', '#7dd3fc'] : g0 >= 85 ? ["O'rtacha", '#fbbf24'] : ['Past', BAD];
     const hero = { cls: this.rvCls('hero'), score: pf(g0 * th), dash: dash(g0 * th, 40), grade: grade[0], gc: grade[1], cnt: nf(A0[6][1] * th) + ' / ' + nf(A0[6][0]),
-      delta: sgn(g0 - g1, Math.abs(g0 - g1).toFixed(1) + ' p.p. · ' + P.lab), dc: dcol(g0 - g1, 1),
+      delta: sgn(g0 - g1, Math.abs(g0 - g1).toFixed(1) + '% · ' + P.lab), dc: dcol(g0 - g1, 1),
       rank: reg < 0 ? NR + ' ta ' + TB.unit + ' bo\'yicha jami' : NR + ' ta ' + TB.unit + ' ichida ' + rankOf(gAll, reg, 1) + '-o\'rin' };
     const L4 = [[], [], [], []];
     for (let s = D - 1; s >= 0; s--) { const r6 = this.row(tb, reg, 6, s); L4[0].push(r6[2]); L4[1].push(r6[5]); L4[2].push(r6[8]); L4[3].push(r6[11]); }
     const own = (vals, top, bot) => { const mn = minF(vals), mx = maxF(vals), sp = mx - mn || 1; return this.path(vals.map((v) => (v - mn) / sp), 600, 220, 20, -bot, 1 + top); };
     const PL = [own(L4[0], 0.25, 0.25), own(L4[1], 0.1, 0.55), own(L4[2], 0.55, 0.1), own(L4[3], 0.4, 0.4)], lastv = (v) => pf(v[v.length - 1]);
     const HC = ['#22d3ee', '#34d399', '#fbbf24', '#a78bfa'], HN = ['Jami', 'Aholi', 'Ulgurji', 'Balans'];
-    const hv = this.hover('hero', 220, P, D, HN.map((n, k) => ({ n, c: HC[k], vals: L4[k], pts: PL[k].pts, fmt: (x) => pf(x), dfmt: (x) => (x >= 0 ? '+' : '') + x.toFixed(2) + ' p.p.', dir: 1 })));
+    const hv = this.hover('hero', 220, P, D, HN.map((n, k) => ({ n, c: HC[k], vals: L4[k], pts: PL[k].pts, fmt: (x) => pf(x), dfmt: (x) => (x >= 0 ? '+' : '') + x.toFixed(2) + '%', dir: 1 })));
     const hc = { hv, area: PL[0].area, l1: PL[0].line, l2: PL[1].line, l3: PL[2].line, l4: PL[3].line, pts: [].concat.apply([], PL.map((pp, k) => this.dots(pp.pts, 12).map((d) => Object.assign(d, { c: HC[k] })))), dcls: st.armed && !st.seen.hero ? '' : 'hd-draw', x0: lbl(0), x1: lbl(1), x2: lbl(2), x3: lbl(3), v1: lastv(L4[0]), v2: lastv(L4[1]), v3: lastv(L4[2]), v4: lastv(L4[3]) };
     const hd = (l, c, n, col, isP, dir) => { const v = A0[n][col], v1 = A1[n][col], dd = v - v1, hv = hist(n, col, reg).slice(-8); const mx = maxF(hv), mn = minF(hv);
-      const nb = hv.length, mv = this.mini('hd' + n + '_' + col, nb, P, hv.map((x, i) => (i + 0.5) / nb * 100), () => [{ n: short(regionName), c, vals: hv, fmt: (x) => (isP ? pf(x) : nf(x)), dfmt: (x) => (x >= 0 ? '+' : '') + (isP ? x.toFixed(2) + ' p.p.' : nf(x)), dir }]);
-      return { l, c, mv, v: isP ? pf(v * th) : nf(v * th), d: sgn(dd, (isP ? Math.abs(dd).toFixed(1) + ' p.p.' : nf(Math.abs(dd))) + ' · ' + P.lab), dc: dcol(dd, dir),
+      const nb = hv.length, mv = this.mini('hd' + n + '_' + col, nb, P, hv.map((x, i) => (i + 0.5) / nb * 100), () => [{ n: short(regionName), c, vals: hv, fmt: (x) => (isP ? pf(x) : nf(x)), dfmt: (x) => (x >= 0 ? '+' : '') + (isP ? x.toFixed(2) + '%' : nf(x)), dir }]);
+      return { l, c, mv, v: isP ? pf(v * th) : nf(v * th), d: sgn(dd, (isP ? Math.abs(dd).toFixed(1) + '%' : nf(Math.abs(dd))) + ' · ' + P.lab), dc: dcol(dd, dir),
         bars: hv.map((x, i) => ({ enter: mv.zones[i].enter, op: mv.act < 0 || mv.act === i ? 1 : 0.4, sh: mv.act === i ? '0 0 12px ' + c : 'none', h: ((mx - mn ? 25 + 75 * (x - mn) / (mx - mn) : 60) * th).toFixed(0) + '%' })) }; };
     const heads = [hd('Jami hisoblagichlar', '#60a5fa', 6, 0, false, 0), hd('48 soatda obxod olgan', '#22d3ee', 6, 1, false, 1), hd('Online konsentratorlar', '#34d399', 1, 2, false, 1), hd('Aloqadan chiqib ketgan', '#f87171', 2, 1, false, -1)];
 
     const tr = this.T('rings');
     const rings = SEC.map((q) => { const v = this.keyv(q, A0), v1 = this.keyv(q, A1), dd = v - v1;
-      return { n: q.n, c: q.c, l: q.key.l, cnt: nf(q.key.cnt(A0[q.n]) * tr) + ' ta', v: pf(v * tr, q.key.d), dash: dash(q.key.ring(v) * tr), d: sgn(dd, Math.abs(dd).toFixed(q.key.d || 1) + ' p.p.'), dc: dcol(dd, q.key.dir) }; });
+      return { n: q.n, c: q.c, l: q.key.l, cnt: nf(q.key.cnt(A0[q.n]) * tr) + ' ta', v: pf(v * tr, q.key.d), dash: dash(q.key.ring(v) * tr), d: sgn(dd, Math.abs(dd).toFixed(q.key.d || 1) + '%'), dc: dcol(dd, q.key.dir) }; });
 
     const moves = [];
     SEC.forEach((q) => q.L.forEach((l, c) => { const dir = q.dir[c]; if (!dir) return; const a = A0[q.n][c], b = A1[q.n][c]; const isP = q.P.includes(c);
       const rel = isP ? (a - b) / 10 : (a - b) / Math.max(Math.abs(b), 20); if (!isFinite(rel) || Math.abs(a - b) < (isP ? 0.05 : 3)) return;
-      moves.push({ n: q.n, l, t: q.short + ' · ' + (isP ? pf(a) : nf(a)), sc: rel * dir, d: isP ? ((a - b >= 0 ? '+' : '') + (a - b).toFixed(1) + ' p.p.') : ((a - b >= 0 ? '+' : '') + (rel * 100).toFixed(1) + '%') }); }));
+      moves.push({ n: q.n, l, t: q.short + ' · ' + (isP ? pf(a) : nf(a)), sc: rel * dir, d: isP ? ((a - b >= 0 ? '+' : '') + (a - b).toFixed(1) + '%') : ((a - b >= 0 ? '+' : '') + (rel * 100).toFixed(1) + '%') }); }));
     moves.sort((x, y) => x.sc - y.sc);
     const worse = moves.filter((m) => m.sc < 0).slice(0, 4), better = moves.filter((m) => m.sc > 0).slice(-4).reverse();
 
@@ -229,20 +229,20 @@ export default class HomeDash extends React.Component {
       const id = 't' + q.n, t = this.T(id), fv = (v, isP, d) => (isP ? pf(v * t, d) : nf(v * t));
       const r0 = A0[q.n], r1 = A1[q.n], j0 = J0[q.n], sel = st.sel[q.n] == null ? q.sel : st.sel[q.n];
       const kv = this.keyv(q, A0), kv1 = this.keyv(q, A1), kd = kv - kv1;
-      const key = { l: q.key.l, cnt: nf(q.key.cnt(r0) * t) + ' ta', v: pf(kv * t, q.key.d), dash: dash(q.key.ring(kv) * t), d: sgn(kd, Math.abs(kd).toFixed(q.key.d || 1) + ' p.p.'), dc: dcol(kd, q.key.dir),
+      const key = { l: q.key.l, cnt: nf(q.key.cnt(r0) * t) + ' ta', v: pf(kv * t, q.key.d), dash: dash(q.key.ring(kv) * t), d: sgn(kd, Math.abs(kd).toFixed(q.key.d || 1) + '%'), dc: dcol(kd, q.key.dir),
         rank: reg < 0 ? '' : '· ' + rankOf(RA.map((A) => this.keyv(q, A)), reg, q.key.dir) + '/' + NR };
       const tiles = q.L.map((l, c) => {
         const isP = q.P.includes(c), a = r0[c], b = r1[c], dd = a - b, hv = hist(q.n, c, reg);
         let lo = minF(hv), hi = maxF(hv); if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
         const p = this.path(hv, 100, 26, 2, lo, hi), on = sel === c, col = dcol(dd, q.dir[c]);
         const sub = reg < 0 ? '' : isP ? TB.cmp + ': ' + pf(j0[c]) : TB.cmp + 'dagi ulushi: ' + pf(j0[c] ? a / j0[c] * 100 : 0);
-        const fm = (x) => (isP ? pf(x) : nf(x)), dfm = (x) => (x >= 0 ? '+' : '') + (isP ? x.toFixed(2) + ' p.p.' : nf(x));
+        const fm = (x) => (isP ? pf(x) : nf(x)), dfm = (x) => (x >= 0 ? '+' : '') + (isP ? x.toFixed(2) + '%' : nf(x));
         const mv0 = this.mini(id + '_' + c, hv.length, P, p.pts.map((pt) => pt[0]), () => { const sr = [{ n: short(regionName), c: col === NEU ? q.c : col, vals: hv, fmt: fm, dfmt: dfm, dir: q.dir[c] }];
           if (reg >= 0 && isP) sr.push({ n: TB.cmp, c: '#e2e8f0', vals: hist(q.n, c, -1), fmt: fm, dfmt: dfm, dir: q.dir[c] }); return sr; });
         if (mv0.on) mv0.top = (p.pts[mv0.act][1] / 26 * 100).toFixed(1) + '%';
         const mv = mv0;
         const nT = q.L.length, rem = nT % 3, sp6 = rem === 1 && c === nT - 1 ? 6 : rem === 2 && c >= nT - 2 ? 3 : 2;
-        return { sp6, l, v: fv(a, isP), d: !isFinite(dd) ? '' : Math.abs(dd) < 1e-9 ? '0' : sgn(dd, isP ? Math.abs(dd).toFixed(1) + ' p.p.' : nf(Math.abs(dd))), dc: col, sp: p.line, area: p.area, sc: col === NEU ? q.c : col,
+        return { sp6, l, v: fv(a, isP), d: !isFinite(dd) ? '' : Math.abs(dd) < 1e-9 ? '0' : sgn(dd, isP ? Math.abs(dd).toFixed(1) + '%' : nf(Math.abs(dd))), dc: col, sp: p.line, area: p.area, sc: col === NEU ? q.c : col,
           mv, sub, on: on ? 'true' : 'false', cls: (on ? 'hd-tile on' : 'hd-tile') + ' s' + sp6, pick: () => this.pickTile(q.n, c) };
       });
       const isP = q.P.includes(sel), hv = hist(q.n, sel, reg), cv = reg >= 0 && isP ? hist(q.n, sel, -1) : null;
@@ -250,7 +250,7 @@ export default class HomeDash extends React.Component {
       let lo = minF(pool2), hi = maxF(pool2); const padv = (hi - lo) * 0.15 || Math.abs(hi) * 0.05 || 1; lo -= padv; hi += padv;
       const pm = this.path(hv, 600, 190, 20, lo, hi), pc = cv ? this.path(cv, 600, 190, 20, lo, hi) : null;
       const f = (x) => (isP ? pf(x) : nf(x));
-      const dfm = (x) => (x >= 0 ? '+' : '') + (isP ? x.toFixed(2) + ' p.p.' : nf(x));
+      const dfm = (x) => (x >= 0 ? '+' : '') + (isP ? x.toFixed(2) + '%' : nf(x));
       const ser = [{ n: short(regionName), c: q.c, vals: hv, pts: pm.pts, fmt: f, dfmt: dfm, dir: q.dir[sel] }];
       if (pc) ser.push({ n: TB.cmp, c: '#e2e8f0', vals: cv, pts: pc.pts, fmt: f, dfmt: dfm, dir: q.dir[sel] });
       const ch = { hv: this.hover(id, 190, P, D, ser), l: q.L[sel], line: pm.line, area: pm.area, cmp: pc ? pc.line : 'M0 0', pts: this.dots(pm.pts, 12).map((d) => Object.assign(d, { c: q.c })), dcls: st.armed && !st.seen[id] ? '' : 'hd-draw',

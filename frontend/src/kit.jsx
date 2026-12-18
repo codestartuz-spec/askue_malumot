@@ -100,7 +100,7 @@ export function Trend({ d, bad = true, unit = '' }) {
   if (d === null || d === undefined) return <span className="kpi-d none">—</span>
   if (Math.abs(d) < 1e-9) return <span className="kpi-d none">o'zgarmagan</span>
   const up = d > 0
-  return <span className={`kpi-d ${up === bad ? 'red' : 'green'}`}>{up ? <ArrowUp size={13} strokeWidth={3} /> : <ArrowDown size={13} strokeWidth={3} />}{unit === '%' ? `${Math.abs(d).toFixed(1).replace('.', ',')} p.p.` : f0(Math.abs(d))}</span>
+  return <span className={`kpi-d ${up === bad ? 'red' : 'green'}`}>{up ? <ArrowUp size={13} strokeWidth={3} /> : <ArrowDown size={13} strokeWidth={3} />}{unit === '%' ? `${Math.abs(d).toFixed(1).replace('.', ',')}%` : f0(Math.abs(d))}</span>
 }
 
 export function Kpi({ icon: Icon, label, value, d, bad, tone = 'blue', sub, unit }) {

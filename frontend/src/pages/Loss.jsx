@@ -85,7 +85,7 @@ function TargetChip({ gap, target }) {
   if (target === null || target === undefined) return <span className="tg none">reja yo'q</span>
   if (gap === null || gap === undefined) return <span className="tg none">—</span>
   const ok = gap <= 0
-  return <span className={`tg ${ok ? 'ok' : 'bad'}`} title={`Reja: ${pc1(target)}%`}><Target size={12} />{ok ? '' : '+'}{pc1(gap).replace('-', '−')} p.p.</span>
+  return <span className={`tg ${ok ? 'ok' : 'bad'}`} title={`Reja: ${pc1(target)}%`}><Target size={12} />{ok ? '' : '+'}{pc1(gap).replace('-', '−')}%</span>
 }
 
 /** Tumanlar reytingi: 1-o'rin — eng kam normativ yo'qolish */

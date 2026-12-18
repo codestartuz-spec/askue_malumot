@@ -123,7 +123,7 @@ const rval = (row, s) => {
   return s.pct ? pnum(row.p?.[s.i]) : v(s.i)
 }
 const fv = (v, unit) => (v === null || v === undefined ? '—' : unit === '%' ? `${String(r1(v)).replace('.', ',')}%` : f0(v))
-const fd = (v, unit) => (v === null ? '' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${unit === '%' ? `${String(r1(Math.abs(v))).replace('.', ',')} p.p.` : f0(Math.abs(v))}`)
+const fd = (v, unit) => (v === null ? '' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${unit === '%' ? `${String(r1(Math.abs(v))).replace('.', ',')}%` : f0(Math.abs(v))}`)
 const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000) + 1
 const addD = (iso, k) => { const x = new Date(iso); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10) }
 const MON = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun', 'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek']
