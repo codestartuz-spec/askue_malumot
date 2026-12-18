@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Globe2, LayoutDashboard, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, Table2 } from 'lucide-react'
+import { Globe2, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, Table2 } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Modal, Spinner, useToast } from '../ui'
@@ -9,7 +9,6 @@ import { Cell } from './DynPage'
 import { SortMark, colValue, headCols, sortAttrs, sortRows, useColSort } from '../kit'
 import { PdfUpload } from './Upload'
 import { PdfEmpty, PdfFilters, isBlocked, usePdfDyn } from './pdfDyn'
-import RDash from './RDash'
 
 export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qashqadaryo dinamikasini Telegram'ga yuborish", origHint = "Respublika yuborgan fayl, o'zgartirishsiz", images = 0 }) {
   const { can } = useAuth()
@@ -116,8 +115,8 @@ function PdfTable({ p, no, region, rank }) {
     </section>)
 }
 
-// Menyu: Dashboard | Jadval (barcha jadvallar ketma-ket) | Ma'lumot yuklash
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, dashboard = null }) {
+// Menyu: Jadval (barcha jadvallar ketma-ket) | Ma'lumot yuklash. Dashboard — Bosh sahifada (v21).
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub }) {
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
@@ -127,22 +126,13 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
   const canUp = !!uploadKind && can(`${perm}.upload`)
   const t = sp.get('t')
   const onUp = canUp && (t === 'yuklash' || !canView)
-  const onDash = !!dashboard && canView && !onUp && t !== 'jadval'
-  const items = [...(dashboard && canView ? [{ k: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, on: onDash, go: () => setSp({ t: 'dashboard' }, { replace: true }) }] : []),
-    ...(canView ? [{ k: 'jadval', label: 'Jadval', icon: Table2, on: !onUp && !onDash, go: () => { setSp({ t: 'jadval' }, { replace: true }); if (onUp) st.load() } }] : []),
+  const items = [...(canView ? [{ k: 'jadval', label: 'Jadval', icon: Table2, on: !onUp, go: () => { setSp({ t: 'jadval' }, { replace: true }); if (onUp) st.load() } }] : []),
     ...(canUp ? [{ k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, on: onUp, go: () => setSp({ t: 'yuklash' }, { replace: true }) }] : [])]
   const tabBar = items.length > 0 && (
     <div className="tabs" role="tablist">
       {items.map((x) => <button key={x.k} role="tab" aria-selected={x.on} className={`tab ${x.on ? 'on' : ''}`} onClick={x.go}><x.icon size={18} /><span>{x.label}</span></button>)}
       <i className="tab-glow" style={{ '--i': Math.max(0, items.findIndex((x) => x.on)), '--n': items.length }} />
     </div>)
-  if (onDash) {
-    return (
-      <div className="dyn rep rdash">
-        {tabBar}
-        <RDash {...dashboard.props} title={title} />
-      </div>)
-  }
   if (onUp) {
     return (
       <div className="dyn rep upl">
@@ -179,6 +169,6 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
 
 export default function Republic() {
   return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika"
-    dashboard={{ what: "Qashqadaryo dinamikasi PDF'lari (tumanlar kesimida)", props: { url: '/rdash/tuman', region0: 'Jami', jami: 'Qashqadaryo viloyati', unit: 'Tumanlar' } }} uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
+    uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
     origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" />
 }

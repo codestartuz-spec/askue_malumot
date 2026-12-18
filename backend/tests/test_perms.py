@@ -51,7 +51,7 @@ def test_login_only_routes_check_permission_inside():
     """current_user bilan kelgan (need yo'q) route'lar — ro'yxat qo'lda ko'rib chiqilgan, yangisi qo'shilsa shu test ogohlantiradi."""
     allowed = {"/api/auth/me", "/api/auth/logout", "/api/auth/change-password", "/api/auth/profile", "/api/auth/terms",
                "/api/auth/terms/accept",
-               "/api/meta/bootstrap", "/api/appsettings/public", "/api/dynamics", "/api/audit/visit"}
+               "/api/meta/bootstrap", "/api/appsettings/public", "/api/dynamics", "/api/audit/visit", "/api/rdash/home"}
     found = set()
     for m, path, r in _routes():
         names = [getattr(c, "__qualname__", "") for c in _deps(r.dependant)]

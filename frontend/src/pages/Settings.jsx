@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
-import { Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText, BookOpenCheck, Smartphone } from 'lucide-react'
+import { Activity, DatabaseBackup, MapPinned, MonitorSmartphone, ScrollText, BookOpenCheck, Smartphone, Sparkles } from 'lucide-react'
 import { useAuth } from '../auth'
 import SystemStatus from './SystemStatus'
 import Backup from './Backup'
@@ -8,11 +8,12 @@ import Devices from './Devices'
 import Audit from './Audit'
 import TermsAdmin from './Terms'
 import { ZvSettingsPage } from './Zayavka'
+import SeasonSettings from './SeasonSettings'
 
 // Sozlamalar ikki bo'limda: «Tizim sozlamalari» (server, zaxira, qurilmalar, jurnal) va «Loyiha sozlamalari»
 // (tumanlar, shartlar, zayavkalar fakturasi). Bot va guruhlar — «Xabar yuborish» bo'limida.
 export const SECTIONS = {
-  tizim: { title: 'Tizim sozlamalari', sub: "Tizim va server holati, zaxira nusxa, qurilmalar va harakatlar jurnali." },
+  tizim: { title: 'Tizim sozlamalari', sub: "Tizim va server holati, zaxira nusxa, qurilmalar, harakatlar jurnali va header bezaklari." },
   loyiha: { title: 'Loyiha sozlamalari', sub: "Tumanlar, foydalanish shartlari va zayavkalar fakturasi sozlamalari." },
 }
 export const TIZIM_PERMS = ['system.view', 'backup.manage', 'audit.view']
@@ -27,6 +28,7 @@ export default function Settings({ section = 'tizim' }) {
       can('backup.manage') && { k: 'zaxira', label: 'Zaxira nusxa', icon: DatabaseBackup },
       user.is_super && { k: 'qurilmalar', label: 'Qurilmalar', icon: MonitorSmartphone },
       can('audit.view') && { k: 'jurnal', label: 'Harakatlar jurnali', icon: ScrollText },
+      user.is_super && { k: 'bezak', label: 'Bezaklar', icon: Sparkles },
     ],
     loyiha: [
       can('districts.manage') && { k: 'tumanlar', label: 'Tumanlar', icon: MapPinned },
@@ -57,6 +59,7 @@ export default function Settings({ section = 'tizim' }) {
       {tab === 'tumanlar' && <Districts />}
       {tab === 'qurilmalar' && <Devices />}
       {tab === 'jurnal' && <Audit />}
+      {tab === 'bezak' && <SeasonSettings />}
       {tab === 'shartlar' && <TermsAdmin />}
       {tab === 'zayavka' && <ZvSettingsPage />}
 

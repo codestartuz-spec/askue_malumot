@@ -4,6 +4,7 @@ Kunlik rejim — oxirgi 7 ta yuklangan kun (yoki tanlangan oraliq: kamida 7, ko'
 Oylik rejim — har oyning oxirgi yuklangan kuni; standart: oxirgi 12 oy, oylarni qo'lda tanlash mumkin.
 Hudud: «Jami» (Respublika) yoki viloyat HETK qatori (standart — Qashqadaryo HETK). Faqat o'qiydi, hech narsa yozmaydi."""
 import re
+import time
 from datetime import date
 
 from fastapi import HTTPException
@@ -83,7 +84,7 @@ KINDS = {"nation": (NationReport, DEFAULT_REGION), "republic": (RepublicReport, 
 
 
 def dashboard(db: Session, mode: str = "kun", frm: str | None = None, to: str | None = None, months: str | None = None,
-              region: str | None = None, kind: str = "nation") -> dict:
+              region: str | None = None, kind: str = "nation", last_n: int | None = None) -> dict:
     """kind: nation — respublika (viloyatlar, standart hudud Qashqadaryo HETK); republic — Qashqadaryo (tumanlar,
     standart hudud — viloyat jami)."""
     Model, default_region = KINDS[kind]
@@ -91,7 +92,11 @@ def dashboard(db: Session, mode: str = "kun", frm: str | None = None, to: str | 
     dates = [d for (d,) in db.execute(select(Model.end_date).order_by(Model.end_date))]
     if not dates:
         return {"empty": True, "mode": mode, "regions": [], "points": [], "pages": {}}
-    sel, info = _pick(dates, mode, frm, to, months)
+    if last_n and mode == "kun":                                 # Bosh sahifa: oxirgi N ta yuklangan kun
+        sel = dates[-last_n:]
+        info = {"from": sel[0].isoformat(), "to": sel[-1].isoformat(), "custom": False}
+    else:
+        sel, info = _pick(dates, mode, frm, to, months)
     reps = {r.end_date: r for r in db.scalars(select(Model).where(Model.end_date.in_(sel)))} if sel else {}
     sel = [d for d in sel if d in reps]
     latest = db.scalar(select(Model).order_by(Model.end_date.desc()).limit(1))
@@ -137,3 +142,33 @@ def dashboard(db: Session, mode: str = "kun", frm: str | None = None, to: str | 
     return {"empty": False, "mode": mode, **info, "region": reg_name, "regions": [JAMI] + regions,
             "points": [{"date": d.isoformat(), "label": lab(d)} for d in sel], "pages": pages, "rank": rank,
             "first_date": dates[0].isoformat(), "last_date": dates[-1].isoformat(), "uploaded": len(dates)}
+
+
+# ---- Bosh sahifa dashboardi (barcha foydalanuvchilar uchun) ----
+HOME_PERIODS = {"d7": ("kun", 7), "d30": ("kun", 30), "m12": ("oy", None)}
+_home_cache: dict = {}
+
+
+def home(db: Session, kind: str, per: str, region: str | None) -> dict:
+    """Tanlangan hudud qatori + taqqoslash uchun jami qatori + oxirgi sanadagi barcha hududlar (reyting).
+    kind: nation (R-Dinamika, standart — Respublika jami) | republic (Dinamika, standart — Qashqadaryo jami)."""
+    if kind not in KINDS:
+        raise HTTPException(400, "Noma'lum dashboard turi")
+    mode, n = HOME_PERIODS.get(per, HOME_PERIODS["d7"])
+    Model = KINDS[kind][0]
+    stamp = db.execute(select(Model.end_date).order_by(Model.end_date.desc()).limit(1)).scalar()
+    cnt = db.query(Model).count()
+    key = (kind, per, nk(region or JAMI), str(stamp), cnt)
+    hit = _home_cache.get(key)
+    if hit and time.monotonic() - hit[0] < 120:                  # qayta yuklangan (shu sanadagi) PDF 2 daqiqada ko'rinadi
+        return hit[1]
+    main = dashboard(db, mode, None, None, None, region or JAMI, kind, n)
+    out = {"empty": main.get("empty", False), "kind": kind, "per": per, "mode": main["mode"], "region": main.get("region", JAMI),
+           "regions": main.get("regions", []), "points": main.get("points", []), "reg": main.get("pages", {}),
+           "rank": main.get("rank", {}), "last_date": main.get("last_date"), "uploaded": main.get("uploaded", 0)}
+    if not out["empty"]:
+        out["jam"] = main["pages"] if main["region"] == JAMI else dashboard(db, mode, None, None, None, JAMI, kind, n)["pages"]
+    if len(_home_cache) > 64:
+        _home_cache.clear()
+    _home_cache[key] = (time.monotonic(), out)
+    return out

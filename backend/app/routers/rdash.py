@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import need
+from ..deps import current_user, need
 from ..models import User
 from ..services import rdash as D
 
@@ -21,3 +21,10 @@ def dashboard_tuman(mode: str = "kun", date_from: str = "", date_to: str = "", m
                     db: Session = Depends(get_db), user: User = Depends(need("republic.view"))):
     """Dinamika (Qashqadaryo, tumanlar kesimida) → Dashboard. Ko'rish huquqi — republic.view."""
     return D.dashboard(db, mode, date_from or None, date_to or None, months or None, region or None, "republic")
+
+
+@router.get("/home")
+def dashboard_home(kind: str = "nation", per: str = "d7", region: str = "",
+                   db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Bosh sahifa dashboardi: R-Dinamika (nation) va Dinamika (republic) — tizimga kirgan har bir foydalanuvchi ko'radi."""
+    return D.home(db, kind, per, region or None)

@@ -100,3 +100,32 @@ def test_tuman_dashboard(client, make_user):
         with SessionLocal() as db:
             db.execute(delete(RepublicReport))
             db.commit()
+
+
+def test_home_dashboard_for_everyone(client, make_user, reports):
+    """Bosh sahifa dashboardi: hech qanday ruxsati yo'q xodim ham ko'radi; hudud + jami qatori + reyting."""
+    from app.services import rdash
+    rdash._home_cache.clear()
+    _, h = make_user([])
+    j = client.get("/api/rdash/home", headers=h).json()
+    assert j["kind"] == "nation" and j["region"] == "Jami" and len(j["points"]) == 7 and j["per"] == "d7"
+    assert j["reg"]["1"]["v"][-1][2] == 100000 + len(reports) - 1 and j["jam"] == j["reg"]
+    assert len(j["rank"]["1"]) == 14 and j["uploaded"] == len(reports) and j["last_date"] == "2026-12-10"
+    q = client.get("/api/rdash/home?per=d30&region=Qashqadaryo%20HETK", headers=h).json()
+    assert q["region"] == "Qashqadaryo HETK" and len(q["points"]) == 30
+    assert q["reg"]["1"]["v"][-1][2] == 1000 + len(reports) - 1 and q["jam"]["1"]["v"][-1][2] == 100000 + len(reports) - 1
+    m = client.get("/api/rdash/home?per=m12", headers=h).json()
+    assert m["mode"] == "oy" and [p["date"] for p in m["points"]] == ["2026-03-20", "2026-11-30", "2026-12-10"]
+    assert client.get("/api/rdash/home?kind=xyz", headers=h).status_code == 400
+    assert client.get("/api/rdash/home").status_code == 401
+
+
+def test_season_toggle(client, make_user, admin):
+    sadmin_headers = admin
+    _, h = make_user([])
+    assert client.get("/api/meta/bootstrap", headers=h).json()["season_fx"] is True
+    assert client.put("/api/meta/season", json={"on": False}, headers=h).status_code == 403
+    assert client.put("/api/meta/season", json={"on": False}, headers=sadmin_headers).json() == {"season_fx": False}
+    assert client.get("/api/meta/bootstrap", headers=h).json()["season_fx"] is False
+    client.put("/api/meta/season", json={"on": True}, headers=sadmin_headers)
+    assert client.get("/api/meta/bootstrap", headers=h).json()["season_fx"] is True

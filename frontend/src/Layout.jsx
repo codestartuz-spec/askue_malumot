@@ -9,6 +9,7 @@ import { dmy, dt } from './fmt'
 import { promptInstall, usePwa } from './pwa'
 import { InstallHelp } from './pages/InstallApp'
 import SignBox from './pages/ZvSign'
+import SeasonFx, { useSeason } from './Season'
 
 const NAV = [
   { to: '/', icon: Home, label: 'Bosh sahifa', end: true },
@@ -95,6 +96,7 @@ function PasswordModal({ onClose }) {
 
 export default function Layout({ children }) {
   const { user, can, boot, logout } = useAuth()
+  const season = useSeason(boot?.season_fx !== false)
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('askue_side') === '0' } catch { return false } })
   const toggleSide = () => {
@@ -156,7 +158,8 @@ export default function Layout({ children }) {
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <div className="main">
-        <header className="top">
+        <header className={season ? `top season s-${season}` : 'top'}>
+          <SeasonFx theme={season} />
           <button className="icon-btn menu-btn" onClick={toggleSide} aria-label="Menyu" title="Menyu"><Menu size={22} /></button>
           <h1 className="top-title">{title}</h1>
           <div className="top-right">
