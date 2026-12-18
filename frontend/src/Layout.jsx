@@ -135,7 +135,7 @@ export default function Layout({ children }) {
     return () => clearTimeout(tm)
   }, [loc.pathname, loc.search])
   return (
-    <div className={`shell ${collapsed ? 'collapsed' : ''} ${loc.pathname === '/' ? 'home-dark' : ''}`}>
+    <div className={`shell ${collapsed ? 'collapsed' : ''} dark-chrome ${loc.pathname === '/' ? 'home-dark' : ''}`}>
       <EnergyBackground calm />
       <aside className={`side ${open ? 'open' : ''}`}>
         <div className="side-logo">

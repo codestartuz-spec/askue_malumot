@@ -89,38 +89,42 @@
 .fx-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
 .fx-now{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
 
-/* ---- v21b: Bosh sahifada header va yon menyu dashboard uslubida (to'q indigo, neon) ---- */
+/* ---- v21b/c: header va yon menyu BARCHA sahifalarda dashboard uslubida (.dark-chrome); Bosh sahifa foni to'q (.home-dark) ---- */
 .shell.home-dark{background:#07071f}
 .home-dark .energy-bg{opacity:0!important}
 .home-dark .main{background:radial-gradient(900px 520px at 15% -5%,rgba(59,130,246,.22),transparent 60%),radial-gradient(900px 600px at 95% 5%,rgba(139,92,246,.24),transparent 60%),#07071f}
 .home-dark .app-foot{color:#8f96d0;background:transparent;border-color:rgba(129,140,248,.15)}
-.home-dark .side{background:linear-gradient(180deg,#0e0c30 0%,#0b0a26 55%,#100b2e 100%);border-right:1px solid rgba(129,140,248,.18);box-shadow:8px 0 40px rgba(20,10,60,.45)}
-.home-dark .side-brand,.home-dark .side-foot{border-color:rgba(129,140,248,.16)}
-.home-dark .side .nav-item{color:#c7cbff}
-.home-dark .side .nav-item:hover{background:rgba(99,102,241,.14);color:#fff}
-.home-dark .side .nav-item.active{background:linear-gradient(120deg,rgba(59,130,246,.45),rgba(139,92,246,.55));color:#fff;box-shadow:0 0 24px rgba(139,92,246,.4),inset 0 0 0 1px rgba(167,139,250,.55)}
-.home-dark .side .nav-group{color:#8f96d0}
-.home-dark .top{background:rgba(12,11,40,.88);backdrop-filter:blur(14px);border-bottom:1px solid rgba(129,140,248,.22);color:#eef0ff;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-.home-dark .top-title{color:#fff}
-.home-dark .top .icon-btn{color:#dfe2ff}.home-dark .top .icon-btn:hover{background:rgba(99,102,241,.18)}
-.home-dark .top .chip{background:rgba(30,27,75,.7);border:1px solid rgba(129,140,248,.35);color:#c7d2fe;border-radius:11px}
-.home-dark .top .user-name b{color:#fff}.home-dark .top .user-name small{color:#a9b0e8}
-.home-dark .top .user>svg{color:#c7cbff}
-.home-dark .top .avatar{background:linear-gradient(135deg,#3b82f6,#8b5cf6);box-shadow:0 0 16px rgba(139,92,246,.55)}
-.home-dark .top .guest-badge{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.4);color:#fde68a}
+.dark-chrome .side{background:linear-gradient(180deg,#0e0c30 0%,#0b0a26 55%,#100b2e 100%);border-right:1px solid rgba(129,140,248,.18);box-shadow:8px 0 40px rgba(20,10,60,.45)}
+.dark-chrome .side-brand,.dark-chrome .side-foot{border-color:rgba(129,140,248,.16)}
+.dark-chrome .side .nav-item{color:#c7cbff}
+.dark-chrome .side .nav-item:hover{background:rgba(99,102,241,.14);color:#fff}
+.dark-chrome .side .nav-item.active{background:linear-gradient(120deg,rgba(59,130,246,.45),rgba(139,92,246,.55));color:#fff;box-shadow:0 0 24px rgba(139,92,246,.4),inset 0 0 0 1px rgba(167,139,250,.55)}
+.dark-chrome .side .nav-group{color:#8f96d0}
+.dark-chrome .top{background:rgba(12,11,40,.88);backdrop-filter:blur(14px);border-bottom:1px solid rgba(129,140,248,.22);color:#eef0ff;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.dark-chrome .top-title{color:#fff}
+.dark-chrome .top .icon-btn{color:#dfe2ff}.dark-chrome .top .icon-btn:hover{background:rgba(99,102,241,.18)}
+.dark-chrome .top .chip{background:rgba(30,27,75,.7);border:1px solid rgba(129,140,248,.35);color:#c7d2fe;border-radius:11px}
+.dark-chrome .top .user-name b{color:#fff}.dark-chrome .top .user-name small{color:#a9b0e8}
+.dark-chrome .top .user>svg{color:#c7cbff}
+.dark-chrome .top .avatar{background:linear-gradient(135deg,#3b82f6,#8b5cf6);box-shadow:0 0 16px rgba(139,92,246,.55)}
+.dark-chrome .top .guest-badge{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.4);color:#fde68a}
 /* fasl bezaklari to'q fonda */
-.home-dark .top.s-qish{background:linear-gradient(100deg,#0d1536 0%,#0f1a44 50%,#121a3f 100%)}
-.home-dark .top.s-bahor{background:linear-gradient(100deg,#0b1f24 0%,#0f1a33 50%,#1e1233 100%)}
-.home-dark .top.s-yoz{background:linear-gradient(100deg,#1c1530 0%,#14122f 50%,#24152c 100%)}
-.home-dark .top.s-kuz{background:linear-gradient(100deg,#21142a 0%,#15112f 50%,#26162a 100%)}
-.home-dark .top.s-yangiyil{background:linear-gradient(100deg,#0f1036 0%,#14113c 50%,#22113a 100%)}
-.home-dark .top.s-navruz{background:linear-gradient(100deg,#0c2027 0%,#14143a 50%,#251733 100%)}
-.home-dark .top.s-mustaqillik{background:linear-gradient(90deg,rgba(12,11,40,.85),rgba(12,11,40,.35) 45%),linear-gradient(180deg,rgba(0,153,181,.35) 0 31%,rgba(206,17,38,.55) 31% 33%,rgba(255,255,255,.12) 33% 67%,rgba(206,17,38,.55) 67% 69%,rgba(30,181,58,.35) 69% 100%),#0c0b28}
-.home-dark .sfx-yangiyil::before{border-bottom-color:rgba(199,210,254,.35)}
-.home-dark .sfx-snow{box-shadow:0 0 8px rgba(191,219,254,.9)}
+.dark-chrome .top.s-qish,.dark-chrome .fx-prev.s-qish{background:linear-gradient(100deg,#0d1536 0%,#0f1a44 50%,#121a3f 100%)}
+.dark-chrome .top.s-bahor,.dark-chrome .fx-prev.s-bahor{background:linear-gradient(100deg,#0b1f24 0%,#0f1a33 50%,#1e1233 100%)}
+.dark-chrome .top.s-yoz,.dark-chrome .fx-prev.s-yoz{background:linear-gradient(100deg,#1c1530 0%,#14122f 50%,#24152c 100%)}
+.dark-chrome .top.s-kuz,.dark-chrome .fx-prev.s-kuz{background:linear-gradient(100deg,#21142a 0%,#15112f 50%,#26162a 100%)}
+.dark-chrome .top.s-yangiyil,.dark-chrome .fx-prev.s-yangiyil{background:linear-gradient(100deg,#0f1036 0%,#14113c 50%,#22113a 100%)}
+.dark-chrome .top.s-navruz,.dark-chrome .fx-prev.s-navruz{background:linear-gradient(100deg,#0c2027 0%,#14143a 50%,#251733 100%)}
+.dark-chrome .top.s-mustaqillik,.dark-chrome .fx-prev.s-mustaqillik{background:linear-gradient(90deg,rgba(12,11,40,.85),rgba(12,11,40,.35) 45%),linear-gradient(180deg,rgba(0,153,181,.35) 0 31%,rgba(206,17,38,.55) 31% 33%,rgba(255,255,255,.12) 33% 67%,rgba(206,17,38,.55) 67% 69%,rgba(30,181,58,.35) 69% 100%),#0c0b28}
+.dark-chrome .sfx-yangiyil::before{border-bottom-color:rgba(199,210,254,.35)}
+.dark-chrome .sfx-snow{box-shadow:0 0 8px rgba(191,219,254,.9)}
 /* dashboard ichki paneli ilova header'iga yopishadi */
-.home-dark .hd-bar{background:rgba(14,12,46,.9)!important}
-.home-dark .content{padding-top:16px}
+.home-dark .content{padding:0}
+.home-dark .home-dash{gap:0}
+.home-dark .home-dash>.install-banner,.home-dark .home-dash>.card{margin:14px 16px 0}
+.home-dark .hd-root{border-radius:0!important}
+.home-dark .hd-root>div:last-child{max-width:none!important;padding:16px 20px 26px!important}
+.hd-bar{position:relative!important;top:auto!important}
 
 /* ---- v21b: yuqori blok (48 soat) — halqa | grafik | 4 karta bir xil balandlikda ---- */
 .hd-hero{display:grid!important;grid-template-columns:minmax(230px,290px) minmax(0,1fr) minmax(320px,400px);align-items:stretch}
