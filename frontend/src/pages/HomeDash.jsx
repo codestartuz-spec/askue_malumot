@@ -97,13 +97,13 @@ const IC_PDF = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v
 const sgn = (d, txt) => (!isFinite(d) ? '' : (d >= 0 ? '▲ +' : '▼ ') + txt);
 
 export default class HomeDash extends React.Component {
-  constructor(props) { super(props); this.state = { hov: null, tab: 'r', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '', fs: false, pdf: null }; this.cache = {}; this.starts = {}; this.seq = 0; }
+  constructor(props) { super(props); this.state = { hov: null, tab: 'q', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '', fs: false, pdf: null }; this.cache = {}; this.starts = {}; this.seq = 0; }
   componentDidMount() {
     this.mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.onMq = () => this.setup();
     if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
     this.setup();
-    this.load('r');
+    this.load('q');
     this.onFs = () => { const on = !!fsEl(); this.setState({ fs: on }); if (!on && this.wrap) this.wrap.scrollTop = 0; };
     document.addEventListener('fullscreenchange', this.onFs); document.addEventListener('webkitfullscreenchange', this.onFs);
     this.onKey = (e) => {
@@ -285,7 +285,7 @@ export default class HomeDash extends React.Component {
     const fstats = [{ l: 'Oxirgi yuklash', v: dmy(DS.last_date) }, { l: 'Yuklangan kunlar', v: nf(DS.uploaded * tf) }, { l: 'Jadvallar / ko\'rsatkichlar', v: '7 / 72' }, { l: 'Hududlar', v: NR + ' ta ' + TB.unit }];
 
     return {
-      tabs: ['r', 'q'].map((k) => ({ l: TABS[k].l, sub: TABS[k].sub, ic: TABS[k].ic, sel: k === tb ? 'true' : 'false', cls: k === tb ? 'hd-tab on' : 'hd-tab', pick: () => this.pickTab(k) })),
+      tabs: ['q', 'r'].map((k) => ({ l: TABS[k].l, sub: TABS[k].sub, ic: TABS[k].ic, sel: k === tb ? 'true' : 'false', cls: k === tb ? 'hd-tab on' : 'hd-tab', pick: () => this.pickTab(k) })),
       region: st.want[tb] || 'Jami', regionName, lastUp: dmy(DS.last_date), onJump: (e) => this.onJump(e), perLabel: P.lab, regLabel: TB.regLabel, unitTitle: TB.unitTitle, heatTitle: TB.heatTitle, heatNote: TB.heatNote,
       regionOpts: [{ v: 'Jami', l: TB.jami }].concat(NM.map((nm, i) => ({ v: nm, l: nm + (i === MINE ? ' ★' : '') }))),
       onRegion: (e) => this.pickRegionName(e.target.value),
@@ -391,7 +391,7 @@ export default class HomeDash extends React.Component {
         <div className="hd-root hd-empty">
           {!d && !st.err ? <div className="hd-load"><span className="hd-spin" />Dashboard yuklanmoqda…</div>
             : <div className="hd-load">{st.err || "Hali dinamika PDF'i yuklanmagan — dashboard ma'lumot yuklangach paydo bo'ladi."}
-              {d && d.empty && <div className="hd-etabs">{['r', 'q'].map((k) => <button key={k} type="button" className={k === st.tab ? 'hd-btn on' : 'hd-btn'} onClick={() => this.pickTab(k)}>{TABS[k].l}</button>)}</div>}</div>}
+              {d && d.empty && <div className="hd-etabs">{['q', 'r'].map((k) => <button key={k} type="button" className={k === st.tab ? 'hd-btn on' : 'hd-btn'} onClick={() => this.pickTab(k)}>{TABS[k].l}</button>)}</div>}</div>}
         </div>)
     }
     const v = this.renderVals()
