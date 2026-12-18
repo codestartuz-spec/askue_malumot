@@ -130,7 +130,8 @@
 .hd-hchart svg[role=img]{flex:1 1 auto;height:auto!important;min-height:220px}
 .hd-heads{align-content:stretch!important;grid-auto-rows:1fr}
 .hd-head{display:flex;flex-direction:column;min-width:0}
-.hd-head>div:nth-of-type(2){margin-top:auto!important}
+.hd-head>div:nth-of-type(2){flex:1 1 30px;height:auto!important;min-height:30px;margin-top:10px!important}
+.hd-head>span:first-of-type{font-size:28px!important}
 .hd-hl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-right:6px}
 @media (max-width:1380px){.hd-hero{grid-template-columns:minmax(220px,260px) minmax(0,1fr)}.hd-heads{grid-column:1 / -1;grid-template-columns:repeat(4,minmax(0,1fr))!important}}
 @media (max-width:900px){.hd-hero{grid-template-columns:1fr}.hd-heads{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
