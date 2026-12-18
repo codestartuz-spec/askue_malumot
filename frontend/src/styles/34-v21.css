@@ -169,3 +169,12 @@
 .hd-wrap.pdfing{overflow:hidden}
 .hd-wrap.pdfing .hd-root *{transition:none!important;animation:none!important}
 .hd-wrap.pdfing[data-wide] .hd-root>div:last-child{width:1900px!important;max-width:none!important}
+/* v21e: to'liq ekran (va qorong'i Bosh sahifa) aylantirish chizig'i — dashboard ranglarida (indigo/binafsha, neon) */
+.hd-wrap.fs::-webkit-scrollbar,html:has(.shell.home-dark)::-webkit-scrollbar{width:12px;height:12px}
+.hd-wrap.fs::-webkit-scrollbar-track,html:has(.shell.home-dark)::-webkit-scrollbar-track{background:#07071f;border-left:1px solid rgba(129,140,248,.14)}
+.hd-wrap.fs::-webkit-scrollbar-thumb,html:has(.shell.home-dark)::-webkit-scrollbar-thumb{border-radius:10px;border:3px solid #07071f;
+  background:linear-gradient(180deg,#3b82f6,#8b5cf6 55%,#ec4899);box-shadow:inset 0 0 6px rgba(255,255,255,.25)}
+.hd-wrap.fs::-webkit-scrollbar-thumb:hover,html:has(.shell.home-dark)::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#60a5fa,#a78bfa 55%,#f472b6)}
+.hd-wrap.fs::-webkit-scrollbar-button,html:has(.shell.home-dark)::-webkit-scrollbar-button{display:none;width:0;height:0}
+.hd-wrap.fs::-webkit-scrollbar-corner,html:has(.shell.home-dark)::-webkit-scrollbar-corner{background:#07071f}
+@supports not selector(::-webkit-scrollbar){.hd-wrap.fs,html:has(.shell.home-dark){scrollbar-color:#8b5cf6 #07071f}}
