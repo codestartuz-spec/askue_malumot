@@ -42,8 +42,32 @@ def _render(pages, fmt, ad, bd, start):
     from ..services import reports as RP
     items = [(p["key"], {"rows": p["rows"], "total": {"cur": p["cur"], "base": p["base"]}, "base": p["from"], "to": p["to"]})
              for p in pages]
-    blob = (RP.build_pdf if fmt == "pdf" else RP.build_xlsx)(items, app_cfg("region_name"), "Hudud nomi")
+    scope = app_cfg("region_name")
+    p5 = _p5_for(bd, ad)
+    extra = None
+    if p5:
+        from ..services import p5_report as P5
+        cur, base, bdate = p5
+        if fmt == "pdf":
+            def extra(c):                                   # 8-jadval: asl PDF 5-betidagidek bitta yotiq sahifa
+                P5.draw_page(c, cur, base, scope, bdate, start.isoformat() if start else None, bd.isoformat())
+                c.showPage()
+        else:
+            def extra(wb):
+                P5.add_sheet(wb, cur, base, scope, bdate)
+    blob = (RP.build_pdf if fmt == "pdf" else RP.build_xlsx)(items, scope, "Hudud nomi", extra=extra)
     return FN.file_name("fn_republic", fmt, bd, ad or start), blob
+
+
+def _p5_for(bd, ad):
+    """Yuklab olish uchun 8-jadval: (joriy p5, solishtirish p5, solishtirish sanasi) yoki None."""
+    with SessionLocal() as db:
+        reps = KIND.dates(db)
+        bb = next((r for r in reps if r.end_date == bd), None)
+        if not bb or not (bb.data or {}).get("p5"):
+            return None
+        base = _p5_base(reps, bb, ad.isoformat() if ad else None, "kun" if ad else "oy")
+        return bb.data["p5"], (base.data["p5"] if base else None), (base.end_date.isoformat() if base else None)
 
 
 def _orig(bd, start, saved):

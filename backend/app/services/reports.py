@@ -103,7 +103,8 @@ def _head_tint(table: str, cls: str):
 K = 1.45          # PDF (pt) → Excel (pt): asl hisobotda ~69% masshtab
 
 
-def build_xlsx(items: list[tuple[str, dict]], scope: str, first_col: str) -> bytes:
+def build_xlsx(items: list[tuple[str, dict]], scope: str, first_col: str, extra=None) -> bytes:
+    """extra(wb) — qo'shimcha varaq(lar) (masalan Dinamika 8-jadvali)."""
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
     fcache: dict = {}
@@ -214,6 +215,8 @@ def build_xlsx(items: list[tuple[str, dict]], scope: str, first_col: str) -> byt
         ws.fit_to_pages(1, 0)
         ws.set_paper(1)
         ws.center_horizontally()
+    if extra:
+        extra(wb)
     wb.close()
     return buf.getvalue()
 
@@ -443,7 +446,8 @@ def _page(c, table, data, scope, first_col):
     c.rect(S.TBL_X, ytop(ycur), S.TBL_W, ycur - y0, fill=0, stroke=1)
 
 
-def build_pdf(items: list[tuple[str, dict]], scope: str, first_col: str) -> bytes:
+def build_pdf(items: list[tuple[str, dict]], scope: str, first_col: str, extra=None) -> bytes:
+    """extra(c) — oxiriga qo'shimcha sahifa(lar) (masalan Dinamika 8-jadvali, PDF 5-beti)."""
     _fonts()
     buf = io.BytesIO()
     c = rl_canvas.Canvas(buf, pagesize=(S.PAGE_W, S.PAGE_H), pageCompression=1)
@@ -452,5 +456,7 @@ def build_pdf(items: list[tuple[str, dict]], scope: str, first_col: str) -> byte
     for table, data in items:
         _page(c, table, data, scope, first_col)
         c.showPage()
+    if extra:
+        extra(c)
     c.save()
     return buf.getvalue()

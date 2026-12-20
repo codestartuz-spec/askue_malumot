@@ -1,7 +1,6 @@
 import React from 'react'
 import { api, qs } from '../api'
 import { buildSlides } from './homeSlides'
-import HomeUmuman from './HomeUmuman'
 
 // Bosh sahifa dashboardi (v21): R-Dinamika (viloyatlar) va Qashqadaryo Dinamika (tumanlar) PDF'lari bo'yicha
 // 7 jadval va 72 ko'rsatkich. Tizimga kirgan har bir foydalanuvchi ko'radi (GET /api/rdash/home).
@@ -98,13 +97,14 @@ const IC_PDF = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v
 const sgn = (d, txt) => (!isFinite(d) ? '' : (d >= 0 ? '▲ +' : '▼ ') + txt);
 
 export default class HomeDash extends React.Component {
-  constructor(props) { super(props); this.state = { hov: null, tab: 'q', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '', fs: false, pdf: null }; this.cache = {}; this.starts = {}; this.seq = 0; }
+  constructor(props) { super(props); this.state = { hov: null, tab: 'q', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '', fs: false, pdf: null, p5: null }; this.cache = {}; this.starts = {}; this.seq = 0; }
   componentDidMount() {
     this.mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.onMq = () => this.setup();
     if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
     this.setup();
     this.load('q');
+    api.get('/rdash/p5').then((p5) => { if (!this.dead) this.setState({ p5 }); }).catch(() => {});   // v22b: umuman aloqaga chiqmagan (PDF 5-bet)
     this.onFs = () => { const on = !!fsEl(); this.setState({ fs: on }); if (!on && this.wrap) this.wrap.scrollTop = 0; };
     document.addEventListener('fullscreenchange', this.onFs); document.addEventListener('webkitfullscreenchange', this.onFs);
     this.onKey = (e) => {
@@ -206,6 +206,20 @@ export default class HomeDash extends React.Component {
       return { l, c, mv, v: isP ? pf(v * th) : nf(v * th), d: sgn(dd, (isP ? Math.abs(dd).toFixed(1) + '%' : nf(Math.abs(dd))) + ' · ' + P.lab), dc: dcol(dd, dir),
         bars: hv.map((x, i) => ({ enter: mv.zones[i].enter, op: mv.act < 0 || mv.act === i ? 1 : 0.4, sh: mv.act === i ? '0 0 12px ' + c : 'none', h: ((mx - mn ? 25 + 75 * (x - mn) / (mx - mn) : 60) * th).toFixed(0) + '%' })) }; };
     const heads = [hd('Jami hisoblagichlar', '#60a5fa', 6, 0, false, 0), hd('48 soatda obxod olgan', '#22d3ee', 6, 1, false, 1), hd('Online konsentratorlar', '#34d399', 1, 2, false, 1), hd('Aloqadan chiqib ketgan', '#f87171', 2, 1, false, -1)];
+    // v22b: «Umuman aloqaga chiqmagan» (Dinamika PDF 5-beti) — faqat Qashqadaryo tabida, keng karta; sanalar 5-betli PDF'lar bo'yicha
+    const P5 = tb === 'q' && st.p5 && st.p5.cur ? st.p5 : null;
+    if (P5) {
+      const rn = reg < 0 ? '' : NM[reg], pts = (P5.hist || []).map((h) => ({ d: h.d, v: rn ? (h.t || {})[rn] : h.nc })).filter((x) => x.v != null).slice(-12);
+      if (pts.length) {
+        const vals = pts.map((x) => x.v), mx = maxF(vals), mn = minF(vals), nb = vals.length, cur = vals[nb - 1], dd = nb > 1 ? cur - vals[nb - 2] : NaN;
+        const mv = this.mini('hdp5', nb, P, vals.map((x, i) => (i + 0.5) / nb * 100), () => [{ n: short(regionName), c: '#f472b6', vals, fmt: nf, dfmt: (x) => (x >= 0 ? '+' : '') + nf(x), dir: -1 }]);
+        if (mv.on) mv.date = dmy(pts[mv.act].d);
+        const tot = P5.cur.chiqmagan || 0, share = rn ? (tot ? (cur / tot * 100).toFixed(2).replace('.', ',') + '% viloyatdan' : '') : (P5.cur.pct || '') + ' jami hisoblagichdan';
+        heads.push({ l: 'Umuman aloqaga chiqmagan · ' + share, c: '#f472b6', mv, wide: true, v: nf(cur * th),
+          d: sgn(dd, nf(Math.abs(dd)) + ' · ' + (nb > 1 ? dmy(pts[nb - 2].d).slice(0, 5) + ' ga nisbatan' : '')), dc: dcol(dd, -1),
+          bars: vals.map((x, i) => ({ enter: mv.zones[i].enter, op: mv.act < 0 || mv.act === i ? 1 : 0.4, sh: mv.act === i ? '0 0 12px #f472b6' : 'none', h: ((mx - mn ? 25 + 75 * (x - mn) / (mx - mn) : 60) * th).toFixed(0) + '%' })) });
+      }
+    }
 
     const tr = this.T('rings');
     const rings = SEC.map((q) => { const v = this.keyv(q, A0), v1 = this.keyv(q, A1), dd = v - v1;
@@ -315,7 +329,6 @@ export default class HomeDash extends React.Component {
       const slides = [
         { title: 'Umumiy holat', els: [q('hero')] },
         { title: "Asosiy ko'rsatkichlar va o'zgarishlar", els: [q('rings'), q('alerts')] },
-        { title: 'Umuman aloqaga chiqmagan hisoblagichlar', els: [root.querySelector('#hd-umuman')] },
         { title: TB.heatTitle, els: [q('heat')] },
         ...secs,
         { title: "Ma'lumot oqimi", els: [q('flow')] },
@@ -630,7 +643,7 @@ export default class HomeDash extends React.Component {
               </div>
               <div className="hd-heads" style={{ flex: "1 1 280px", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px", alignContent: "center" }}>
                 {(v.heads || []).map((h, h_i) => (<React.Fragment key={h_i}>
-                  <div className="hd-head" style={{ padding: "14px", borderRadius: "16px", background: "rgba(255,255,255,.05)", border: "1px solid rgba(165,180,252,.18)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.06)" }}>
+                  <div className={h.wide ? 'hd-head hd-wide' : 'hd-head'} style={{ padding: "14px", borderRadius: "16px", background: "rgba(255,255,255,.05)", border: "1px solid rgba(165,180,252,.18)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.06)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span className="hd-hl" style={{ fontSize: "12px", color: "#a9b0e8", fontWeight: "600" }}>
                         {h.l}
@@ -681,7 +694,6 @@ export default class HomeDash extends React.Component {
                 </React.Fragment>))}
               </div>
             </section>
-            {st.tab === 'q' && <HomeUmuman region={st.want.q || ''} />}
             <section data-rv="rings" className={v.ringsCls} aria-label="Jadvallar bo'yicha asosiy ko'rsatkichlar" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "10px" }}>
               {(v.rings || []).map((r, r_i) => (<React.Fragment key={r_i}>
                 <a href={`#hd-t${r.n}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", padding: "14px 8px", borderRadius: "18px", background: "rgba(24,22,68,.55)", border: "1px solid rgba(129,140,248,.18)", textDecoration: "none", color: "#eef0ff", boxShadow: "inset 0 1px 0 rgba(255,255,255,.05)" }}>

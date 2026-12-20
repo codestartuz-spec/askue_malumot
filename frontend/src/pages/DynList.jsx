@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ClipboardList, FileSpreadsheet, ListChecks, Loader2, MapPinned, Phone, Rocket, Search, RefreshCw, UploadCloud, WifiOff, X, CalendarDays, BarChart3, TrendingDown } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ClipboardList, FileSpreadsheet, ListChecks, Loader2, MapPinned, Phone, Rocket, Search, RefreshCw, UploadCloud, X, CalendarDays, BarChart3 } from 'lucide-react'
 import { api, download, putChunk, qs } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
@@ -229,52 +229,138 @@ export function DynListUpload() {
 
 /* ------------------------------------------------------------------ 8-jadval: PDF 5-beti */
 const pctS = (a, b) => (b > 0 ? `${((a / b) * 100).toFixed(2).replace('.', ',')}%` : '')
+const dS = (v) => (v == null || v === 0 ? '' : v > 0 ? `↑${num(v)}` : `↓${num(Math.abs(v))}`)
+const dC = (v, bad = true) => (v > 0 ? (bad ? 'p5-up' : 'p5-ok') : (bad ? 'p5-ok' : 'p5-up'))
+const niceTop = (mx) => { const st = Math.pow(10, Math.floor(Math.log10(mx || 1))); const k = [1, 2, 2.5, 5, 10].find((x) => x * st >= mx / 4); return Math.ceil(mx / (k * st)) * k * st }
 
-function DayChart({ days }) {
+// 1) Doira: jami → aloqaga chiqqan / chiqmagan (PDF'dagi «bar of pie» ko'rinishi)
+function PieBlock({ cur, base, title, onOpen }) {
+  const ch = cur.chiqqan || 0, nc = cur.chiqmagan || 0, all = ch + nc || 1
+  const R = 74, cx = 86, cy = 128, ang = Math.max((nc / all) * 2 * Math.PI, 0.05)
+  const p = (a, r = R) => [cx + r * Math.cos(a), cy - r * Math.sin(a)]
+  const [x1, y1] = p(ang / 2), [x2, y2] = p(-ang / 2), sx = 6
+  const bx = 236, bw = 54, by = 52, bh = 150
+  const pctRaw = cur.pct || pctS(nc, cur.total)
+  return (
+    <div className="p5-blk p5-pie">
+      <h4>{title}</h4>
+      <svg viewBox="0 0 320 250" role="img" aria-label="Jami hisoblagichlar">
+        <path d={`M${cx},${cy} L${x1},${y1} A${R},${R} 0 1 0 ${x2},${y2} Z`} className="p5-pie-b" />
+        <path d={`M${cx + sx},${cy} L${x1 + sx},${y1} A${R},${R} 0 0 0 ${x2 + sx},${y2} Z`} className="p5-pie-o" />
+        <line x1={x1 + sx} y1={y1} x2={bx} y2={by} className="p5-pie-l" /><line x1={x2 + sx} y1={y2} x2={bx} y2={by + bh} className="p5-pie-l" />
+        <rect x={bx} y={by} width={bw} height={bh} className={`p5-pie-o ${onOpen ? 'p5-click' : ''}`} onClick={onOpen} />
+        <text x={bx + bw / 2} y={by + bh / 2 + 5} textAnchor="middle" className="p5-pie-nc">{num(nc)}</text>
+        <text x={bx + bw / 2} y={by - 26} textAnchor="middle" className="p5-pie-tot">{num(cur.total)}</text>
+        {base && <text x={bx + bw / 2} y={by - 10} textAnchor="middle" className={`p5-dl ${dC(cur.total - base.total, false)}`}>{dS(cur.total - base.total)}</text>}
+        {base && <text x={bx + bw / 2} y={by + bh + 16} textAnchor="middle" className={`p5-dl ${dC(nc - base.chiqmagan)}`}>{dS(nc - base.chiqmagan)}</text>}
+        <text x={cx + R + 13} y={cy + 6} className="p5-pie-pct">{String(pctRaw).replace(/(\d+),(\d)\d*%/, '$1,$2%')}</text>
+        <text x={cx - 14} y={cy + 42} textAnchor="middle" className="p5-pie-ch">{num(ch)}</text>
+        {base && <text x={cx - 14} y={cy + 58} textAnchor="middle" className={`p5-dl ${dC(ch - base.chiqqan, false)}`}>{dS(ch - base.chiqqan)}</text>}
+      </svg>
+      <div className="p5-leg"><span><i className="lg-b" />Aloqaga chiqqan</span><span><i className="lg-o" />Aloqaga chiqmagan</span></div>
+    </div>)
+}
+
+// 2) Tumanlar bo'yicha ustunli grafik (aloqaga chiqmagan), qiymat ustun tepasida (vertikal)
+function BarBlock({ rows, bm, cur, onOpen }) {
+  const W = 760, H = 300, L = 40, T = 52, B = 86, R = 8
+  const mx = niceTop(Math.max(...rows.map((t) => t.nc || 0)) * 1.12), gw = (W - L - R) / rows.length, bw = gw * 0.42
+  const y = (v) => T + (H - T - B) * (1 - v / mx)
+  return (
+    <div className="p5-blk p5-barb">
+      <h4 className="p5-ttl-g">Aloqaga chiqmagan hisoblagichlar soni<b className="p5-red">{num(cur.chiqmagan)} ({cur.pct})</b></h4>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Aloqaga chiqmagan hisoblagichlar, tumanlar bo'yicha">
+        {[0, 0.25, 0.5, 0.75, 1].map((k) => <g key={k}><line x1={L} x2={W - R} y1={y(k * mx)} y2={y(k * mx)} className="p5-grid" /><text x={L - 5} y={y(k * mx) + 3.5} textAnchor="end" className="p5-tick">{num(k * mx)}</text></g>)}
+        {rows.map((t, i) => {
+          const cx = L + gw * i + gw / 2, v = t.nc || 0, d = bm[t.name] != null ? v - bm[t.name] : null
+          return (<g key={t.name} className={onOpen ? 'p5-click' : ''} onClick={onOpen ? () => onOpen(t.name) : undefined}>
+            <title>{`${t.name}: ${num(v)}${d ? ` (${dS(d)})` : ''}`}</title>
+            <rect x={cx - bw / 2} y={y(v)} width={bw} height={y(0) - y(v)} className="p5-bar-b" />
+            <text transform={`translate(${cx + 4},${y(v) - 4}) rotate(-90)`} className="p5-vl">{num(v)}{d ? <tspan className={`p5-dl ${dC(d)}`} dx="4">{dS(d)}</tspan> : null}</text>
+            <text transform={`translate(${cx + 3},${H - B + 8}) rotate(-90)`} textAnchor="end" className="p5-xl">{t.name}</text>
+          </g>)
+        })}
+      </svg>
+    </div>)
+}
+
+// 3) Muammoli transformatorlar — chiziqli grafik (faqat 17 tuman)
+function LineBlock({ rows, bm, onOpen }) {
+  const W = 760, H = 270, L = 34, T = 26, B = 78, R = 14
+  const mx = niceTop(Math.max(...rows.map((t) => t.mu || 0)) * 1.15), gw = (W - L - R) / rows.length
+  const x = (i) => L + gw * i + gw / 2, y = (v) => T + (H - T - B) * (1 - v / mx)
+  const pts = rows.map((t, i) => `${x(i).toFixed(1)},${y(t.mu || 0).toFixed(1)}`).join(' ')
+  return (
+    <div className="p5-blk p5-lineb">
+      <h4 className="p5-ttl-g">Muammoli transformatorlar<b>{num(rows.reduce((s, t) => s + (t.mu || 0), 0))}</b></h4>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Muammoli transformatorlar, tumanlar bo'yicha">
+        {[0, 0.25, 0.5, 0.75, 1].map((k) => <g key={k}><line x1={L} x2={W - R} y1={y(k * mx)} y2={y(k * mx)} className="p5-grid" /><text x={L - 5} y={y(k * mx) + 3.5} textAnchor="end" className="p5-tick">{num(k * mx)}</text></g>)}
+        <polyline points={pts} className="p5-line" />
+        {rows.map((t, i) => {
+          const v = t.mu || 0, d = bm[t.name] != null ? v - bm[t.name] : null
+          return (<g key={t.name} className={onOpen ? 'p5-click' : ''} onClick={onOpen ? () => onOpen(t.name) : undefined}>
+            <title>{`${t.name}: ${num(v)}${d ? ` (${dS(d)})` : ''}`}</title>
+            <circle cx={x(i)} cy={y(v)} r="3.6" className="p5-dot" />
+            <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="p5-pl">{num(v)}</text>
+            {d ? <text x={x(i)} y={y(v) + 15} textAnchor="middle" className={`p5-dl ${dC(d)}`}>{dS(d)}</text> : null}
+            <text transform={`translate(${x(i) + 3},${H - B + 8}) rotate(-90)`} textAnchor="end" className="p5-xl">{t.name}</text>
+          </g>)
+        })}
+      </svg>
+    </div>)
+}
+
+// 4) Top-4 «past ko'rsatkichli hududlar» (PDF'dagi jadval ko'rinishi)
+function TopTable({ t }) {
+  if (!t?.rows?.length) return null
+  return (
+    <div className="p5-blk p5-topt">
+      <h4 className="p5-ttl-b">{t.key === 'off' ? 'Aloqadan chiqib ketgan hisoblagichlar bo\'yicha' : 'Uzoq vaqt o\'chiq turgan hisoblagichlar bo\'yicha'}</h4>
+      <table>
+        <thead><tr><th>Past ko'rsatkichli hududlar</th><th>soni</th><th className="p5-arr"><span className="p5-up">↑</span><span className="p5-ok">↓</span></th></tr></thead>
+        <tbody>{t.rows.map((r) => <tr key={r.name}><td>{r.name}</td><td className="n">{num(r.v)}</td><td className={`n ${r.d > 0 ? 'p5-up' : 'p5-ok'}`}>{r.d == null ? '' : r.d > 0 ? `↑ ${num(r.d)}` : `↓ -${num(Math.abs(r.d))}`}</td></tr>)}</tbody>
+      </table>
+    </div>)
+}
+
+// 5) Kunlik ustunli grafik: qiymatlar ustun ichida (vertikal), PDF ranglarida
+function DayBlock({ days }) {
   const [hov, setHov] = useState(null)
   if (!days?.length) return null
-  const W = 860, H = 230, L = 46, R = 10, T = 14, B = 34
-  const max = Math.max(...days.flatMap((d) => [d.long || 0, d.off || 0])) || 1
-  const step = Math.pow(10, Math.floor(Math.log10(max)))
-  const top = Math.ceil(max / step) * step
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => k * top)
-  const gw = (W - L - R) / days.length, bw = Math.min(16, gw * 0.36)
-  const y = (v) => T + (H - T - B) * (1 - v / top)
-  const h = hov !== null ? days[hov] : null
+  const W = 1100, H = 250, L = 44, R = 8, T = 30, B = 26
+  const mx = niceTop(Math.max(...days.flatMap((d) => [d.long || 0, d.off || 0])) * 1.05)
+  const gw = (W - L - R) / days.length, bw = Math.min(26, gw * 0.34)
+  const y = (v) => T + (H - T - B) * (1 - v / mx)
+  const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+  const lab = (iso) => `${iso.slice(8, 10)} ${MON[Number(iso.slice(5, 7)) - 1]}`
   return (
-    <div className="p5-chart">
-      <div className="p5-legend"><span><i className="lg-long" />Uzoq muddatdan beri o'chiq</span><span><i className="lg-off" />Aloqadan chiqib ketgan</span></div>
-      <div className="p5-svgw" onMouseLeave={() => setHov(null)}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Kunlik dinamika">
-          {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="p5-grid" /><text x={L - 6} y={y(t) + 4} className="p5-tick" textAnchor="end">{num(t)}</text></g>)}
-          {days.map((d, i) => {
-            const cx = L + gw * i + gw / 2
-            return (<g key={d.d} onMouseEnter={() => setHov(i)}>
-              <rect x={L + gw * i} y={T} width={gw} height={H - T - B} className={`p5-hit ${hov === i ? 'on' : ''}`} />
-              {d.long != null && <rect x={cx - bw - 1} y={y(d.long)} width={bw} height={y(0) - y(d.long)} rx="3" className="p5-b-long" />}
-              {d.off != null && <rect x={cx + 1} y={y(d.off)} width={bw} height={y(0) - y(d.off)} rx="3" className="p5-b-off" />}
-              <text x={cx} y={H - 14} className="p5-x" textAnchor="middle">{dmy(d.d).slice(0, 5)}</text>
-            </g>)
-          })}
-        </svg>
-        {h && <div className="p5-tip" style={{ left: `${((L + gw * hov + gw / 2) / W) * 100}%` }}><b>{dmy(h.d)}</b>
-          <span><i className="lg-long" />Uzoq o'chiq: <b>{num(h.long)}</b></span><span><i className="lg-off" />Aloqadan chiqib ketgan: <b>{num(h.off)}</b></span></div>}
-      </div>
+    <div className="p5-blk p5-dayb" onMouseLeave={() => setHov(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Kunlar kesimida">
+        <defs>
+          <linearGradient id="p5gO" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f59e3b" /><stop offset="1" stopColor="#fff3b0" /></linearGradient>
+          <linearGradient id="p5gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1f6fe5" /><stop offset="1" stopColor="#cfe2ff" /></linearGradient>
+        </defs>
+        <g className="p5-dleg"><rect x={W - 470} y="6" width="10" height="10" fill="url(#p5gB)" /><text x={W - 455} y="15">Aloqadan chiqib ketgan</text>
+          <rect x={W - 250} y="6" width="10" height="10" fill="url(#p5gO)" /><text x={W - 235} y="15">Uzoq muddatdan beri o'chiq</text></g>
+        {[0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => <g key={k}><line x1={L} x2={W - R} y1={y(k * mx)} y2={y(k * mx)} className="p5-grid" /><text x={L - 5} y={y(k * mx) + 3.5} textAnchor="end" className="p5-tick">{k ? num(k * mx) : '-'}</text></g>)}
+        {days.map((d, i) => {
+          const cx = L + gw * i + gw / 2
+          return (<g key={d.d} onMouseEnter={() => setHov(i)}>
+            <rect x={L + gw * i} y={T} width={gw} height={H - T - B} className={`p5-hit ${hov === i ? 'on' : ''}`} />
+            {d.long != null && <><rect x={cx - bw - 1} y={y(d.long)} width={bw} height={y(0) - y(d.long)} fill="url(#p5gO)" />
+              <text transform={`translate(${cx - bw / 2 + 3},${y(0) - 4}) rotate(-90)`} className="p5-in p5-in-o">{num(d.long)}</text></>}
+            {d.off != null && <><rect x={cx + 1} y={y(d.off)} width={bw} height={y(0) - y(d.off)} fill="url(#p5gB)" />
+              <text transform={`translate(${cx + bw / 2 + 5},${y(d.off) + 4}) rotate(-90)`} textAnchor="end" className="p5-in p5-in-b">{num(d.off)}</text></>}
+            <text x={cx} y={H - 8} textAnchor="middle" className="p5-xd">{lab(d.d)}</text>
+          </g>)
+        })}
+      </svg>
+      {hov !== null && <div className="p5-tip" style={{ left: `${((L + gw * hov + gw / 2) / W) * 100}%` }}><b>{dmy(days[hov].d)}</b>
+        <span><i className="lg-off" />Aloqadan chiqib ketgan: <b>{num(days[hov].off)}</b></span><span><i className="lg-long" />Uzoq o'chiq: <b>{num(days[hov].long)}</b></span></div>}
     </div>)
 }
 
-function TopList({ t }) {
-  if (!t?.rows?.length) return null
-  const isOff = t.key === 'off'
-  return (
-    <div className="p5-top">
-      <h4>{isOff ? <WifiOff size={16} /> : <TrendingDown size={16} />}{isOff ? 'Aloqadan chiqib ketgan hisoblagichlar' : "Uzoq vaqt o'chiq turgan hisoblagichlar"}<small>past ko'rsatkichli hududlar</small></h4>
-      <ol>{t.rows.map((r, i) => (
-        <li key={r.name}><i>{i + 1}</i><span>{r.name}</span><b>{num(r.v)}</b><Delta v={r.d} pol="bad" /></li>))}</ol>
-    </div>)
-}
-
-/** 8-jadval — faqat PDF 5-betidagi ma'lumot (boshqa jadvallar bilan aralashtirilmaydi). */
+/** 8-jadval — faqat PDF 5-betidagi ma'lumot, 5-betdagidek diagrammalar + tumanlar jadvali (bosiladigan raqamlar). */
 export function P5Table({ b, a, mode, region, no, lists, onDrill }) {
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
@@ -285,17 +371,18 @@ export function P5Table({ b, a, mode, region, no, lists, onDrill }) {
     api.get(`/republic/p5${qs({ b, a, mode })}`).then(setD).catch((e) => setErr(e.message))
   }, [b, a, mode])
   const cur = d?.cur, base = d?.base
+  const bnm = useMemo(() => Object.fromEntries((base?.tumans || []).map((t) => [t.name, t.nc])), [base])
+  const bmu = useMemo(() => Object.fromEntries((base?.tumans || []).map((t) => [t.name, t.mu])), [base])
   const rows = useMemo(() => {
     if (!cur) return []
-    const bm = Object.fromEntries((base?.tumans || []).map((t) => [t.name, t]))
-    const r = cur.tumans.map((t) => ({ ...t, bnc: bm[t.name]?.nc, bmu: bm[t.name]?.mu }))
+    const r = cur.tumans.map((t) => ({ ...t, bnc: bnm[t.name], bmu: bmu[t.name] }))
     if (sort) r.sort((x, y) => (sort.k === 'name' ? x.name.localeCompare(y.name) : (x[sort.k] || 0) - (y[sort.k] || 0)) * sort.dir)
     return r
-  }, [cur, base, sort])
+  }, [cur, bnm, bmu, sort])
   const ok = cur && d.b === b
   const sum = (k, arr) => arr.reduce((s, t) => s + (t[k] || 0), 0)
   const tnc = cur ? sum('nc', cur.tumans) : 0, tmu = cur ? sum('mu', cur.tumans) : 0
-  const bnc = base ? sum('nc', base.tumans) : null, bmu = base ? sum('mu', base.tumans) : null
+  const bncT = base ? sum('nc', base.tumans) : null, bmuT = base ? sum('mu', base.tumans) : null
   const can0 = lists.canOpen(5, 0, b), can1 = lists.canOpen(5, 1, b)
   const th = (k, l, cls = '') => (
     <th className={`${cls} sortable`} onClick={() => setSort((s) => (s?.k === k ? (s.dir === -1 ? { k, dir: 1 } : null) : { k, dir: -1 }))}>
@@ -305,27 +392,28 @@ export function P5Table({ b, a, mode, region, no, lists, onDrill }) {
     <section className="card tcard pt-card p5-card" id="pt-p5" style={{ animationDelay: '280ms' }}>
       <header className="pt-h"><i className="pt-no">{no}</i><span className="pt-ic"><BarChart3 size={18} /></span>
         <h3>{region} jami hisoblagichlar va umuman aloqaga chiqmagan hisoblagichlar <small className="p5-src">PDF 5-bet</small></h3>
-        {sort && <button type="button" className="btn ghost sm" onClick={() => setSort(null)}>Saralashni bekor qilish</button>}</header>
+        {ok && <span className="p5-date">Hisobot sanasi: <b>{dmy(cur.date || b)}</b></span>}</header>
       {err ? <div className="note">{err}</div> : !d ? <Spinner /> : !ok ? (
         <div className="p5-none"><AlertTriangle size={18} />{dmy(b)} sanasidagi PDF'da 5-bet (diagrammalar) topilmadi yoki o'qilmadi.</div>) : (<>
-        <div className="p5-kpis">
-          <div className="p5-k"><span>Jami hisoblagichlar</span><b>{num(cur.total)}</b>{base && <Delta v={cur.total - base.total} pol="good" />}</div>
-          <div className="p5-k ok"><span>Aloqaga chiqqan</span><b>{num(cur.chiqqan)}</b>{base && <Delta v={cur.chiqqan - base.chiqqan} pol="good" />}</div>
-          <div className="p5-k bad"><span>Umuman aloqaga chiqmagan</span><b>{link(cur.chiqmagan, can0, 0, 'Jami')}</b><em>{cur.pct}</em>{base && <Delta v={cur.chiqmagan - base.chiqmagan} pol="bad" />}</div>
-          <div className="p5-k warn"><span>Muammoli transformatorlar</span><b>{link(tmu, can1, 1, 'Jami')}</b>{base && <Delta v={tmu - bmu} pol="bad" />}</div>
+        <div className="note p5-note">{base ? <>↑↓ — <b>{dmy(d.a)}</b> holatiga nisbatan o'zgarish (PDF 5-betlari solishtirildi). Ustun yoki nuqta bosilsa — shu tuman ro'yxati.</> : <>Solishtirish uchun shu oyda boshqa 5-betli PDF yo'q — o'zgarish ko'rsatilmaydi.</>}</div>
+        <div className="p5-sheet">
+          <PieBlock cur={cur} base={base} title={`${region}dagi jami hisoblagichlar soni`} onOpen={can0 ? () => onDrill(5, 0, 'Jami') : null} />
+          <BarBlock rows={cur.tumans} bm={bnm} cur={cur} onOpen={can0 ? (t) => onDrill(5, 0, t) : null} />
+          <div className="p5-tops">{(cur.tops || []).map((t) => <TopTable key={t.key} t={t} />)}</div>
+          <LineBlock rows={cur.tumans} bm={bmu} onOpen={can1 ? (t) => onDrill(5, 1, t) : null} />
+          {(cur.days || []).length > 0 && <DayBlock days={cur.days} />}
         </div>
-        <div className="note p5-note">{base ? <>↑↓ — <b>{dmy(d.a)}</b> holatiga nisbatan o'zgarish (PDF 5-betlari solishtirildi).</> : <>Solishtirish uchun shu oyda boshqa 5-betli PDF yo'q — o'zgarish ko'rsatilmaydi.</>}</div>
-        <div className="tbl-scroll">
+        <div className="tbl-scroll p5-tblw">
           <table className="dyn-table p5-tbl">
             <thead>
               <tr>{th('name', 'Tuman nomi', 'h-h-name')}{th('nc', 'Umuman aloqaga chiqmagan', 'h-red')}<th className="h-red">↑↓</th><th>Ulushi</th>{th('mu', 'Muammoli transformatorlar', 'h-amber')}<th className="h-amber">↑↓</th></tr>
             </thead>
             <tbody>
-              <tr className="total"><td className="name">Jami</td><td className="c-red c-b">{link(tnc, can0, 0, 'Jami')}</td><td className="c-d"><Delta v={bnc == null ? null : tnc - bnc} pol="bad" /></td>
-                <td className="c-pct">100%</td><td className="c-b">{link(tmu, can1, 1, 'Jami')}</td><td className="c-d"><Delta v={bmu == null ? null : tmu - bmu} pol="bad" /></td></tr>
+              <tr className="total"><td className="name">Jami</td><td className="c-red c-b">{link(tnc, can0, 0, 'Jami')}</td><td className="c-d"><Delta v={bncT == null ? null : tnc - bncT} pol="bad" /></td>
+                <td className="c-pct">100%</td><td className="c-b">{link(tmu, can1, 1, 'Jami')}</td><td className="c-d"><Delta v={bmuT == null ? null : tmu - bmuT} pol="bad" /></td></tr>
               {rows.map((t) => (
                 <tr key={t.name}><td className="name">{t.name}</td>
-                  <td className="c-red c-b"><span className="p5-bar" style={{ '--w': `${tnc ? (t.nc / Math.max(...cur.tumans.map((x) => x.nc || 0))) * 100 : 0}%` }} />{link(t.nc, can0, 0, t.name)}</td>
+                  <td className="c-red c-b">{link(t.nc, can0, 0, t.name)}</td>
                   <td className="c-d"><Delta v={t.bnc == null ? null : t.nc - t.bnc} pol="bad" /></td>
                   <td className="c-pct">{pctS(t.nc, tnc)}</td>
                   <td className="c-b">{link(t.mu, can1, 1, t.name)}</td>
@@ -333,9 +421,6 @@ export function P5Table({ b, a, mode, region, no, lists, onDrill }) {
             </tbody>
           </table>
         </div>
-        {(cur.tops || []).length > 0 && <div className="p5-tops">{cur.tops.map((t) => <TopList key={t.key} t={t} />)}</div>}
-        {(cur.days || []).length > 0 && (<div className="p5-days"><h4><BarChart3 size={16} />Kunlar kesimida: uzoq muddat o'chiq va aloqadan chiqib ketgan hisoblagichlar</h4><DayChart days={cur.days} /></div>)}
       </>)}
     </section>)
 }
-
