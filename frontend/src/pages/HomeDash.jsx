@@ -443,13 +443,13 @@ export default class HomeDash extends React.Component {
                   </button>
                 </React.Fragment>))}
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 14px" }}>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "6px 12px", borderRadius: "30px", background: "rgba(16,185,129,.12)", border: "1px solid rgba(52,211,153,.35)", fontSize: "12px", fontWeight: "700", color: "#6ee7b7" }}>
+              <div className="hd-ctl" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 14px" }}>
+                <div className="hd-last" style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "6px 12px", borderRadius: "30px", background: "rgba(16,185,129,.12)", border: "1px solid rgba(52,211,153,.35)", fontSize: "12px", fontWeight: "700", color: "#6ee7b7" }}>
                   <span className="hd-live" style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#34d399" }}>
                   </span>
                   {"Oxirgi yuklash: "}{v.lastUp}{" "}
                 </div>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "600", color: "#a9b0e8" }}>
+                <label className="hd-reg" style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "600", color: "#a9b0e8" }}>
                   {v.regLabel}{" "}
                   <select value={v.region} onChange={v.onRegion} style={{ minHeight: "40px", borderRadius: "11px", border: "1px solid rgba(129,140,248,.4)", background: "rgba(30,27,75,.8)", color: "#fff", font: "700 13px inherit", padding: "0 10px", maxWidth: "240px" }}>
                     {(v.regionOpts || []).map((o, o_i) => (<React.Fragment key={o_i}>
@@ -459,7 +459,7 @@ export default class HomeDash extends React.Component {
                     </React.Fragment>))}
                   </select>
                 </label>
-                <div role="group" aria-label="Davr" style={{ display: "inline-flex", gap: "6px" }}>
+                <div role="group" aria-label="Davr" className="hd-pers" style={{ display: "inline-flex", gap: "6px" }}>
                   {(v.pers || []).map((p, p_i) => (<React.Fragment key={p_i}>
                     <button type="button" className={p.cls} onClick={p.pick}>
                       {p.l}
@@ -471,16 +471,6 @@ export default class HomeDash extends React.Component {
                   {"PDF slaydlar"}
                 </button>
                 {st.err && <span className="hd-err" role="alert">{st.err}</span>}
-                <nav aria-label="Bo'limlar" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", flex: "1 1 420px", minWidth: "0" }}>
-                  {(v.secs || []).map((s, s_i) => (<React.Fragment key={s_i}>
-                    <a href={`#hd-t${s.n}`} style={{ flex: "none", display: "inline-flex", alignItems: "center", gap: "7px", minHeight: "36px", padding: "0 11px 0 5px", borderRadius: "30px", background: "rgba(30,27,75,.6)", border: "1px solid rgba(129,140,248,.22)", color: "#dfe2ff", fontSize: "12.5px", fontWeight: "600", textDecoration: "none" }}>
-                      <span style={{ width: "24px", height: "24px", borderRadius: "50%", display: "grid", placeItems: "center", background: s.c, color: "#0b0b2a", fontSize: "11px", fontWeight: "800", boxShadow: `0 0 10px ${s.c}` }}>
-                        {s.no}
-                      </span>
-                      {s.short}
-                    </a>
-                  </React.Fragment>))}
-                </nav>
               </div>
             </header>
             <section data-rv="hero" className={`hd-hero ${v.hero.cls}`} aria-label="Umumiy holat" style={{ position: "relative", overflow: "hidden", borderRadius: "24px", padding: "22px", background: "linear-gradient(135deg, rgba(37,40,120,.55), rgba(29,20,80,.55) 55%, rgba(60,20,90,.45))", border: "1px solid rgba(165,180,252,.28)", boxShadow: "0 30px 80px rgba(20,10,60,.5), inset 0 1px 0 rgba(255,255,255,.08)", display: "flex", flexWrap: "wrap", gap: "20px" }}>

@@ -150,22 +150,7 @@ export function PdfUpload({ kind, extra = null }) {
   const dl = (r) => download(`${K.base}/${r.id}/file`, r.filename).catch((e) => toast(e.message, 'err'))
   const pending = jobs.filter((j) => j.status !== 'done')
   const empty = (!list || list.length === 0) && pending.length === 0 && sending === null
-  return (<>
-    {!alive && active && <div className="alert"><Server size={18} />Worker (orqa fon jarayoni) ishlamayapti — PDF o'qilmay navbatda turib qoladi. Serverda worker'ni ishga tushiring.</div>}
-    <div className={extra ? 'upl-duo' : undefined}>
-    <div className={`card pad ${extra ? 'upl-pdf' : ''}`}>
-      {extra && <h4 className="upl-card-t"><K.icon size={18} />{K.label} (PDF)</h4>}
-      <div className="drops one"><Drop icon={K.icon} label={`${K.label} (PDF)`} hint={K.hint} accept=".pdf" file={file} onFile={setFile} /></div>
-      <div className="upl-row">
-        <small className="hint">{K.info}</small>
-        <div className="spacer" />
-        <button className="btn primary big" disabled={!file || sending !== null} onClick={go}>
-          <Rocket size={18} />{sending !== null ? `Serverga yuklanmoqda ${Math.round(sending * 100)}%` : 'Yuklashni boshlash'}</button>
-      </div>
-      {sending !== null && <div className="progress"><div className="bar" style={{ width: `${sending * 100}%` }} /></div>}
-    </div>
-    {extra}
-    </div>
+  const dates = (<>
     <h3 className="sec-title">Yuklangan sanalar</h3>
     {empty ? <div className="card pad mut">Hali {K.noun} PDF'i yuklanmagan.</div> : (
       <div className="card tcard"><div className="tbl-scroll"><table className="list jobs-table"><thead><tr><th>Holat</th><th>Sana</th><th>Davr</th><th>Fayl</th><th>{K.col}</th><th>Yuklagan</th><th /></tr></thead>
@@ -188,11 +173,30 @@ export function PdfUpload({ kind, extra = null }) {
           {(list || []).map((r) => (<tr key={r.id} className="job-row done"><td><span className="tag green"><CheckCircle2 size={14} />Yuklandi</span></td>
             <td className="b">{dmy(r.end)}</td><td className="nowrap-d">{dmy(r.start)} – {dmy(r.end)}</td><td className="mut"><FileText size={14} /> {r.filename}</td><td>{r.pages}</td><td className="mut">{r.by} • {dt(r.at)}</td>
             <td className="acts">
-              {can(K.perm) && r.has_file && <><button className="btn ghost sm" title="PDF'ni brauzerda ochish" onClick={() => view(r)}><Eye size={15} />Ko'rish</button>
-                <button className="btn ghost sm" title="PDF'ni yuklab olish" onClick={() => dl(r)}><Download size={15} />Yuklab olish</button></>}
+              {can(K.perm) && r.has_file && <><button className="btn ghost sm" title="PDF'ni brauzerda ochish" onClick={() => view(r)}><Eye size={15} /><span>Ko'rish</span></button>
+                <button className="btn ghost sm" title="PDF'ni yuklab olish" onClick={() => dl(r)}><Download size={15} /><span>Yuklab olish</span></button></>}
               {can(K.perm) && !r.has_file && <small className="mut">Fayl serverda yo'q</small>}
               {can('data.delete') && <button className="icon-btn danger" title="O'chirish" onClick={() => setAsk(r)}><Trash2 size={16} /></button>}</td></tr>))}
         </tbody></table></div></div>)}
+  </>)
+  return (<>
+    {!alive && active && <div className="alert"><Server size={18} />Worker (orqa fon jarayoni) ishlamayapti — PDF o'qilmay navbatda turib qoladi. Serverda worker'ni ishga tushiring.</div>}
+    <div className={extra ? 'upl-duo' : undefined}>
+    <div className={`card pad ${extra ? 'upl-pdf' : ''}`}>
+      {extra && <h4 className="upl-card-t"><K.icon size={18} />{K.label} (PDF)</h4>}
+      <div className="drops one"><Drop icon={K.icon} label={`${K.label} (PDF)`} hint={K.hint} accept=".pdf" file={file} onFile={setFile} /></div>
+      <div className="upl-row">
+        <small className="hint">{K.info}</small>
+        <div className="spacer" />
+        <button className="btn primary big" disabled={!file || sending !== null} onClick={go}>
+          <Rocket size={18} />{sending !== null ? `Serverga yuklanmoqda ${Math.round(sending * 100)}%` : 'Yuklashni boshlash'}</button>
+      </div>
+      {sending !== null && <div className="progress"><div className="bar" style={{ width: `${sending * 100}%` }} /></div>}
+    </div>
+    {extra}
+    {extra && <div className="upl-dates">{dates}</div>}
+    </div>
+    {!extra && dates}
     {ask && <Confirm icon={Trash2} danger title={`${K.label} ma'lumotini o'chirish`} ok="Ha, o'chirish" onOk={del} onCancel={() => setAsk(null)}>
       <b>{dmy(ask.end)}</b> sanadagi {K.label.toLowerCase()} ({ask.filename}) o'chiriladi: jadval ma'lumoti va serverdagi PDF fayl. Qaytarib bo'lmaydi.
       <small className="hint">Kunlik solishtirish endi oldingi sanalar bilan hisoblanadi.</small></Confirm>}

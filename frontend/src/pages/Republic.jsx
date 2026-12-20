@@ -152,7 +152,6 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
       </div>)
   }
   const pages = data?.pages || []
-  const jump = (n) => document.getElementById(`pt-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   return (
     <div className="dyn rep pt-all">
       {tabBar}
@@ -164,10 +163,6 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         <PdfFilters st={st} region={region} perm={perm} firstLabel="Oy boshidan" origHint={origHint} images={images} />
       </div>
       {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} uploadTo={uploadKind ? `?t=yuklash` : undefined} /> : (<>
-        {pages.length > 1 && (
-          <nav className="pt-jump">{pages.map((p, i) => { const Ic = pageIcon(p.short); return (
-            <button key={p.n} type="button" onClick={() => jump(p.n)}><i>{i + 1}</i><Ic size={14} />{p.short}</button>) })}
-            {p5 && <button type="button" onClick={() => jump('p5')}><i>{pages.length + 1}</i><BarChart3 size={14} />Umuman aloqaga chiqmagan</button>}</nav>)}
         <div className="note pt-note">{data.a ? <>Kunlik dinamika (↑↓): oxirgi ikki yuklangan PDF — <b>{dmy(data.a)}</b> bilan <b>{dmy(data.b)}</b> o'rtasidagi o'zgarish.</> : <>Dinamika (↑↓): oy boshidan <b>{dmy(data.b)}</b> gacha ({note}). Oxirgi ikki kunni solishtirish uchun «Kunlik» ni tanlang.</>}</div>
         {withLists && lists.has && !lists.dates.includes(data.b) && (
           <div className="note dl-note"><ListChecks size={16} />Nomma-nom ro'yxat <b>{dmy(lists.dates[lists.dates.length - 1])}</b> holatiga — jadvaldagi raqamlar faqat shu sana tanlanganda bosiladi.</div>)}

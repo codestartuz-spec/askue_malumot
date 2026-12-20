@@ -215,14 +215,15 @@ export function DynListUpload() {
       {res && (res.errors || []).length > 0 && <div className="alert dl-err"><AlertTriangle size={18} /><div>{res.errors.map((e) => <div key={e}>{e}</div>)}</div></div>}
       {job?.status === 'error' && <div className="alert dl-err"><AlertTriangle size={18} /><div>{job.error}</div></div>}
     </div>
-    <div className="card tcard dl-files-w"><div className="tbl-scroll"><table className="list dl-files">
+    <div className="dl-files-w"><h3 className="sec-title">Yuklangan ro'yxatlar</h3>
+    <div className="card tcard"><div className="tbl-scroll"><table className="list dl-files">
       <thead><tr><th>Ro'yxat</th><th>Holati</th><th className="n">Qashqadaryo</th><th className="n">Faylda jami</th><th>Fayl</th><th>Yuklagan</th></tr></thead>
       <tbody>{(meta?.kinds || []).map((k) => { const f = fm[k.k]; return (
-        <tr key={k.k}><td className="b">{k.title}</td>
+        <tr key={k.k}><td className="b" title={f?.filename || undefined}>{k.title}</td>
           <td>{f ? <span className="tag green"><CheckCircle2 size={13} />{dmy(f.date)}</span> : <span className="tag">Yuklanmagan</span>}</td>
           <td className="n b">{f ? num(f.rows) : ''}</td><td className="n mut">{f ? num(f.rows_total) : ''}</td>
           <td className="mut dl-fn" title={f?.filename}>{f?.filename || ''}</td><td className="mut">{f ? <>{f.by}<br /><small>{dt(f.at)}</small></> : ''}</td></tr>) })}</tbody>
-    </table></div></div>
+    </table></div></div></div>
   </>)
 }
 
