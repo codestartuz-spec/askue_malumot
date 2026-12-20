@@ -4,7 +4,6 @@ import { api, download, putChunk, qs } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dmy, dt, num } from '../fmt'
-import { Delta } from './DynPage'
 
 // v22: Dinamika (Qashqadaryo PDF) nomma-nom ro'yxatlari — jadvaldagi raqam bosilganda shu raqamni tashkil etgan
 // hisoblagich / TP ro'yxati (oxirgi yuklangan Excel fayllardan, faqat Qashqadaryo). CAS Dinamika bilan aralashmaydi.
@@ -234,6 +233,42 @@ const dC = (v, bad = true) => (v > 0 ? (bad ? 'p5-up' : 'p5-ok') : (bad ? 'p5-ok
 const niceTop = (mx) => { const st = Math.pow(10, Math.floor(Math.log10(mx || 1))); const k = [1, 2, 2.5, 5, 10].find((x) => x * st >= mx / 4); return Math.ceil(mx / (k * st)) * k * st }
 
 // 1) Doira: jami → aloqaga chiqqan / chiqmagan (PDF'dagi «bar of pie» ko'rinishi)
+// v23: Bosh sahifadagidek doira — Jami = 48 soatda aloqaga chiqqanlar + aloqaga chiqmay qolganlar + umuman + otkl.
+const PIE_PARTS = [['qol', 'Aloqaga chiqmay qolganlar', 'p5-pie-o'], ['um', 'Umuman aloqaga chiqmagan', 'p5-pie-p'], ['otkl', 'Billingda otkl.', 'p5-pie-g']]
+function PieBlock2({ pie, bpie, title, onOpen }) {
+  const J = pie.jami || 1, rest = PIE_PARTS.reduce((s, [k]) => s + Math.max(pie[k] || 0, 0), 0) || 1
+  const R = 74, cx = 86, cy = 136, ang = Math.max((rest / J) * 2 * Math.PI, 0.07)
+  const p = (a, r = R) => [cx + r * Math.cos(a), cy - r * Math.sin(a)]
+  const [x1, y1] = p(ang / 2), [x2, y2] = p(-ang / 2), sx = 6
+  const bx = 232, bw = 58, by = 60, bh = 150
+  const dd = (k, bad = true) => (bpie && bpie[k] != null && pie[k] != null && pie[k] - bpie[k] ? { v: pie[k] - bpie[k], c: dC(pie[k] - bpie[k], bad) } : null)
+  let top = by
+  const segs = PIE_PARTS.map(([k, l, cls]) => { const h = bh * Math.max(pie[k] || 0, 0) / rest, o = { k, l, cls, y: top, h }; top += h; return o })
+  const dj = dd('jami', false), dh = dd('h48', false)
+  return (
+    <div className="p5-blk p5-pie">
+      <h4>{title}</h4>
+      <svg viewBox="0 0 320 262" role="img" aria-label="Jami hisoblagichlar">
+        <path d={`M${cx},${cy} L${x1},${y1} A${R},${R} 0 1 0 ${x2},${y2} Z`} className="p5-pie-b" />
+        <path d={`M${cx + sx},${cy} L${x1 + sx},${y1} A${R},${R} 0 0 0 ${x2 + sx},${y2} Z`} className="p5-pie-o" />
+        <line x1={x1 + sx} y1={y1} x2={bx} y2={by} className="p5-pie-l" /><line x1={x2 + sx} y1={y2} x2={bx} y2={by + bh} className="p5-pie-l" />
+        {segs.map((g) => { const d = dd(g.k), can = onOpen && g.k !== 'qol'
+          return (<g key={g.k} className={can ? 'p5-click' : ''} onClick={can ? () => onOpen(g.k) : undefined}>
+            <title>{`${g.l}: ${num(pie[g.k])}`}</title>
+            <rect x={bx} y={g.y} width={bw} height={Math.max(g.h, 0)} className={g.cls} />
+            {g.h >= 11 && <text x={bx + bw / 2} y={g.y + g.h / 2 + 4} textAnchor="middle" className={g.h >= 20 ? 'p5-pie-sv' : 'p5-pie-sv sm'}>{num(pie[g.k])}</text>}
+            {d && <text x={bx + bw + 4} y={g.y + g.h / 2 + 4} className={`p5-dl ${d.c}`}>{dS(d.v)}</text>}
+          </g>) })}
+        <text x={bx + bw / 2} y={by - 26} textAnchor="middle" className="p5-pie-tot">{num(J)}</text>
+        {dj && <text x={bx + bw / 2} y={by - 10} textAnchor="middle" className={`p5-dl ${dj.c}`}>{dS(dj.v)}</text>}
+        <text x={cx + R + 13} y={cy + 6} className="p5-pie-pct">{(rest / J * 100).toFixed(1).replace('.', ',')}%</text>
+        <text x={cx - 14} y={cy + 42} textAnchor="middle" className="p5-pie-ch">{num(pie.h48)}</text>
+        {dh && <text x={cx - 14} y={cy + 58} textAnchor="middle" className={`p5-dl ${dh.c}`}>{dS(dh.v)}</text>}
+      </svg>
+      <div className="p5-leg p5-leg4"><span><i className="lg-b" />48 soatda aloqaga chiqqanlar</span>{PIE_PARTS.map(([k, l]) => <span key={k}><i className={`lg-${k}`} />{l}</span>)}</div>
+    </div>)
+}
+
 function PieBlock({ cur, base, title, onOpen }) {
   const ch = cur.chiqqan || 0, nc = cur.chiqmagan || 0, all = ch + nc || 1
   const R = 74, cx = 86, cy = 128, ang = Math.max((nc / all) * 2 * Math.PI, 0.05)
@@ -277,7 +312,7 @@ function BarBlock({ rows, bm, cur, onOpen }) {
             <title>{`${t.name}: ${num(v)}${d ? ` (${dS(d)})` : ''}`}</title>
             <rect x={cx - bw / 2} y={y(v)} width={bw} height={y(0) - y(v)} className="p5-bar-b" />
             <text transform={`translate(${cx + 4},${y(v) - 4}) rotate(-90)`} className="p5-vl">{num(v)}{d ? <tspan className={`p5-dl ${dC(d)}`} dx="4">{dS(d)}</tspan> : null}</text>
-            <text transform={`translate(${cx + 3},${H - B + 8}) rotate(-90)`} textAnchor="end" className="p5-xl">{t.name}</text>
+            <text transform={`translate(${cx + 3},${H - B + 8}) rotate(-90)`} textAnchor="end" className="p5-xl">{xName(t.name)}</text>
           </g>)
         })}
       </svg>
@@ -285,9 +320,10 @@ function BarBlock({ rows, bm, cur, onOpen }) {
 }
 
 // 3) Muammoli transformatorlar — chiziqli grafik (faqat 17 tuman)
-function LineBlock({ rows, bm, onOpen }) {
-  const W = 760, H = 270, L = 34, T = 26, B = 78, R = 14
-  const mx = niceTop(Math.max(...rows.map((t) => t.mu || 0)) * 1.15), gw = (W - L - R) / rows.length
+const xName = (n) => String(n || '').replace(' shahar ETK', ' sh.').replace(' HETK', '')   // R-Dinamika: «Qoraqalpoq HETK» → «Qoraqalpoq»
+function LineBlock({ rows, bm, onOpen, wide }) {
+  const W = wide ? 1220 : 760, H = 270, L = 34, T = 26, B = 78, R = 14
+  const mx = niceTop(Math.max(...rows.map((t) => t.mu || 0)) * 1.3), gw = (W - L - R) / rows.length
   const x = (i) => L + gw * i + gw / 2, y = (v) => T + (H - T - B) * (1 - v / mx)
   const pts = rows.map((t, i) => `${x(i).toFixed(1)},${y(t.mu || 0).toFixed(1)}`).join(' ')
   return (
@@ -302,8 +338,8 @@ function LineBlock({ rows, bm, onOpen }) {
             <title>{`${t.name}: ${num(v)}${d ? ` (${dS(d)})` : ''}`}</title>
             <circle cx={x(i)} cy={y(v)} r="3.6" className="p5-dot" />
             <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="p5-pl">{num(v)}</text>
-            {d ? <text x={x(i)} y={y(v) + 15} textAnchor="middle" className={`p5-dl ${dC(d)}`}>{dS(d)}</text> : null}
-            <text transform={`translate(${x(i) + 3},${H - B + 8}) rotate(-90)`} textAnchor="end" className="p5-xl">{t.name}</text>
+            {d ? <text x={x(i)} y={y(v) - 21} textAnchor="middle" className={`p5-dl ${dC(d)}`}>{dS(d)}</text> : null}
+            <text transform={`translate(${x(i) + 3},${H - B + 8}) rotate(-90)`} textAnchor="end" className="p5-xl">{xName(t.name)}</text>
           </g>)
         })}
       </svg>
@@ -361,65 +397,36 @@ function DayBlock({ days }) {
 }
 
 /** 8-jadval — faqat PDF 5-betidagi ma'lumot, 5-betdagidek diagrammalar + tumanlar jadvali (bosiladigan raqamlar). */
-export function P5Table({ b, a, mode, region, no, lists, onDrill }) {
+export function P5Table({ b, a, mode, region, no, lists, onDrill, url = '/republic', unit = 'tuman' }) {
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
-  const [sort, setSort] = useState(null)
   useEffect(() => {
     if (!b) return
     setErr('')
-    api.get(`/republic/p5${qs({ b, a, mode })}`).then(setD).catch((e) => setErr(e.message))
-  }, [b, a, mode])
+    api.get(`${url}/p5${qs({ b, a, mode })}`).then(setD).catch((e) => setErr(e.message))
+  }, [b, a, mode, url])
   const cur = d?.cur, base = d?.base
   const bnm = useMemo(() => Object.fromEntries((base?.tumans || []).map((t) => [t.name, t.nc])), [base])
   const bmu = useMemo(() => Object.fromEntries((base?.tumans || []).map((t) => [t.name, t.mu])), [base])
-  const rows = useMemo(() => {
-    if (!cur) return []
-    const r = cur.tumans.map((t) => ({ ...t, bnc: bnm[t.name], bmu: bmu[t.name] }))
-    if (sort) r.sort((x, y) => (sort.k === 'name' ? x.name.localeCompare(y.name) : (x[sort.k] || 0) - (y[sort.k] || 0)) * sort.dir)
-    return r
-  }, [cur, bnm, bmu, sort])
   const ok = cur && d.b === b
-  const sum = (k, arr) => arr.reduce((s, t) => s + (t[k] || 0), 0)
-  const tnc = cur ? sum('nc', cur.tumans) : 0, tmu = cur ? sum('mu', cur.tumans) : 0
-  const bncT = base ? sum('nc', base.tumans) : null, bmuT = base ? sum('mu', base.tumans) : null
-  const can0 = lists.canOpen(5, 0, b), can1 = lists.canOpen(5, 1, b)
-  const th = (k, l, cls = '') => (
-    <th className={`${cls} sortable`} onClick={() => setSort((s) => (s?.k === k ? (s.dir === -1 ? { k, dir: 1 } : null) : { k, dir: -1 }))}>
-      <span>{l}</span>{sort?.k === k && <i className="p5-sm">{sort.dir === -1 ? '↓' : '↑'}</i>}</th>)
-  const link = (v, can, col, row) => (v > 0 && can ? <button type="button" className="numlink" onClick={() => onDrill(5, col, row)}>{num(v)}</button> : num(v))
+  const can0 = !!lists && lists.canOpen(5, 0, b), can1 = !!lists && lists.canOpen(5, 1, b), canOtkl = !!lists && lists.canOpen(2, 9, b)
+  const tops = (cur?.tops || []).filter((t) => t.rows?.length)
+  const pieOpen = (k) => (k === 'um' && can0 ? onDrill(5, 0, 'Jami') : k === 'otkl' && canOtkl ? onDrill(2, 9, 'Jami') : null)
   return (
     <section className="card tcard pt-card p5-card" id="pt-p5" style={{ animationDelay: '280ms' }}>
       <header className="pt-h"><i className="pt-no">{no}</i><span className="pt-ic"><BarChart3 size={18} /></span>
         <h3>{region} jami hisoblagichlar va umuman aloqaga chiqmagan hisoblagichlar <small className="p5-src">PDF 5-bet</small></h3>
         {ok && <span className="p5-date">Hisobot sanasi: <b>{dmy(cur.date || b)}</b></span>}</header>
       {err ? <div className="note">{err}</div> : !d ? <Spinner /> : !ok ? (
-        <div className="p5-none"><AlertTriangle size={18} />{dmy(b)} sanasidagi PDF'da 5-bet (diagrammalar) topilmadi yoki o'qilmadi.</div>) : (<>
-        <div className="note p5-note">{base ? <>↑↓ — <b>{dmy(d.a)}</b> holatiga nisbatan o'zgarish (PDF 5-betlari solishtirildi). Ustun yoki nuqta bosilsa — shu tuman ro'yxati.</> : <>Solishtirish uchun shu oyda boshqa 5-betli PDF yo'q — o'zgarish ko'rsatilmaydi.</>}</div>
-        <div className="p5-sheet">
-          <PieBlock cur={cur} base={base} title={`${region}dagi jami hisoblagichlar soni`} onOpen={can0 ? () => onDrill(5, 0, 'Jami') : null} />
+        <div className="p5-none"><AlertTriangle size={18} />{dmy(b)} sanasidagi PDF'da 5-bet (umuman aloqaga chiqmaganlar) topilmadi yoki o'qilmadi.</div>) : (<>
+        <div className="note p5-note">{base ? <>↑↓ — <b>{dmy(d.a)}</b> holatiga nisbatan o'zgarish (PDF 5-betlari solishtirildi).{lists ? ` Ustun yoki nuqta bosilsa — shu ${unit} ro'yxati.` : ''}</> : <>Solishtirish uchun shu oyda boshqa 5-betli PDF yo'q — o'zgarish ko'rsatilmaydi.</>}</div>
+        <div className={`p5-sheet ${tops.length ? '' : 'no-tops'}`}>
+          {cur.pie ? <PieBlock2 pie={cur.pie} bpie={base?.pie} title={`${region}dagi jami hisoblagichlar soni`} onOpen={lists ? pieOpen : null} />
+            : <PieBlock cur={cur} base={base} title={`${region}dagi jami hisoblagichlar soni`} onOpen={can0 ? () => onDrill(5, 0, 'Jami') : null} />}
           <BarBlock rows={cur.tumans} bm={bnm} cur={cur} onOpen={can0 ? (t) => onDrill(5, 0, t) : null} />
-          <div className="p5-tops">{(cur.tops || []).map((t) => <TopTable key={t.key} t={t} />)}</div>
-          <LineBlock rows={cur.tumans} bm={bmu} onOpen={can1 ? (t) => onDrill(5, 1, t) : null} />
+          {tops.length > 0 && <div className="p5-tops">{tops.map((t) => <TopTable key={t.key} t={t} />)}</div>}
+          <LineBlock rows={cur.tumans} bm={bmu} wide={!tops.length} onOpen={can1 ? (t) => onDrill(5, 1, t) : null} />
           {(cur.days || []).length > 0 && <DayBlock days={cur.days} />}
-        </div>
-        <div className="tbl-scroll p5-tblw">
-          <table className="dyn-table p5-tbl">
-            <thead>
-              <tr>{th('name', 'Tuman nomi', 'h-h-name')}{th('nc', 'Umuman aloqaga chiqmagan', 'h-red')}<th className="h-red">↑↓</th><th>Ulushi</th>{th('mu', 'Muammoli transformatorlar', 'h-amber')}<th className="h-amber">↑↓</th></tr>
-            </thead>
-            <tbody>
-              <tr className="total"><td className="name">Jami</td><td className="c-red c-b">{link(tnc, can0, 0, 'Jami')}</td><td className="c-d"><Delta v={bncT == null ? null : tnc - bncT} pol="bad" /></td>
-                <td className="c-pct">100%</td><td className="c-b">{link(tmu, can1, 1, 'Jami')}</td><td className="c-d"><Delta v={bmuT == null ? null : tmu - bmuT} pol="bad" /></td></tr>
-              {rows.map((t) => (
-                <tr key={t.name}><td className="name">{t.name}</td>
-                  <td className="c-red c-b">{link(t.nc, can0, 0, t.name)}</td>
-                  <td className="c-d"><Delta v={t.bnc == null ? null : t.nc - t.bnc} pol="bad" /></td>
-                  <td className="c-pct">{pctS(t.nc, tnc)}</td>
-                  <td className="c-b">{link(t.mu, can1, 1, t.name)}</td>
-                  <td className="c-d"><Delta v={t.bmu == null ? null : t.mu - t.bmu} pol="bad" /></td></tr>))}
-            </tbody>
-          </table>
         </div>
       </>)}
     </section>)

@@ -149,6 +149,24 @@ HOME_PERIODS = {"d7": ("kun", 7), "d30": ("kun", 30), "m12": ("oy", None)}
 _home_cache: dict = {}
 
 
+def _um(db: Session, Model, points: list[dict], region: str) -> dict:
+    """«Umuman aloqaga chiqmagan» (PDF 5-beti) — har bir nuqta sanasi uchun: tanlangan hudud, jami va oxirgi sanadagi
+    barcha hududlar. 5-beti yo'q sanalar — None."""
+    ds = [date.fromisoformat(p["date"]) for p in points]
+    reps = {r.end_date: (r.data or {}).get("p5") for r in db.scalars(select(Model).where(Model.end_date.in_(ds)))} if ds else {}
+    want = "" if region == JAMI else nk(region)
+
+    def val(p5, w):
+        if not p5:
+            return None
+        if not w:
+            return p5.get("chiqmagan")
+        return next((t.get("nc") for t in p5.get("tumans", []) if nk(t.get("name")) == w), None)
+    last = reps.get(ds[-1]) if ds else None
+    return {"reg": [val(reps.get(d), want) for d in ds], "jam": [val(reps.get(d), "") for d in ds],
+            "rank": {t["name"]: t.get("nc") for t in (last or {}).get("tumans", [])}}
+
+
 def home(db: Session, kind: str, per: str, region: str | None) -> dict:
     """Tanlangan hudud qatori + taqqoslash uchun jami qatori + oxirgi sanadagi barcha hududlar (reyting).
     kind: nation (R-Dinamika, standart — Respublika jami) | republic (Dinamika, standart — Qashqadaryo jami)."""
@@ -168,6 +186,7 @@ def home(db: Session, kind: str, per: str, region: str | None) -> dict:
            "rank": main.get("rank", {}), "last_date": main.get("last_date"), "uploaded": main.get("uploaded", 0)}
     if not out["empty"]:
         out["jam"] = main["pages"] if main["region"] == JAMI else dashboard(db, mode, None, None, None, JAMI, kind, n)["pages"]
+        out["um"] = _um(db, Model, out["points"], out["region"])
     if len(_home_cache) > 64:
         _home_cache.clear()
     _home_cache[key] = (time.monotonic(), out)

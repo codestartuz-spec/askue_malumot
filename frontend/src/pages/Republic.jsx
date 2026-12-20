@@ -117,7 +117,7 @@ function PdfTable({ p, no, region, rank, drill }) {
 }
 
 // Menyu: Jadval (barcha jadvallar ketma-ket) | Ma'lumot yuklash. Dashboard — Bosh sahifada (v21).
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, lists: withLists = false }) {
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, lists: withLists = false, p5 = false, unit = 'tuman' }) {
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
@@ -167,12 +167,12 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         {pages.length > 1 && (
           <nav className="pt-jump">{pages.map((p, i) => { const Ic = pageIcon(p.short); return (
             <button key={p.n} type="button" onClick={() => jump(p.n)}><i>{i + 1}</i><Ic size={14} />{p.short}</button>) })}
-            {withLists && <button type="button" onClick={() => jump('p5')}><i>{pages.length + 1}</i><BarChart3 size={14} />Umuman aloqaga chiqmagan</button>}</nav>)}
+            {p5 && <button type="button" onClick={() => jump('p5')}><i>{pages.length + 1}</i><BarChart3 size={14} />Umuman aloqaga chiqmagan</button>}</nav>)}
         <div className="note pt-note">{data.a ? <>Kunlik dinamika (↑↓): oxirgi ikki yuklangan PDF — <b>{dmy(data.a)}</b> bilan <b>{dmy(data.b)}</b> o'rtasidagi o'zgarish.</> : <>Dinamika (↑↓): oy boshidan <b>{dmy(data.b)}</b> gacha ({note}). Oxirgi ikki kunni solishtirish uchun «Kunlik» ni tanlang.</>}</div>
         {withLists && lists.has && !lists.dates.includes(data.b) && (
           <div className="note dl-note"><ListChecks size={16} />Nomma-nom ro'yxat <b>{dmy(lists.dates[lists.dates.length - 1])}</b> holatiga — jadvaldagi raqamlar faqat shu sana tanlanganda bosiladi.</div>)}
         {pages.map((p, i) => <PdfTable key={`${p.n}-${data.b}-${data.a || ''}`} p={p} no={i + 1} region={region} rank={rank} drill={drill} />)}
-        {withLists && <P5Table b={data.b} a={data.a} mode={mode} region={region} no={pages.length + 1} lists={lists} onDrill={(n, c, row) => drill.open(n, c, row)} />}
+        {p5 && <P5Table url={base} unit={unit} b={data.b} a={data.a} mode={mode} region={region} no={pages.length + 1} lists={withLists ? lists : null} onDrill={(n, c, row) => drill?.open(n, c, row)} />}
       </>)}
       {dl && <DynListModal page={dl.page} col={dl.col} row={dl.row} region={region} onClose={() => setDl(null)} />}
       {st.send && data && <SendModal a={data.a} b={data.b} mode={mode} base={base} images={images ? data.pages.length : 0}
@@ -184,5 +184,5 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
 export default function Republic() {
   return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika"
     uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
-    origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" lists />
+    origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" lists p5 />
 }

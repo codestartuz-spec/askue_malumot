@@ -5,9 +5,12 @@ import io
 import re
 from datetime import date
 
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from ..models import NationReport
+from ..db import get_db
+from ..deps import need
+from ..models import NationReport, User
 from ..services import filenames as FN
 from ..services import nation as N
 from .pdf_reports import Kind, Parsed, make_router
@@ -28,7 +31,10 @@ def _parse(rep: dict, filename: str) -> Parsed:
         end = date(int(m[3]), int(m[2]), int(m[1])) if m else None
     if not end:
         raise HTTPException(400, "PDF ichidan sana aniqlanmadi")
-    return Parsed(end, rep["start"], {"pages": rep["pages"]}, len(rep["pages"]))
+    payload = {"pages": rep["pages"]}
+    if rep.get("p5"):
+        payload["p5"] = rep["p5"]                 # «Umuman aloqaga chiqmagan» sahifasi (8-jadval)
+    return Parsed(end, rep["start"], payload, len(rep["pages"]))
 
 
 def _items(pages):
@@ -38,7 +44,20 @@ def _items(pages):
 
 def _render(pages, fmt, ad, bd, start):
     from ..services import reports as RP
-    blob = (RP.build_pdf if fmt == "pdf" else RP.build_xlsx)(_items(pages), SCOPE, FIRST)
+    from .republic import _p5_for
+    p5 = _p5_for(bd, ad, KIND)
+    extra = None
+    if p5:
+        from ..services import p5_report as P5
+        cur, base, bdate = p5
+        if fmt == "pdf":
+            def extra(c):                                   # 8-jadval: bitta yotiq sahifa
+                P5.draw_page(c, cur, base, SCOPE, bdate, start.isoformat() if start else None, bd.isoformat())
+                c.showPage()
+        else:
+            def extra(wb):
+                P5.add_sheet(wb, cur, base, SCOPE, bdate)
+    blob = (RP.build_pdf if fmt == "pdf" else RP.build_xlsx)(_items(pages), SCOPE, FIRST, extra=extra)
     return FN.file_name("fn_nation", fmt, bd, ad or start), blob
 
 
@@ -76,3 +95,17 @@ KIND = Kind(
     compare=lambda a, b, base, to: N.compare(a, b, base, to), view=lambda pages, ad, bd, start: {"pages": pages},
     render=_render, orig=_orig, images=_images)
 router = make_router(KIND)
+
+
+def upgrade_p5() -> int:
+    """Oldin yuklangan R-Dinamika PDF'laridan «umuman aloqaga chiqmagan» sahifasini o'qib qo'shadi (bir marta)."""
+    from .republic import upgrade_p5 as up
+    return up(KIND, lambda b: N.parse_report(b).get("p5"))
+
+
+@router.get("/p5")
+def p5(b: str | None = None, a: str | None = None, mode: str = "oy", _: User = Depends(need("nation.view")),
+       db: Session = Depends(get_db)):
+    """8-jadval (R-Dinamika): viloyatlar bo'yicha umuman aloqaga chiqmaganlar, muammoli TP, kunlik grafik."""
+    from .republic import p5_payload
+    return p5_payload(db, b, a, mode, kind=KIND)

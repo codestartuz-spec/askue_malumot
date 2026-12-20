@@ -97,14 +97,13 @@ const IC_PDF = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v
 const sgn = (d, txt) => (!isFinite(d) ? '' : (d >= 0 ? '▲ +' : '▼ ') + txt);
 
 export default class HomeDash extends React.Component {
-  constructor(props) { super(props); this.state = { hov: null, tab: 'q', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '', fs: false, pdf: null, p5: null }; this.cache = {}; this.starts = {}; this.seq = 0; }
+  constructor(props) { super(props); this.state = { hov: null, tab: 'q', want: { r: '', q: '' }, per: 'd7', sel: {}, armed: false, seen: {}, tp: {}, data: { r: null, q: null }, busy: false, err: '', fs: false, pdf: null }; this.cache = {}; this.starts = {}; this.seq = 0; }
   componentDidMount() {
     this.mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.onMq = () => this.setup();
     if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
     this.setup();
     this.load('q');
-    api.get('/rdash/p5').then((p5) => { if (!this.dead) this.setState({ p5 }); }).catch(() => {});   // v22b: umuman aloqaga chiqmagan (PDF 5-bet)
     this.onFs = () => { const on = !!fsEl(); this.setState({ fs: on }); if (!on && this.wrap) this.wrap.scrollTop = 0; };
     document.addEventListener('fullscreenchange', this.onFs); document.addEventListener('webkitfullscreenchange', this.onFs);
     this.onKey = (e) => {
@@ -205,21 +204,26 @@ export default class HomeDash extends React.Component {
       const nb = hv.length, mv = this.mini('hd' + n + '_' + col, nb, P, hv.map((x, i) => (i + 0.5) / nb * 100), () => [{ n: short(regionName), c, vals: hv, fmt: (x) => (isP ? pf(x) : nf(x)), dfmt: (x) => (x >= 0 ? '+' : '') + (isP ? x.toFixed(2) + '%' : nf(x)), dir }]);
       return { l, c, mv, v: isP ? pf(v * th) : nf(v * th), d: sgn(dd, (isP ? Math.abs(dd).toFixed(1) + '%' : nf(Math.abs(dd))) + ' · ' + P.lab), dc: dcol(dd, dir),
         bars: hv.map((x, i) => ({ enter: mv.zones[i].enter, op: mv.act < 0 || mv.act === i ? 1 : 0.4, sh: mv.act === i ? '0 0 12px ' + c : 'none', h: ((mx - mn ? 25 + 75 * (x - mn) / (mx - mn) : 60) * th).toFixed(0) + '%' })) }; };
-    const heads = [hd('Jami hisoblagichlar', '#60a5fa', 6, 0, false, 0), hd('48 soatda obxod olgan', '#22d3ee', 6, 1, false, 1), hd('Online konsentratorlar', '#34d399', 1, 2, false, 1), hd('Aloqadan chiqib ketgan', '#f87171', 2, 1, false, -1)];
-    // v22b: «Umuman aloqaga chiqmagan» (Dinamika PDF 5-beti) — faqat Qashqadaryo tabida, keng karta; sanalar 5-betli PDF'lar bo'yicha
-    const P5 = tb === 'q' && st.p5 && st.p5.cur ? st.p5 : null;
-    if (P5) {
-      const rn = reg < 0 ? '' : NM[reg], pts = (P5.hist || []).map((h) => ({ d: h.d, v: rn ? (h.t || {})[rn] : h.nc })).filter((x) => x.v != null).slice(-12);
-      if (pts.length) {
-        const vals = pts.map((x) => x.v), mx = maxF(vals), mn = minF(vals), nb = vals.length, cur = vals[nb - 1], dd = nb > 1 ? cur - vals[nb - 2] : NaN;
-        const mv = this.mini('hdp5', nb, P, vals.map((x, i) => (i + 0.5) / nb * 100), () => [{ n: short(regionName), c: '#f472b6', vals, fmt: nf, dfmt: (x) => (x >= 0 ? '+' : '') + nf(x), dir: -1 }]);
-        if (mv.on) mv.date = dmy(pts[mv.act].d);
-        const tot = P5.cur.chiqmagan || 0, share = rn ? (tot ? (cur / tot * 100).toFixed(2).replace('.', ',') + '% viloyatdan' : '') : (P5.cur.pct || '') + ' jami hisoblagichdan';
-        heads.push({ l: 'Umuman aloqaga chiqmagan · ' + share, c: '#f472b6', mv, wide: true, v: nf(cur * th),
-          d: sgn(dd, nf(Math.abs(dd)) + ' · ' + (nb > 1 ? dmy(pts[nb - 2].d).slice(0, 5) + ' ga nisbatan' : '')), dc: dcol(dd, -1),
-          bars: vals.map((x, i) => ({ enter: mv.zones[i].enter, op: mv.act < 0 || mv.act === i ? 1 : 0.4, sh: mv.act === i ? '0 0 12px #f472b6' : 'none', h: ((mx - mn ? 25 + 75 * (x - mn) / (mx - mn) : 60) * th).toFixed(0) + '%' })) });
-      }
-    }
+    const heads = [hd('Online konsentratorlar', '#34d399', 1, 2, false, 1), hd('Aloqadan chiqib ketgan (7 kundan ortiq)', '#f87171', 2, 1, false, -1),
+      hd('Tarmoqdan uzilgan', '#fbbf24', 3, 1, false, -1), hd('Muammoli transformatorlar', '#a78bfa', 4, 5, false, -1)];
+    // v23: «Jami hisoblagichlar» bloki — Jami = 48 soatda aloqaga chiqqanlar + aloqaga chiqmay qolganlar + umuman aloqaga
+    // chiqmagan (PDF 5-beti) + Billingda otkl. (2-jadval). Aloqaga chiqmay qolganlar = Jami − 48 soat − umuman − otkl.
+    const UMS = (DS.um && DS.um.reg) || [], umAt = (s) => { const x = UMS[D - 1 - s]; return x == null ? NaN : +x; };
+    const z = (x) => (isFinite(x) ? x : 0);
+    const JB = (s, A) => { const J = A[6][0], H = A[6][1], O = A[2][9], U = umAt(s); return { jami: J, h48: H, um: U, otkl: O, qol: J - z(H) - z(U) - z(O) }; };
+    const jb0 = JB(0, A0), jb1 = JB(D - 1, A1), JT = jb0.jami || 1;
+    const JP = [['h48', '48 soatda aloqaga chiqqanlar', '#3b82f6', 1], ['qol', 'Aloqaga chiqmay qolganlar', '#f59e0b', -1], ['um', 'Umuman aloqaga chiqmagan', '#ec4899', -1], ['otkl', 'Billingda otkl.', '#94a3b8', -1]];
+    const segA = JP.map(([k]) => Math.max(z(jb0[k]), 0) / JT * 360), small = segA.filter((x) => x < 12).length, bigSum = segA.filter((x) => x >= 12).reduce((q, x) => q + x, 0) || 1;
+    let a0 = 0;
+    const arcs = JP.map(([k, l, c], i) => { const w = segA[i] < 12 ? 12 : segA[i] / bigSum * (360 - small * 12), st = a0; a0 += w;
+      const pt = (deg) => [50 + 40 * Math.sin(deg * Math.PI / 180), 50 - 40 * Math.cos(deg * Math.PI / 180)], s0 = pt(st + 1.2), s1 = pt(st + w - 1.2);
+      return { c, l, d: 'M' + s0[0].toFixed(2) + ' ' + s0[1].toFixed(2) + ' A40 40 0 ' + (w - 2.4 > 180 ? 1 : 0) + ' 1 ' + s1[0].toFixed(2) + ' ' + s1[1].toFixed(2) }; });
+    const jrow = (l, c, k, dir, tot) => { const v = jb0[k], v1 = jb1[k], dd = v - v1;
+      return { l, c, tot, v: isFinite(v) ? nf(v * th) : 'ma\'lumot yo\'q', pct: isFinite(v) ? (tot ? '100%' : (v / JT * 100).toFixed(v / JT < 0.01 ? 2 : 1).replace('.', ',') + '%') : '',
+        d: isFinite(dd) && dd ? sgn(dd, nf(Math.abs(dd))) : '', dc: dcol(dd, dir) }; };
+    const jbx = { arcs, title: regionName, rows: [jrow('Jami hisoblagichlar', 'transparent', 'jami', 0, true)].concat(JP.map(([k, l, c, dir]) => jrow(l, c, k, dir))),
+      fx: nf(jb0.jami) + ' − ' + nf(jb0.h48) + ' − ' + (isFinite(jb0.um) ? nf(jb0.um) : '0') + ' − ' + nf(z(jb0.otkl)) + ' = ', fq: nf(jb0.qol),
+      noum: !isFinite(jb0.um) };
 
     const tr = this.T('rings');
     const rings = SEC.map((q) => { const v = this.keyv(q, A0), v1 = this.keyv(q, A1), dd = v - v1;
@@ -305,7 +309,7 @@ export default class HomeDash extends React.Component {
       regionOpts: [{ v: 'Jami', l: TB.jami }].concat(NM.map((nm, i) => ({ v: nm, l: nm + (i === MINE ? ' ★' : '') }))),
       onRegion: (e) => this.pickRegionName(e.target.value),
       pers: PERS.map((p) => ({ l: p.l, cls: p.id === st.per ? 'hd-btn on' : 'hd-btn', pick: () => { if (p.id !== st.per) this.setState({ per: p.id }, () => this.load(tb)); } })),
-      hero, hc, heads, rings, ringsCls: this.rvCls('rings'), worse, better, alertsCls: this.rvCls('alerts'), heat, heatCls: this.rvCls('heat'), secs, flow, fstats, flowCls: this.rvCls('flow')
+      hero, hc, heads, jbx, rings, ringsCls: this.rvCls('rings'), worse, better, alertsCls: this.rvCls('alerts'), heat, heatCls: this.rvCls('heat'), secs, flow, fstats, flowCls: this.rvCls('flow')
     };
   }
   toggleFs() {
@@ -485,49 +489,35 @@ export default class HomeDash extends React.Component {
             <section data-rv="hero" className={`hd-hero ${v.hero.cls}`} aria-label="Umumiy holat" style={{ position: "relative", overflow: "hidden", borderRadius: "24px", padding: "22px", background: "linear-gradient(135deg, rgba(37,40,120,.55), rgba(29,20,80,.55) 55%, rgba(60,20,90,.45))", border: "1px solid rgba(165,180,252,.28)", boxShadow: "0 30px 80px rgba(20,10,60,.5), inset 0 1px 0 rgba(255,255,255,.08)", display: "flex", flexWrap: "wrap", gap: "20px" }}>
               <div aria-hidden="true" className="hd-flow" style={{ position: "absolute", left: "0", right: "0", bottom: "0", height: "3px" }}>
               </div>
-              <div className="hd-hring" style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px", minWidth: "0" }}>
-                <span style={{ fontSize: "12px", letterSpacing: ".1em", textTransform: "uppercase", color: "#a9b0e8", fontWeight: "700" }}>
-                  {"48 soat ichida obxod"}
-                </span>
-                <div className="hd-float" style={{ position: "relative", width: "200px", height: "200px" }}>
-                  <svg role="img" aria-label="48 soat ichida obxod ulushi" width="200" height="200" viewBox="0 0 100 100">
-                    <defs>
-                      <linearGradient id="hg" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stopColor="#22d3ee" />
-                        <stop offset=".5" stopColor="#818cf8" />
-                        <stop offset="1" stopColor="#f472b6" />
-                      </linearGradient>
-                    </defs>
+              <div className="hd-hring hd-jb">
+                <span className="hd-jb-t">{"Jami hisoblagichlar"}<b>{v.jbx.title}</b></span>
+                <div className="hd-float hd-jb-ring">
+                  <svg role="img" aria-label="Jami hisoblagichlar tarkibi" viewBox="0 0 100 100">
                     <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(165,180,252,.12)" strokeWidth="1" strokeDasharray="2 3" />
-                    <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(99,102,241,.18)" strokeWidth="8" />
-                    <circle className="hd-glow" cx="50" cy="50" r="40" fill="none" stroke="url(#hg)" strokeWidth="9" strokeLinecap="round" strokeDasharray={v.hero.dash} transform="rotate(-90 50 50)" opacity=".35" style={{ filter: "blur(4px)" }} />
-                    <circle cx="50" cy="50" r="40" fill="none" stroke="url(#hg)" strokeWidth="8" strokeLinecap="round" strokeDasharray={v.hero.dash} transform="rotate(-90 50 50)" />
+                    <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(99,102,241,.14)" strokeWidth="9" />
+                    {v.jbx.arcs.map((g, g_i) => (<path key={g_i} d={g.d} fill="none" stroke={g.c} strokeWidth="9" style={{ filter: `drop-shadow(0 0 3px ${g.c})` }}><title>{g.l}</title></path>))}
                   </svg>
-                  <div style={{ position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                    <span style={{ font: "700 40px/1 var(--hd-num)", color: "#fff", textShadow: "0 0 24px rgba(167,139,250,.7)" }}>
-                      {v.hero.score}
-                    </span>
-                    <span style={{ fontSize: "12.5px", fontWeight: "700", color: v.hero.gc, marginTop: "4px" }}>
-                      {v.hero.grade}
-                    </span>
+                  <div className="hd-jb-c">
+                    <span className="hd-jb-sc">{v.hero.score}</span>
+                    <span className="hd-jb-sl">{"48 soatda aloqaga chiqqan"}</span>
+                    <span style={{ color: v.hero.dc }} className="hd-jb-sd">{v.hero.delta}</span>
                   </div>
                 </div>
-                <span style={{ font: "600 18px/1.2 var(--hd-num)", color: "#fff", textAlign: "center" }}>
-                  {v.regionName}
-                </span>
-                <span style={{ fontSize: "13px", color: "#c7cbff" }}>
-                  {"Obxod olgan: "}
-                  <b style={{ color: "#fff" }}>
-                    {v.hero.cnt}
-                  </b>
-                </span>
-                <span style={{ fontSize: "12.5px", fontWeight: "700", color: v.hero.dc }}>
-                  {v.hero.delta}
-                </span>
-                <span style={{ fontSize: "12px", color: "#a9b0e8" }}>
-                  {v.hero.rank}
-                </span>
+                <div className="hd-jb-rows">
+                  {v.jbx.rows.map((r, r_i) => (<div key={r_i} className={r.tot ? 'hd-jb-r tot' : 'hd-jb-r'}>
+                    <i style={r.tot ? undefined : { background: r.c, boxShadow: `0 0 8px ${r.c}` }} />
+                    <span className="hd-jb-l">{r.l}</span>
+                    <b>{r.v}</b>
+                    <span className="hd-jb-p">{r.pct}{r.d && <em style={{ color: r.dc }}>{r.d}</em>}</span>
+                  </div>))}
+                </div>
+                <div className="hd-jb-fx">
+                  {"Aloqaga chiqmay qolganlar = Jami − 48 soatda aloqaga chiqqanlar − Umuman aloqaga chiqmagan − Billingda otkl."}
+                  <span>{v.jbx.fx}<b>{v.jbx.fq}</b></span>
+                  {v.jbx.noum && <span className="hd-jb-w">{"Bu sanadagi PDF'da 5-bet (umuman aloqaga chiqmaganlar) topilmadi — 0 deb olindi."}</span>}
+                </div>
               </div>
+              <div className="hd-hright">
               <div className="hd-hchart" style={{ flex: "2 1 480px", minWidth: "0", padding: "16px", borderRadius: "18px", background: "rgba(10,10,40,.45)", border: "1px solid rgba(129,140,248,.18)" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "8px", alignItems: "baseline" }}>
                   <div>
@@ -692,6 +682,7 @@ export default class HomeDash extends React.Component {
                     </span>
                   </div>
                 </React.Fragment>))}
+              </div>
               </div>
             </section>
             <section data-rv="rings" className={v.ringsCls} aria-label="Jadvallar bo'yicha asosiy ko'rsatkichlar" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "10px" }}>

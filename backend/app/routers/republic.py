@@ -59,15 +59,40 @@ def _render(pages, fmt, ad, bd, start):
     return FN.file_name("fn_republic", fmt, bd, ad or start), blob
 
 
-def _p5_for(bd, ad):
+def _p5_for(bd, ad, kind=None):
     """Yuklab olish uchun 8-jadval: (joriy p5, solishtirish p5, solishtirish sanasi) yoki None."""
+    kind = kind or KIND
     with SessionLocal() as db:
-        reps = KIND.dates(db)
+        reps = kind.dates(db)
         bb = next((r for r in reps if r.end_date == bd), None)
         if not bb or not (bb.data or {}).get("p5"):
             return None
         base = _p5_base(reps, bb, ad.isoformat() if ad else None, "kun" if ad else "oy")
-        return bb.data["p5"], (base.data["p5"] if base else None), (base.end_date.isoformat() if base else None)
+        return p5_with_pie(bb), (p5_with_pie(base) if base else None), (base.end_date.isoformat() if base else None)
+
+
+def pie_of(data: dict | None) -> dict | None:
+    """8-jadval doirasi (Bosh sahifadagidek): Jami va 48 soatda aloqaga chiqqanlar (48 soat sahifasi), Billingda
+    otkl. (2-jadval oxirgi ustuni), umuman aloqaga chiqmagan (5-bet). Aloqaga chiqmay qolganlar = Jami − 48 soatda
+    chiqqanlar − umuman − otkl."""
+    d = data or {}
+    pg = {p.get("n"): p.get("cells") or [] for p in d.get("pages", [])}
+    p6, p2 = pg.get(6) or [], pg.get(2) or []
+    jami = p6[0].get("v") if len(p6) > 1 else None
+    h48 = p6[1].get("v") if len(p6) > 1 else None
+    otkl = p2[9].get("v") if len(p2) > 9 else None
+    um = (d.get("p5") or {}).get("chiqmagan")
+    if not jami or h48 is None:
+        return None
+    return {"jami": jami, "h48": h48, "um": um, "otkl": otkl, "qol": jami - h48 - (um or 0) - (otkl or 0)}
+
+
+def p5_with_pie(rep) -> dict:
+    p5 = dict((rep.data or {}).get("p5") or {})
+    pie = pie_of(rep.data)
+    if pie:
+        p5["pie"] = pie
+    return p5
 
 
 def _orig(bd, start, saved):
@@ -105,12 +130,14 @@ def upgrade_stored() -> int:
     return n
 
 
-def upgrade_p5() -> int:
+def upgrade_p5(kind=None, parse=None) -> int:
     """Oldin yuklangan PDF'lardan 5-betni (8-jadval) o'qib qo'shadi — bir marta (keyin data["p5"] yoki "p5_none" bor)."""
+    kind = kind or KIND
+    parse = parse or R.parse_p5
     n = 0
-    folder = settings.data_dir / "republic"
+    folder = settings.data_dir / kind.key
     with SessionLocal() as db:
-        for r in KIND.dates(db):
+        for r in kind.dates(db):
             d = dict(r.data or {})
             if "p5" in d or d.get("p5_none"):
                 continue
@@ -118,7 +145,7 @@ def upgrade_p5() -> int:
             if not f.exists():
                 continue
             try:
-                p5 = R.parse_p5(f.read_bytes())
+                p5 = parse(f.read_bytes())
             except Exception:  # noqa: BLE001
                 p5 = None
             if p5:
@@ -143,8 +170,8 @@ def _p5_base(reps, bb, a: str | None, mode: str):
     return older[0] if older else None
 
 
-def p5_payload(db: Session, b: str | None, a: str | None, mode: str, hist_n: int = 0) -> dict:
-    reps = KIND.dates(db)                                      # yangi → eski
+def p5_payload(db: Session, b: str | None, a: str | None, mode: str, hist_n: int = 0, kind=None) -> dict:
+    reps = (kind or KIND).dates(db)                                      # yangi → eski
     bb = next((r for r in reps if r.end_date.isoformat() == b), None) if b else next(
         (r for r in reps if (r.data or {}).get("p5")), reps[0] if reps else None)
     if not bb:
@@ -157,7 +184,8 @@ def p5_payload(db: Session, b: str | None, a: str | None, mode: str, hist_n: int
     if hist_n:
         hist = hist[-hist_n:]
     return {"b": bb.end_date.isoformat(), "a": base.end_date.isoformat() if base else None,
-            "cur": (bb.data or {}).get("p5"), "base": (base.data or {}).get("p5") if base else None, "hist": hist}
+            "cur": p5_with_pie(bb) if (bb.data or {}).get("p5") else None,
+            "base": p5_with_pie(base) if base else None, "hist": hist}
 
 
 @router.get("/p5")

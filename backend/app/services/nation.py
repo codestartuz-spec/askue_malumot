@@ -6,10 +6,12 @@ Sahifalar: 1,2,3,4,6,7,9 (9-sahifa — Billing va CAS; Qashqadaryo jadvallari bi
 saqlanadi). 5-sahifa (diagramma) va 8-sahifa (SmartApp) o'tkazib yuboriladi."""
 import io
 import re
+from datetime import date
 
 import pdfplumber
 
 from . import republic as R
+from .districts import nk
 
 NUM = re.compile(r"^-?\d+$")
 PAGE_MAP = {1: 1, 2: 2, 3: 3, 4: 4, 6: 6, 7: 7, 9: 8}     # PDF sahifa → ichki (Qashqadaryo jadvallari) raqami
@@ -169,7 +171,99 @@ def parse_report(data: bytes) -> dict:
                  for i, c in enumerate(p["cells"])]
         out.append({"n": p["n"], "title": R.TITLES.get(p["n"], p["title"]), "cells": cells, "rows": p["rows"]})
     r["pages"] = out
+    names = next((p["rows"] for p in out if p["n"] == 1), None) or (out[0]["rows"] if out else [])
+    try:
+        p5 = parse_p5(data, [x["name"] for x in names])
+    except Exception:  # noqa: BLE001
+        p5 = None
+    if p5:
+        r["p5"] = p5
     return r
+
+
+def _lab_match(t: str, names: list[str]) -> str | None:
+    """Gorizontal yorliq («Qashqadaryo» + keyingi qatorda «HETK») → viloyat nomi."""
+    k = nk(t)
+    exact = [n for n in names if nk(n) == k]
+    if exact:
+        return exact[0]
+    pre = [n for n in names if nk(n).startswith(k + " ")]
+    return pre[0] if len(pre) == 1 else None
+
+
+def parse_p5(data: bytes, names: list[str]) -> dict | None:
+    """R-Dinamika PDF'ining «umuman aloqaga chiqmagan» sahifasi (5-bet): viloyatlar bo'yicha aloqaga umuman
+    chiqmaganlar (ustunlar), muammoli transformatorlar (chiziq) va kunlik ustunli grafik. Doira va top-4 yo'q."""
+    import pypdfium2 as pdfium
+    if not names:
+        return None
+    try:
+        pdf = pdfium.PdfDocument(data)
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        for pi in range(len(pdf)):
+            page = pdf[pi]
+            full = page.get_textpage().get_text_range()
+            if "умуман" not in full or "чиқмаган ҳисоблагичлар сони" not in full or "Ҳисобот санаси" not in full:
+                continue
+            runs = R._runs(page)
+            m = re.search(r"Ҳисобот санаси:\s*(\d{2}\.\d{2}\.\d{4})", full)
+            rdate = R._d(m.group(1)) if m else None
+            labs = []
+            for r in runs:
+                if r["v"]:
+                    continue
+                nm = _lab_match(r["t"], names)
+                if nm:
+                    labs.append({**r, "name": nm})
+            if len(labs) < 20:
+                continue
+            ys = sorted({round(l["y1"]) for l in labs})
+            split = (ys[0] + ys[-1]) / 2
+            hi = [l for l in labs if l["y1"] > split]
+            lo = [l for l in labs if l["y1"] <= split]
+            if len(hi) < 10 or len(lo) < 10:
+                continue
+            nums = [r for r in runs if R._n(r["t"]) is not None]
+            hi_top, hi_bot = max(l["y1"] for l in hi), min(l["y0"] for l in hi) - 12
+            lo_top = max(l["y1"] for l in lo)
+
+            def pick(lab, cand):
+                c = R._cx(lab)
+                near = sorted((r for r in cand if abs(R._cx(r) - c) < 14), key=lambda r: abs(R._cx(r) - c))
+                return R._n(near[0]["t"]) if near else 0
+            ncv = [r for r in nums if r["v"] and r["y0"] > hi_top - 1]
+            muv = [r for r in nums if not r["v"] and lo_top < r["y0"] < hi_bot]
+            mu = {l["name"]: pick(l, muv) for l in lo}
+            regs = [{"name": l["name"], "nc": pick(l, ncv), "mu": mu.get(l["name"])} for l in sorted(hi, key=R._cx)]
+            pct_run = next((r for r in runs if re.fullmatch(r"[\d ]+\(\s*[\d,\.]+%\)", r["t"])), None)
+            chiqmagan = R._n(pct_run["t"].split("(")[0]) if pct_run else sum(x["nc"] or 0 for x in regs)
+            pct = pct_run["t"].split("(")[1].rstrip(")").strip() if pct_run else None
+            dates = [r for r in runs if not r["v"] and re.fullmatch(r"\d{1,2} [а-я]{3}", r["t"]) and r["t"][-3:] in R.MON]
+            days = []
+            if dates:
+                dy = max(r["y1"] for r in dates)
+                ceil = min(l["y0"] for l in lo)
+                vals = [r for r in nums if r["v"] and dy < r["y0"] < ceil]
+                sd = sorted(dates, key=R._cx)
+                step = min((b["x0"] - a["x0"] for a, b in zip(sd, sd[1:])), default=40)
+                for dr in sd:
+                    c = R._cx(dr)
+                    dd, mm = int(dr["t"].split()[0]), R.MON[dr["t"][-3:]]
+                    yy = rdate.year if rdate else date.today().year
+                    if rdate and mm > rdate.month:
+                        yy -= 1
+                    near = [r for r in vals if abs(R._cx(r) - c) < step / 2]
+                    lv = [r for r in near if R._cx(r) < c]
+                    rv = [r for r in near if R._cx(r) >= c]
+                    days.append({"d": date(yy, mm, dd).isoformat(),
+                                 "long": R._n(lv[0]["t"]) if lv else None, "off": R._n(rv[0]["t"]) if rv else None})
+            return {"page": pi + 1, "date": rdate.isoformat() if rdate else None, "total": None, "chiqqan": None,
+                    "chiqmagan": chiqmagan, "pct": pct, "tumans": regs, "tops": [], "days": days, "unit": "viloyat"}
+    finally:
+        pdf.close()
+    return None
 
 
 def compare(a: dict | None, b: dict, base_iso: str, to_iso: str) -> list[dict]:

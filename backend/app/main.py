@@ -18,6 +18,10 @@ def _safe_p5() -> None:
         republic.upgrade_p5()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        nation.upgrade_p5()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @asynccontextmanager

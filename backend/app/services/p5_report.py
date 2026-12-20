@@ -40,7 +40,7 @@ def _nice(mx: float, parts: int = 4) -> float:
     """Shkala yuqori chegarasi: «chiroyli» qadam × parts (qadam 1/2/2.5/5 × 10^n)."""
     raw = (mx or 1) / parts
     st = 10 ** math.floor(math.log10(raw))
-    for k in (1, 2, 2.5, 5, 10):
+    for k in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
         if k * st >= raw:
             return k * st * parts
     return mx
@@ -71,8 +71,65 @@ def _grid(c, x0, x1, y0, y1, mx, parts=4, fmt=_n):
         _txt(c, x0 - 3, y - 2.5, fmt(mx * k / parts), size=6.5, col=MUT, anchor="r")
 
 
+PINK = colors.HexColor("#E0457B")
+GRAY = colors.HexColor("#A5A5A5")
+
+
+def _pie2(c, pie, bpie, x, y):
+    """Bosh sahifadagidek doira: 48 soatda aloqaga chiqqanlar (ko'k) va ustunda qolgan uchtasi — aloqaga chiqmay
+    qolganlar, umuman aloqaga chiqmagan, Billingda otkl."""
+    J = pie.get("jami") or 1
+    parts = [(pie.get("qol") or 0, ORANGE, "qol", colors.white), (pie.get("um") or 0, PINK, "um", colors.white),
+             (pie.get("otkl") or 0, GRAY, "otkl", colors.white)]
+    rest = sum(max(v, 0) for v, *_ in parts) or 1
+    r = 52
+    ang = max(rest / J * 360, 4)
+    c.setStrokeColor(colors.white)
+    c.setLineWidth(1)
+    c.setFillColor(BLUE)
+    c.wedge(x - r, y - r, x + r, y + r, ang / 2, 360 - ang, stroke=1, fill=1)
+    c.setFillColor(ORANGE)
+    c.wedge(x - r + 5, y - r, x + r + 5, y + r, -ang / 2, ang, stroke=1, fill=1)
+    bx, bw, by, bh = x + 100, 44, y - 58, 112
+    a1, a2 = math.radians(ang / 2), math.radians(-ang / 2)
+    c.setStrokeColor(colors.HexColor("#A6A6A6"))
+    c.setLineWidth(0.6)
+    c.line(x + 5 + r * math.cos(a1), y + r * math.sin(a1), bx, by + bh)
+    c.line(x + 5 + r * math.cos(a2), y + r * math.sin(a2), bx, by)
+    top = by + bh
+    for v, col, k, tc in parts:
+        h = bh * max(v, 0) / rest
+        c.setFillColor(col)
+        c.setStrokeColor(colors.white)
+        c.rect(bx, top - h, bw, h, stroke=1, fill=1)
+        if h >= 9:
+            _txt(c, bx + bw / 2, top - h / 2 - 3, _n(v), "CA-B", 9.5 if h >= 16 else 7.5, tc, "c")
+        if bpie and bpie.get(k) is not None:
+            dv = v - bpie[k]
+            if dv:
+                _txt(c, bx + bw + 4, top - h / 2 - 3, _d(dv), "CA-B", 7, _dcol(dv, True))
+        top -= h
+    _txt(c, bx + bw / 2, by + bh + 16, _n(J), "CA-B", 14, colors.HexColor("#1F6FE5"), "c")
+    _txt(c, x + r + 12, y - 4, f"{rest / J * 100:.1f}%".replace(".", ","), "CA-B", 13, RED)
+    _txt(c, x - 10, y - 30, _n(pie.get("h48")), "CA-B", 11, colors.HexColor("#14305E"), "c")
+    if bpie:
+        for xx, yy, v, bad in ((bx + bw / 2, by + bh + 4, J - (bpie.get("jami") or 0), False),
+                               (x - 10, y - 42, (pie.get("h48") or 0) - (bpie.get("h48") or 0), False)):
+            if v:
+                _txt(c, xx, yy, _d(v), "CA-B", 8, _dcol(v, bad), "c")
+    ly = y - r - 18
+    for i, (col, lab) in enumerate(((BLUE, "48 soatda aloqaga chiqqanlar"), (ORANGE, "Aloqaga chiqmay qolganlar"),
+                                    (PINK, "Umuman aloqaga chiqmagan"), (GRAY, "Billingda otkl."))):
+        lx, yy = x - 62 + (i % 2) * 118, ly - (i // 2) * 11
+        c.setFillColor(col)
+        c.rect(lx, yy, 7, 7, stroke=0, fill=1)
+        _txt(c, lx + 10, yy, lab, size=7, col=MUT)
+
+
 def _pie(c, cur, base, x, y):
     """Doira markazi (x, y)."""
+    if cur.get("pie"):
+        return _pie2(c, cur["pie"], (base or {}).get("pie"), x, y)
     ch, nc = cur.get("chiqqan") or 0, cur.get("chiqmagan") or 0
     allv = (ch + nc) or 1
     r = 52
@@ -136,7 +193,7 @@ def _bars(c, rows, bm, x0, x1, y0, y1):
 
 def _line(c, rows, bm, x0, x1, y0, y1):
     vals = [t.get("mu") or 0 for t in rows]
-    mx = _nice(max(vals + [1]) * 1.1, 5)
+    mx = _nice(max(vals + [1]) * 1.3, 5)
     _grid(c, x0, x1, y0, y1, mx, 5)
     gw = (x1 - x0) / len(rows)
     pts = [(x0 + gw * i + gw / 2, y0 + (y1 - y0) * v / mx) for i, v in enumerate(vals)]
@@ -153,8 +210,8 @@ def _line(c, rows, bm, x0, x1, y0, y1):
         c.circle(px, py, 2, stroke=1, fill=1)
         _txt(c, px, py + 5, _n(v), "CA-B", 8.5, colors.black, "c")
         dv = (v - bm[t["name"]]) if t["name"] in bm and bm[t["name"]] is not None else None
-        if dv:
-            _txt(c, px, py - 10, _d(dv), "CA-B", 6.5, _dcol(dv), "c")
+        if dv:                                        # qiymat ustida — pastdagi nomlar bilan to'qnashmasin
+            _txt(c, px, py + 15, _d(dv), "CA-B", 6.5, _dcol(dv), "c")
         _txt(c, px + 2.5, y0 - 4, t["name"], "CA", 6.5, MUT, "r", rot=90)
 
 
@@ -232,12 +289,13 @@ def draw_page(c, cur: dict, base: dict | None, scope: str, base_date: str | None
     mm = {t["name"]: t.get("mu") for t in (base or {}).get("tumans", [])}
     _txt(c, 330, 552, "Aloqaga chiqmagan hisoblagichlar soni", "CA-B", 10.5, MUT)
     _txt(c, W - 40, 552, f"{_n(cur.get('chiqmagan'))} ({cur.get('pct') or ''})", "CA-B", 13, RED, "r")
+    tops = cur.get("tops") or []
+    lx = 335 if tops else 62                                        # top-4 yo'q (R-Dinamika) — chiziq to'liq kenglikda
     if rows:
         _bars(c, rows, bm, 335, W - 40, 446, 540)
-        _txt(c, 330, 366, "Muammoli transformatorlar", "CA-B", 10.5, MUT)
+        _txt(c, lx - 5, 366, "Muammoli transformatorlar", "CA-B", 10.5, MUT)
         _txt(c, W - 40, 366, _n(sum(t.get("mu") or 0 for t in rows)), "CA-B", 11, colors.black, "r")
-        _line(c, rows, mm, 335, W - 40, 262, 348)
-    tops = cur.get("tops") or []
+        _line(c, rows, mm, lx, W - 40, 262, 348)
     for k, t in enumerate(tops[:2]):
         _top(c, t, 40, 372 - k * 84, 235)
     days = cur.get("days") or []
@@ -260,16 +318,24 @@ def add_sheet(wb, cur: dict, base: dict | None, scope: str, base_date: str | Non
     up, dn = F(border=1, font_color="#E00000", bold=True), F(border=1, font_color="#1D4ED8", bold=True)
     ws.write(0, 0, f"{scope}dagi jami hisoblagichlar va umuman aloqaga chiqmagan hisoblagichlar", F(bold=True, font_size=14))
     ws.write(1, 0, f"Hisobot sanasi: {dmy(cur.get('date'))}" + (f" · ↑↓ — {dmy(base_date)} holatiga nisbatan" if base_date else ""), F(italic=True, font_color="#59667A"))
-    kp = [("Jami hisoblagichlar", cur.get("total"), (base or {}).get("total")), ("Aloqaga chiqqan", cur.get("chiqqan"), (base or {}).get("chiqqan")),
-          ("Umuman aloqaga chiqmagan", cur.get("chiqmagan"), (base or {}).get("chiqmagan"))]
+    pie, bpie = cur.get("pie"), (base or {}).get("pie") or {}
+    if pie:
+        kp = [(l, pie.get(k), bpie.get(k)) for l, k in (("Jami hisoblagichlar", "jami"), ("48 soatda aloqaga chiqqanlar", "h48"),
+              ("Aloqaga chiqmay qolganlar", "qol"), ("Umuman aloqaga chiqmagan", "um"), ("Billingda otkl.", "otkl"))]
+    else:
+        kp = [("Jami hisoblagichlar", cur.get("total"), (base or {}).get("total")), ("Aloqaga chiqqan", cur.get("chiqqan"), (base or {}).get("chiqqan")),
+              ("Umuman aloqaga chiqmagan", cur.get("chiqmagan"), (base or {}).get("chiqmagan"))]
     for i, (l, v, bv) in enumerate(kp):
         ws.write(3 + i, 0, l, b)
         ws.write_number(3 + i, 1, v or 0, nb)
         d = (v or 0) - bv if bv is not None else None
         ws.write(3 + i, 2, _d(d) if d else "", (up if (d or 0) > 0 else dn))
-    ws.write(5, 3, cur.get("pct") or "", F(bold=True, font_color="#E00000"))
-    r0 = 8
-    for j, t in enumerate(["Tuman nomi", "Umuman aloqaga chiqmagan", "↑↓", "Ulushi", "Muammoli transformatorlar", "↑↓"]):
+    if not pie:
+        ws.write(5, 3, cur.get("pct") or "", F(bold=True, font_color="#E00000"))
+    else:
+        ws.write(3 + len(kp), 0, "Aloqaga chiqmay qolganlar = Jami − 48 soatda aloqaga chiqqanlar − Umuman aloqaga chiqmagan − Billingda otkl.", F(italic=True, font_color="#59667A"))
+    r0 = 4 + len(kp) + 2
+    for j, t in enumerate(["Viloyat nomi" if cur.get("unit") == "viloyat" else "Tuman nomi", "Umuman aloqaga chiqmagan", "↑↓", "Ulushi", "Muammoli transformatorlar", "↑↓"]):
         ws.write(r0, j, t, h)
     rows = cur.get("tumans") or []
     bm = {t["name"]: t for t in (base or {}).get("tumans", [])}

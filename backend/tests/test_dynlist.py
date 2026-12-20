@@ -182,3 +182,42 @@ def test_p5_endpoints(client, admin, make_user):
     h = client.get("/api/rdash/p5", headers=hu)
     assert h.status_code == 200 and h.json()["cur"]["chiqmagan"] is not None
     assert client.get("/api/republic/p5", headers=hu).status_code == 403
+
+
+def test_p5_pie_and_downloads(client, admin):
+    """v23: 8-jadval doirasi — Jami = 48 soatda chiqqanlar + chiqmay qolganlar + umuman + otkl.; PDF/Excel'da sahifa."""
+    for f in ("republic_2026-11-20.pdf", "republic_2026-11-23.pdf"):
+        client.post("/api/republic/upload", files={"file": (f, (FIX / f).read_bytes(), "application/pdf")}, headers=admin)
+    pie = client.get("/api/republic/p5?b=2026-11-23&mode=kun", headers=admin).json()["cur"]["pie"]
+    assert pie["jami"] == pie["h48"] + pie["qol"] + pie["um"] + pie["otkl"] and pie["um"] == 8078
+    pdf = client.get("/api/republic/download?fmt=pdf&b=2026-11-23&a=2026-11-20", headers=admin)
+    assert pdf.status_code == 200
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument(pdf.content)
+    assert tuple(round(x) for x in doc[len(doc) - 1].get_size()) == (792, 612)          # oxirgi sahifa — 8-jadval (yotiq)
+    xl = client.get("/api/republic/download?fmt=xlsx&b=2026-11-23&a=2026-11-20", headers=admin)
+    assert xl.status_code == 200
+    import io
+    import openpyxl
+    assert "8-jadval (5-bet)" in openpyxl.load_workbook(io.BytesIO(xl.content)).sheetnames
+
+
+def test_nation_p5(client, admin, make_user):
+    """R-Dinamika «umuman aloqaga chiqmagan» sahifasi: 14 viloyat, yig'indilar va 8-jadval endpoint."""
+    from app.services import nation as N
+    data = (FIX / "nation_2026-11-27.pdf").read_bytes()
+    rep = N.parse_report(data)
+    p = rep["p5"]
+    pages = {x["n"]: x for x in rep["pages"]}
+    assert p["chiqmagan"] == 59077 and len(p["tumans"]) == 14 and sum(t["nc"] for t in p["tumans"]) == 59077
+    assert sum(t["mu"] for t in p["tumans"]) == pages[4]["cells"][5]["v"] and p["days"][-1]["d"] == "2026-11-27"
+    for f in ("nation_2026-11-26.pdf", "nation_2026-11-27.pdf"):
+        r = client.post("/api/nation/upload", files={"file": (f, (FIX / f).read_bytes(), "application/pdf")}, headers=admin)
+        assert r.status_code == 200, r.text
+    r = client.get("/api/nation/p5?b=2026-11-27&mode=kun", headers=admin).json()
+    assert r["a"] == "2026-11-26" and r["cur"]["pie"]["um"] == 59077 and r["cur"]["pie"]["otkl"] == pages[2]["cells"][9]["v"]
+    _, hu = make_user([])
+    assert client.get("/api/nation/p5", headers=hu).status_code == 403
+    h = client.get("/api/rdash/home?kind=nation", headers=hu).json()
+    assert h["um"]["jam"][-1] == 59077
+    assert client.get("/api/nation/download?fmt=xlsx&b=2026-11-27", headers=admin).status_code == 200
