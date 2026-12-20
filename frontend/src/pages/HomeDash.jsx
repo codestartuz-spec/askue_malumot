@@ -1,12 +1,11 @@
 import React from 'react'
-import { api, qs } from '../api'
-import { buildSlides } from './homeSlides'
+import { api, qs, download } from '../api'
 
 // Bosh sahifa dashboardi (v21): R-Dinamika (viloyatlar) va Qashqadaryo Dinamika (tumanlar) PDF'lari bo'yicha
 // 7 jadval va 72 ko'rsatkich. Tizimga kirgan har bir foydalanuvchi ko'radi (GET /api/rdash/home).
 // Bloklar ekranga kirganda paydo bo'ladi (IntersectionObserver), raqamlar sanaladi, grafiklar chiziladi;
 // grafik nuqtalari ustiga sichqoncha borganda shu sanadagi qiymatlar chiqadi.
-// v21d: pastki o'ng burchakda to'liq ekran tugmasi (monitorga qo'yish uchun, F tugmasi ham) va «PDF slaydlar» yuklab olish.
+// v21d: pastki o'ng burchakda to'liq ekran tugmasi (monitorga qo'yish uchun, F tugmasi ham) va «PPTX slayd» yuklab olish (v24: bir betli PowerPoint, serverda).
 
 const IC = {
   radio: 'M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
@@ -316,40 +315,19 @@ export default class HomeDash extends React.Component {
     const el = this.wrap, go = el.requestFullscreen || el.webkitRequestFullscreen;
     try { const r = go.call(el); if (r && r.catch) r.catch(() => {}); } catch { /* brauzer ruxsat bermadi */ }
   }
-  async exportPdf() {
-    if (this.state.pdf || !this.wrap) return;
-    const st = this.state, TB = TABS[st.tab], d = st.data[st.tab], P = PERS.find((p) => p.id === st.per) || PERS[0];
-    const was = st.armed;
-    cancelAnimationFrame(this.raf); this.starts = {};
-    await new Promise((r) => this.setState({ pdf: { i: 0, n: 0 }, hov: null, armed: false }, r));        // barcha bloklar to'liq ko'rinsin
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 400))));
-    const ids = [];
+  // v24: bir betli tahrirlanadigan PPTX (1-slayd qora, 2-slayd oq) — serverda yasaladi (GET /api/rdash/pptx).
+  async exportPptx() {
+    if (this.state.pdf) return;
+    const st = this.state, TB = TABS[st.tab], d = st.data[st.tab];
+    this.setState({ pdf: { i: 0, n: 0 }, err: null });
     try {
-      const root = this.wrap.querySelector('.hd-root'), q = (id) => root.querySelector(`[data-rv="${id}"]`), lab = (el, x) => (el && el.getAttribute('aria-label')) || x;
-      root.querySelectorAll('[data-rv]').forEach((el) => ids.push(el.getAttribute('data-rv')));
-      const secs = Array.from(root.querySelectorAll('[data-rv^="t"]')).map((el) => ({ title: (el.querySelector('span') && /-jadval/.test(el.querySelector('span').textContent) ? el.querySelector('span').textContent.split('·')[0].trim() + ' · ' : '') + lab(el, ''), els: [el], wide: true }));
-      const slides = [
-        { title: 'Umumiy holat', els: [q('hero')] },
-        { title: "Asosiy ko'rsatkichlar va o'zgarishlar", els: [q('rings'), q('alerts')] },
-        ...secs,
-        { title: TB.heatTitle, els: [q('heat')] },
-      ].filter((s) => s.els.some(Boolean));
-      const now = new Date(), two = (x) => String(x).padStart(2, '0');
-      const made = `${two(now.getDate())}.${two(now.getMonth() + 1)}.${now.getFullYear()} ${two(now.getHours())}:${two(now.getMinutes())}`;
-      const region = st.want[st.tab] || TB.jami;
-      const meta = { title: 'Dinamika dashboardi', sub: TB.l, region, period: P.l, last: dmy(d && d.last_date), made, stamp: 'Ma\'lumot: ' + dmy(d && d.last_date) };
-      const pdf = await buildSlides(slides, meta, (i, n) => { if (!this.dead) this.setState({ pdf: { i, n } }); }, this.wrap);
-      const name = `Dashboard_${TB.l}_${region}_${(d && d.last_date ? d.last_date.slice(0, 10) : now.toISOString().slice(0, 10))}.pdf`.replace(/[\\/:*?"<>|()\s]+/g, '_').replace(/_+/g, '_');
-      pdf.save(name);
-      api.post('/audit/download', { name, path: '/' }).catch(() => {});
+      const region = st.want[st.tab] || '';
+      const name = `Dashboard_${TB.l}_${region || TB.jami}_${(d && d.last_date) || ''}.pptx`.replace(/[\\/:*?"<>|()\s]+/g, '_').replace(/_+/g, '_');
+      await download(`/rdash/pptx${qs({ kind: KIND[st.tab], per: st.per, region })}`, name);
     } catch (e) {
-      if (!this.dead) this.setState({ err: "PDF tayyorlab bo'lmadi: " + ((e && e.message) || 'xatolik') });
+      if (!this.dead) this.setState({ err: "PPTX tayyorlab bo'lmadi: " + ((e && e.message) || 'xatolik') });
     } finally {
-      if (this.wrap) delete this.wrap.dataset.wide;
-      if (!this.dead) {
-        const seen = {}, tp = {}; ids.forEach((id) => { seen[id] = true; tp[id] = 1; });
-        this.setState((s) => ({ pdf: null, armed: was, seen: was ? Object.assign({}, s.seen, seen) : s.seen, tp: was ? Object.assign({}, s.tp, tp) : s.tp }), () => setTimeout(() => this.observe(), 30));
-      }
+      if (!this.dead) this.setState({ pdf: null });
     }
   }
   pickTab(k) {
@@ -416,9 +394,8 @@ export default class HomeDash extends React.Component {
         {FS_OK() && <button type="button" className={st.fs ? 'hd-fs on' : 'hd-fs'} onClick={() => this.toggleFs()} aria-label={st.fs ? "To'liq ekrandan chiqish" : "To'liq ekran"} data-tip={st.fs ? 'Kichiklashtirish (Esc)' : "To'liq ekran (F)"}>
           <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={st.fs ? IC_MIN : IC_MAX} /></svg>
         </button>}
-        {st.pdf && <div className="hd-pdfov" role="status" aria-live="polite"><div><span className="hd-spin" /><b>PDF slaydlar tayyorlanmoqda…</b>
-          <span>{st.pdf.n ? `${st.pdf.i} / ${st.pdf.n} slayd` : 'Tayyorlanmoqda'}</span>
-          <i><em style={{ width: (st.pdf.n ? Math.round(st.pdf.i / st.pdf.n * 100) : 4) + '%' }} /></i></div></div>}
+        {st.pdf && <div className="hd-pdfov" role="status" aria-live="polite"><div><span className="hd-spin" /><b>PPTX slayd tayyorlanmoqda…</b>
+          <span>{"Serverda bir betli dashboard yasalmoqda (qora va oq slayd)"}</span></div></div>}
         <div className="hd-root" onClick={v.onJump} style={{ position: "relative", background: "radial-gradient(900px 520px at 10% -5%, rgba(59,130,246,.28), transparent 60%), radial-gradient(900px 600px at 95% 10%, rgba(139,92,246,.30), transparent 60%), radial-gradient(800px 500px at 50% 100%, rgba(236,72,153,.12), transparent 60%), #07071f", color: "#eef0ff", fontFamily: "inherit", overflow: "clip", borderRadius: "24px" }}>
           <div aria-hidden="true" style={{ position: "absolute", inset: "0", backgroundImage: "linear-gradient(rgba(165,180,252,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(165,180,252,.045) 1px, transparent 1px)", backgroundSize: "44px 44px", pointerEvents: "none" }}>
           </div>
@@ -466,9 +443,9 @@ export default class HomeDash extends React.Component {
                     </button>
                   </React.Fragment>))}
                 </div>
-                <button type="button" className="hd-btn hd-pdfb" onClick={() => this.exportPdf()} disabled={!!st.pdf} title="Dashboardni PDF slaydlar ko'rinishida yuklab olish">
+                <button type="button" className="hd-btn hd-pdfb" onClick={() => this.exportPptx()} disabled={!!st.pdf} title="Dashboardni bir betli PowerPoint (PPTX) slayd ko'rinishida yuklab olish: 1-slayd qora, 2-slayd oq; PowerPoint'da tahrirlanadi">
                   <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d={IC_PDF} /></svg>
-                  {"PDF slaydlar"}
+                  {st.pdf ? "Tayyorlanmoqda…" : "PPTX slayd"}
                 </button>
                 {st.err && <span className="hd-err" role="alert">{st.err}</span>}
               </div>

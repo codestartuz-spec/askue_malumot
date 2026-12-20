@@ -1,5 +1,9 @@
 """R-Dinamika va Dinamika → «Dashboard» (yuklangan respublika PDF'lari bo'yicha kunlik / oylik grafiklar). Ko'rish huquqi — nation.view."""
-from fastapi import APIRouter, Depends
+import re
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -38,3 +42,23 @@ def home_p5(kind: str = "republic", db: Session = Depends(get_db), user: User = 
     if kind == "nation":
         from .nation import KIND as k
     return p5_payload(db, None, None, "kun", 60, kind=k)
+
+
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+@router.get("/pptx")
+def home_pptx(kind: str = "republic", per: str = "d7", region: str = "",
+              db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Bosh sahifa dashboardi → bir betli tahrirlanadigan PPTX (1-slayd qora, 2-slayd oq). Hamma yuklab oladi
+    (Content-Disposition — yuklab olish jurnalga avtomatik yoziladi)."""
+    from ..services import home_pptx as HP
+    data = D.home(db, kind, per, region or None)
+    if data.get("empty"):
+        raise HTTPException(404, "Hali dinamika PDF'i yuklanmagan")
+    blob = HP.build(data, kind, per)
+    title = HP.TABS.get(kind, HP.TABS["republic"])[0]
+    reg = HP.TABS.get(kind, HP.TABS["republic"])[1] if data.get("region", "Jami") == "Jami" else data["region"]
+    name = re.sub(r"[\\/:*?\"<>|()\s]+", "_", f"Dashboard_{title}_{reg}_{data.get('last_date') or ''}").strip("_")
+    name = re.sub(r"_+", "_", name) + ".pptx"
+    return Response(blob, media_type=PPTX, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})

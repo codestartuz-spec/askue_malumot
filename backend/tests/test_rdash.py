@@ -120,6 +120,29 @@ def test_home_dashboard_for_everyone(client, make_user, reports):
     assert client.get("/api/rdash/home").status_code == 401
 
 
+def test_home_pptx(client, make_user, reports):
+    """Bosh sahifa → bir betli PPTX: 2 slayd (qora + oq), grafiklar tahrirlanadigan (o'z grafiklari), hamma yuklab oladi."""
+    import io
+    from pptx import Presentation
+    from app.services import rdash
+    rdash._home_cache.clear()
+    _, h = make_user([])
+    r = client.get("/api/rdash/pptx?kind=nation&per=d7", headers=h)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.presentationml")
+    assert "attachment" in r.headers["content-disposition"] and ".pptx" in r.headers["content-disposition"]
+    prs = Presentation(io.BytesIO(r.content))
+    assert len(prs.slides) == 2
+    for sl in prs.slides:
+        charts = [sh for sh in sl.shapes if sh.has_chart]
+        text = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+        online = f"{100000 + len(reports) - 1:,}".replace(",", " ")
+        assert len(charts) == 14 and online in text and "R-Dinamika" in text and "Respublika (jami)" in text and "7-jadval" in text
+    q = client.get("/api/rdash/pptx?kind=nation&per=d30&region=Qashqadaryo%20HETK", headers=h)
+    assert q.status_code == 200 and "Qashqadaryo" in Presentation(io.BytesIO(q.content)).slides[0].shapes[0].text_frame.text + " ".join(
+        sh.text_frame.text for sh in Presentation(io.BytesIO(q.content)).slides[0].shapes if sh.has_text_frame)
+    assert client.get("/api/rdash/pptx").status_code == 401
+
+
 def test_season_toggle(client, make_user, admin):
     sadmin_headers = admin
     _, h = make_user([])
