@@ -75,7 +75,7 @@ const SEC = [
 ];
 const PERS = [{ id: 'd7', l: '7 kun', D: 7, st: 1, lab: '7 kunda' }, { id: 'd30', l: '30 kun', D: 30, st: 1, lab: '30 kunda' }, { id: 'm12', l: '12 oy', D: 12, st: 30, lab: '12 oyda' }];
 const MON = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
-const BLOCKS = ['hero', 'rings', 'alerts', 'heat', 'flow'].concat(SEC.map((q) => 't' + q.n));
+const BLOCKS = ['hero', 'rings', 'alerts', 'heat'].concat(SEC.map((q) => 't' + q.n));
 const nf = (v) => (isFinite(v) ? Math.round(v).toLocaleString('ru-RU').replace(/\u00a0/g, ' ') : '—');
 const fin = (a) => a.filter((x) => isFinite(x));
 const minF = (a) => { const f = fin(a); return f.length ? Math.min(...f) : 0; };
@@ -226,7 +226,13 @@ export default class HomeDash extends React.Component {
       noum: !isFinite(jb0.um) };
 
     const tr = this.T('rings');
-    const rings = SEC.map((q) => { const v = this.keyv(q, A0), v1 = this.keyv(q, A1), dd = v - v1;
+    // v23b: 1-halqa — 3 kundan ortiq offline konsentratorlar, 2-halqa — obxod olishi 0% bo'lgan konsentratorlar (CAS ga yuklanganlardan ulush)
+    const RK = { 1: { l: '3 kundan ortiq offline konsentratorlar', c: '#f87171', cnt: (r) => r[4], f: (r) => r[4] / r[1] * 100, d: 2 },
+      2: { l: "Obxod olishi 0% bo'lgan konsentratorlar", c: '#fb923c', cnt: (r) => r[5], f: (r) => r[5] / r[1] * 100, d: 2, n: 1 } };
+    const rings = SEC.map((q) => { const o = RK[q.n];
+      if (o) { const r0 = A0[o.n || q.n], r1 = A1[o.n || q.n], v = o.f(r0), dd = v - o.f(r1);
+        return { n: 1, c: o.c, l: o.l, cnt: nf(o.cnt(r0) * tr) + ' ta', v: pf(v * tr, o.d), dash: dash(Math.max(0, 100 - v * 20) * tr), d: sgn(dd, Math.abs(dd).toFixed(o.d) + '%'), dc: dcol(dd, -1) }; }
+      const v = this.keyv(q, A0), v1 = this.keyv(q, A1), dd = v - v1;
       return { n: q.n, c: q.c, l: q.key.l, cnt: nf(q.key.cnt(A0[q.n]) * tr) + ' ta', v: pf(v * tr, q.key.d), dash: dash(q.key.ring(v) * tr), d: sgn(dd, Math.abs(dd).toFixed(q.key.d || 1) + '%'), dc: dcol(dd, q.key.dir) }; });
 
     const moves = [];
@@ -295,21 +301,13 @@ export default class HomeDash extends React.Component {
       return { n: q.n, no: q.no, short: q.short, t: q.t, c: q.c, cbg: q.c + '26', ic: q.ic, sub: q.sub, cnt: q.L.length, cls: this.rvCls(id), key, tiles, ch, vis };
     });
 
-    const tf = this.T('flow');
-    const flow = [
-      { l: TB.src, sub: 'Har kuni yuklanadi · 7 sahifa', ic: IC.file, c: '#60a5fa', glow: 'rgba(96,165,250,.18)', arrow: true },
-      { l: 'Tahlil', sub: "PDF dan 7 jadval va 72 ko'rsatkich ajratiladi", ic: IC.cpu, c: '#a78bfa', glow: 'rgba(167,139,250,.18)', arrow: true },
-      { l: "Ma'lumotlar bazasi", sub: nf(DS.uploaded * tf) + ' kunlik tarix saqlanadi', ic: IC.db, c: '#f472b6', glow: 'rgba(244,114,182,.16)', arrow: true },
-      { l: 'Dashboard', sub: NR + ' ta ' + TB.unit + ' · jonli ko\'rinish', ic: IC.chart, c: '#34d399', glow: 'rgba(52,211,153,.16)', arrow: false }];
-    const fstats = [{ l: 'Oxirgi yuklash', v: dmy(DS.last_date) }, { l: 'Yuklangan kunlar', v: nf(DS.uploaded * tf) }, { l: 'Jadvallar / ko\'rsatkichlar', v: '7 / 72' }, { l: 'Hududlar', v: NR + ' ta ' + TB.unit }];
-
     return {
       tabs: ['q', 'r'].map((k) => ({ l: TABS[k].l, sub: TABS[k].sub, ic: TABS[k].ic, sel: k === tb ? 'true' : 'false', cls: k === tb ? 'hd-tab on' : 'hd-tab', pick: () => this.pickTab(k) })),
       region: st.want[tb] || 'Jami', regionName, lastUp: dmy(DS.last_date), onJump: (e) => this.onJump(e), perLabel: P.lab, regLabel: TB.regLabel, unitTitle: TB.unitTitle, heatTitle: TB.heatTitle, heatNote: TB.heatNote,
       regionOpts: [{ v: 'Jami', l: TB.jami }].concat(NM.map((nm, i) => ({ v: nm, l: nm + (i === MINE ? ' ★' : '') }))),
       onRegion: (e) => this.pickRegionName(e.target.value),
       pers: PERS.map((p) => ({ l: p.l, cls: p.id === st.per ? 'hd-btn on' : 'hd-btn', pick: () => { if (p.id !== st.per) this.setState({ per: p.id }, () => this.load(tb)); } })),
-      hero, hc, heads, jbx, rings, ringsCls: this.rvCls('rings'), worse, better, alertsCls: this.rvCls('alerts'), heat, heatCls: this.rvCls('heat'), secs, flow, fstats, flowCls: this.rvCls('flow')
+      hero, hc, heads, jbx, rings, ringsCls: this.rvCls('rings'), worse, better, alertsCls: this.rvCls('alerts'), heat, heatCls: this.rvCls('heat'), secs
     };
   }
   toggleFs() {
@@ -333,9 +331,8 @@ export default class HomeDash extends React.Component {
       const slides = [
         { title: 'Umumiy holat', els: [q('hero')] },
         { title: "Asosiy ko'rsatkichlar va o'zgarishlar", els: [q('rings'), q('alerts')] },
-        { title: TB.heatTitle, els: [q('heat')] },
         ...secs,
-        { title: "Ma'lumot oqimi", els: [q('flow')] },
+        { title: TB.heatTitle, els: [q('heat')] },
       ].filter((s) => s.els.some(Boolean));
       const now = new Date(), two = (x) => String(x).padStart(2, '0');
       const made = `${two(now.getDate())}.${two(now.getMonth() + 1)}.${now.getFullYear()} ${two(now.getHours())}:${two(now.getMinutes())}`;
@@ -761,107 +758,6 @@ export default class HomeDash extends React.Component {
                 </div>
               </div>
             </section>
-            <section data-rv="heat" className={v.heatCls} aria-label="Issiqlik xaritasi" style={{ padding: "18px", borderRadius: "22px", background: "rgba(18,16,56,.6)", border: "1px solid rgba(129,140,248,.2)" }}>
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "end", gap: "8px", marginBottom: "12px" }}>
-                <div>
-                  <h2 style={{ margin: "0", font: "600 18px var(--hd-num)", color: "#fff" }}>
-                    {v.heatTitle}
-                  </h2>
-                  <p style={{ margin: "4px 0 0", fontSize: "12.5px", color: "#a9b0e8" }}>
-                    {"Har bir jadvalning asosiy ko'rsatkichi · yashil — eng yaxshi, qizil — eng past · nomini bossangiz butun dashboard shu hududga o'tadi"}
-                  </p>
-                </div>
-                <span style={{ fontSize: "12px", color: "#a9b0e8" }}>
-                  {v.heatNote}
-                </span>
-              </div>
-              <div style={{ overflowX: "auto", borderRadius: "14px", border: "1px solid rgba(129,140,248,.16)" }}>
-                <table className="hd-heat" style={{ minWidth: "980px" }}>
-                  <thead>
-                    <tr>
-                      <th scope="col" style={{ width: "20%", textAlign: "left", paddingLeft: "14px" }}>
-                        {v.unitTitle}
-                      </th>
-                      <th scope="col" style={{ width: "12%" }}>
-                        {"Online konsentratorlar"}
-                      </th>
-                      <th scope="col" style={{ width: "12%" }}>
-                        {"Aloqadan chiqib ketgan"}
-                      </th>
-                      <th scope="col" style={{ width: "12%" }}>
-                        {"Tarmoqdan uzilgan"}
-                      </th>
-                      <th scope="col" style={{ width: "11%" }}>
-                        {"Muammoli TP"}
-                      </th>
-                      <th scope="col" style={{ width: "11%" }}>
-                        {"48 soat obxod"}
-                      </th>
-                      <th scope="col" style={{ width: "11%" }}>
-                        {"Tafovut me'yorda"}
-                      </th>
-                      <th scope="col" style={{ width: "11%" }}>
-                        {"Billing tafovut"}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(v.heat || []).map((r, r_i) => (<React.Fragment key={r_i}>
-                      <tr>
-                        <th scope="row" style={{ textAlign: "left", background: r.bg }}>
-                          <button type="button" className="hd-rbtn" onClick={r.pick}>
-                            <span style={{ width: "22px", color: "#8f96d0", fontSize: "12px" }}>
-                              {r.no}
-                            </span>
-                            <span style={{ fontWeight: r.fw, color: "#fff" }}>
-                              {r.name}
-                            </span>
-                            <span style={{ color: "#fbbf24" }}>
-                              {r.star}
-                            </span>
-                          </button>
-                        </th>
-                        <td>
-                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c1.bg }}>
-                            {r.c1.v}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c2.bg }}>
-                            {r.c2.v}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c3.bg }}>
-                            {r.c3.v}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c4.bg }}>
-                            {r.c4.v}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", fontWeight: "700", background: r.c5.bg }}>
-                            {r.c5.v}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c6.bg }}>
-                            {r.c6.v}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c7.bg }}>
-                            {r.c7.v}
-                          </div>
-                        </td>
-                      </tr>
-                    </React.Fragment>))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
             {(v.secs || []).map((s, s_i) => (<React.Fragment key={s_i}>
               <section id={`hd-t${s.n}`} data-rv={`t${s.n}`} className={s.cls} aria-label={s.t} style={{ scrollMarginTop: "250px", position: "relative", overflow: "hidden", padding: "18px", borderRadius: "22px", background: "rgba(18,16,56,.6)", border: "1px solid rgba(129,140,248,.2)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.05)", display: "flex", flexDirection: "column", gap: "16px" }}>
                 <div aria-hidden="true" style={{ position: "absolute", left: "0", right: "0", top: "0", height: "3px", background: `linear-gradient(90deg, transparent, ${s.c}, transparent)`, boxShadow: `0 0 16px ${s.c}` }}>
@@ -1198,53 +1094,105 @@ export default class HomeDash extends React.Component {
                 </div>
               </section>
             </React.Fragment>))}
-            <section data-rv="flow" className={v.flowCls} aria-label="Ma'lumot oqimi" style={{ position: "relative", overflow: "hidden", padding: "20px", borderRadius: "22px", background: "linear-gradient(135deg, rgba(30,27,90,.55), rgba(20,14,60,.6))", border: "1px solid rgba(165,180,252,.25)" }}>
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "8px", marginBottom: "18px" }}>
-                <h2 style={{ margin: "0", font: "600 18px var(--hd-num)", color: "#fff" }}>
-                  {"Ma'lumot oqimi"}
-                </h2>
-                <span style={{ fontSize: "12.5px", color: "#a9b0e8" }}>
-                  {"PDF yuklangandan dashboardgacha bo'lgan yo'l"}
+            <section data-rv="heat" className={v.heatCls} aria-label="Issiqlik xaritasi" style={{ padding: "18px", borderRadius: "22px", background: "rgba(18,16,56,.6)", border: "1px solid rgba(129,140,248,.2)" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "end", gap: "8px", marginBottom: "12px" }}>
+                <div>
+                  <h2 style={{ margin: "0", font: "600 18px var(--hd-num)", color: "#fff" }}>
+                    {v.heatTitle}
+                  </h2>
+                  <p style={{ margin: "4px 0 0", fontSize: "12.5px", color: "#a9b0e8" }}>
+                    {"Har bir jadvalning asosiy ko'rsatkichi · yashil — eng yaxshi, qizil — eng past · nomini bossangiz butun dashboard shu hududga o'tadi"}
+                  </p>
+                </div>
+                <span style={{ fontSize: "12px", color: "#a9b0e8" }}>
+                  {v.heatNote}
                 </span>
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0" }}>
-                {(v.flow || []).map((f, f_i) => (<React.Fragment key={f_i}>
-                  <div style={{ flex: "1 1 200px", display: "flex", alignItems: "center", minWidth: "0" }}>
-                    <div style={{ flex: "1 1 auto", minWidth: "150px", padding: "14px", borderRadius: "16px", background: "rgba(12,11,40,.7)", border: `1px solid ${f.c}`, boxShadow: `0 0 22px ${f.glow}, inset 0 0 18px ${f.glow}` }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                        <span style={{ width: "38px", height: "38px", borderRadius: "11px", display: "grid", placeItems: "center", background: f.glow, flex: "none" }}>
-                          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={f.c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d={f.ic} />
-                          </svg>
-                        </span>
-                        <b style={{ font: "600 15px var(--hd-num)", color: "#fff" }}>
-                          {f.l}
-                        </b>
-                      </div>
-                      <span style={{ display: "block", fontSize: "12px", color: "#c7cbff", marginTop: "8px", lineHeight: "1.4" }}>
-                        {f.sub}
-                      </span>
-                    </div>
-                    {f.arrow && (<>
-                      <div aria-hidden="true" style={{ position: "relative", flex: "0 0 52px", height: "4px", borderRadius: "2px", background: `linear-gradient(90deg, ${f.c}, rgba(167,139,250,.4))`, overflow: "visible" }}>
-                        <span className="hd-dot">
-                        </span>
-                      </div>
-                    </>)}
-                  </div>
-                </React.Fragment>))}
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "10px", marginTop: "18px" }}>
-                {(v.fstats || []).map((k, k_i) => (<React.Fragment key={k_i}>
-                  <div style={{ padding: "12px 14px", borderRadius: "14px", background: "rgba(255,255,255,.04)", border: "1px solid rgba(165,180,252,.16)" }}>
-                    <span style={{ display: "block", fontSize: "12px", color: "#a9b0e8" }}>
-                      {k.l}
-                    </span>
-                    <b style={{ display: "block", font: "700 20px var(--hd-num)", color: "#fff", marginTop: "4px" }}>
-                      {k.v}
-                    </b>
-                  </div>
-                </React.Fragment>))}
+              <div style={{ overflowX: "auto", borderRadius: "14px", border: "1px solid rgba(129,140,248,.16)" }}>
+                <table className="hd-heat" style={{ minWidth: "980px" }}>
+                  <thead>
+                    <tr>
+                      <th scope="col" style={{ width: "20%", textAlign: "left", paddingLeft: "14px" }}>
+                        {v.unitTitle}
+                      </th>
+                      <th scope="col" style={{ width: "12%" }}>
+                        {"Online konsentratorlar"}
+                      </th>
+                      <th scope="col" style={{ width: "12%" }}>
+                        {"Aloqadan chiqib ketgan"}
+                      </th>
+                      <th scope="col" style={{ width: "12%" }}>
+                        {"Tarmoqdan uzilgan"}
+                      </th>
+                      <th scope="col" style={{ width: "11%" }}>
+                        {"Muammoli TP"}
+                      </th>
+                      <th scope="col" style={{ width: "11%" }}>
+                        {"48 soat obxod"}
+                      </th>
+                      <th scope="col" style={{ width: "11%" }}>
+                        {"Tafovut me'yorda"}
+                      </th>
+                      <th scope="col" style={{ width: "11%" }}>
+                        {"Billing tafovut"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(v.heat || []).map((r, r_i) => (<React.Fragment key={r_i}>
+                      <tr>
+                        <th scope="row" style={{ textAlign: "left", background: r.bg }}>
+                          <button type="button" className="hd-rbtn" onClick={r.pick}>
+                            <span style={{ width: "22px", color: "#8f96d0", fontSize: "12px" }}>
+                              {r.no}
+                            </span>
+                            <span style={{ fontWeight: r.fw, color: "#fff" }}>
+                              {r.name}
+                            </span>
+                            <span style={{ color: "#fbbf24" }}>
+                              {r.star}
+                            </span>
+                          </button>
+                        </th>
+                        <td>
+                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c1.bg }}>
+                            {r.c1.v}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c2.bg }}>
+                            {r.c2.v}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c3.bg }}>
+                            {r.c3.v}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c4.bg }}>
+                            {r.c4.v}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", fontWeight: "700", background: r.c5.bg }}>
+                            {r.c5.v}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c6.bg }}>
+                            {r.c6.v}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ margin: "4px", padding: "8px 4px", borderRadius: "9px", textAlign: "center", background: r.c7.bg }}>
+                            {r.c7.v}
+                          </div>
+                        </td>
+                      </tr>
+                    </React.Fragment>))}
+                  </tbody>
+                </table>
               </div>
             </section>
           </div>

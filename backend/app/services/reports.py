@@ -429,6 +429,9 @@ def _page(c, table, data, scope, first_col):
                 ac = _hex(S.ARROW_COL.get(color, "#000000"))
                 sz = 6.2 * (1.25 if total else 1.0)
                 wd = stringWidth(arrow, "CA-B", sz * 1.2) + stringWidth(num, "CA-B", sz)
+                if wd > w - 4.5:                                  # tor ustun: strelka chiziq ustiga chiqmasin — shriftni kichraytiramiz
+                    sz *= (w - 4.5) / wd
+                    wd = stringWidth(arrow, "CA-B", sz * 1.2) + stringWidth(num, "CA-B", sz)
                 cx = x + w - 3.2 - wd
                 c.setFillColor(ac)
                 c.setFont("CA-B", sz * 1.2)
@@ -437,7 +440,11 @@ def _page(c, table, data, scope, first_col):
                 c.drawString(cx + stringWidth(arrow, "CA-B", sz * 1.2), ty, num)
                 continue
             c.setFillColor(_hex(S.COLORS.get(color, "#000000")) if color else colors.black)
-            c.setFont("CA-B" if (bold or total or col[0] != "t") else "CA", (8.3 if total else 7.6) * f)
+            fn, fs = "CA-B" if (bold or total or col[0] != "t") else "CA", (8.3 if total else 7.6) * f
+            tw = stringWidth(txt, fn, fs)
+            if tw > w - 5:                                        # sig'masa — kichikroq shrift
+                fs *= (w - 5) / tw
+            c.setFont(fn, fs)
             c.drawRightString(x + w - 3.5, ty, txt)
         ycur += rh
     # tashqi ramka
