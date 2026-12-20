@@ -35,6 +35,7 @@ def load_all() -> None:
     from .routers import ag, agq, daily, nation, reports, republic, telegram  # noqa: F401
     from .services import telegram as _t  # noqa: F401
     from .services import zv_cas as _zc  # noqa: F401
+    from .services import dynlist as _dl  # noqa: F401
 
 
 def _execute(raw: str) -> None:

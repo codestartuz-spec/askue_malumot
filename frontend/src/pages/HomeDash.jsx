@@ -1,6 +1,7 @@
 import React from 'react'
 import { api, qs } from '../api'
 import { buildSlides } from './homeSlides'
+import HomeUmuman from './HomeUmuman'
 
 // Bosh sahifa dashboardi (v21): R-Dinamika (viloyatlar) va Qashqadaryo Dinamika (tumanlar) PDF'lari bo'yicha
 // 7 jadval va 72 ko'rsatkich. Tizimga kirgan har bir foydalanuvchi ko'radi (GET /api/rdash/home).
@@ -314,6 +315,7 @@ export default class HomeDash extends React.Component {
       const slides = [
         { title: 'Umumiy holat', els: [q('hero')] },
         { title: "Asosiy ko'rsatkichlar va o'zgarishlar", els: [q('rings'), q('alerts')] },
+        { title: 'Umuman aloqaga chiqmagan hisoblagichlar', els: [root.querySelector('#hd-umuman')] },
         { title: TB.heatTitle, els: [q('heat')] },
         ...secs,
         { title: "Ma'lumot oqimi", els: [q('flow')] },
@@ -679,6 +681,7 @@ export default class HomeDash extends React.Component {
                 </React.Fragment>))}
               </div>
             </section>
+            {st.tab === 'q' && <HomeUmuman region={st.want.q || ''} />}
             <section data-rv="rings" className={v.ringsCls} aria-label="Jadvallar bo'yicha asosiy ko'rsatkichlar" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "10px" }}>
               {(v.rings || []).map((r, r_i) => (<React.Fragment key={r_i}>
                 <a href={`#hd-t${r.n}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", padding: "14px 8px", borderRadius: "18px", background: "rgba(24,22,68,.55)", border: "1px solid rgba(129,140,248,.18)", textDecoration: "none", color: "#eef0ff", boxShadow: "inset 0 1px 0 rgba(255,255,255,.05)" }}>

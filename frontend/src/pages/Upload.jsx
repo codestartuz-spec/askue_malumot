@@ -101,7 +101,7 @@ const PDF_KINDS = {
     info: "PDF ichidagi «Farq: 20.02.2023 - 01.12.2026» sanasi va Qashqadaryo HETK tumanlari qatori (oxirgi «Billingda откл.Status» ustuni bilan) avtomatik o'qiladi. Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
 }
 
-export function PdfUpload({ kind }) {
+export function PdfUpload({ kind, extra = null }) {
   const K = PDF_KINDS[kind]
   const toast = useToast()
   const { can } = useAuth()
@@ -162,6 +162,7 @@ export function PdfUpload({ kind }) {
       </div>
       {sending !== null && <div className="progress"><div className="bar" style={{ width: `${sending * 100}%` }} /></div>}
     </div>
+    {extra}
     <h3 className="sec-title">Yuklangan sanalar</h3>
     {empty ? <div className="card pad mut">Hali {K.noun} PDF'i yuklanmagan.</div> : (
       <div className="card tcard"><div className="tbl-scroll"><table className="list jobs-table"><thead><tr><th>Holat</th><th>Sana</th><th>Davr</th><th>Fayl</th><th>{K.col}</th><th>Yuklagan</th><th /></tr></thead>

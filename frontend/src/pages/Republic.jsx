@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Globe2, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, Table2 } from 'lucide-react'
+import { Globe2, Radio, WifiOff, Unplug, Scale, Gauge, ArrowLeftRight, Receipt, UploadCloud, Send, Megaphone, AlertTriangle, CheckCircle2, MailCheck, FileText, FileDown, FileSpreadsheet, Image as ImageIcon, Table2, BarChart3, ListChecks } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ChatTable, Modal, Spinner, useToast } from '../ui'
@@ -9,6 +9,7 @@ import { Cell } from './DynPage'
 import { SortMark, colValue, headCols, sortAttrs, sortRows, useColSort } from '../kit'
 import { PdfUpload } from './Upload'
 import { PdfEmpty, PdfFilters, isBlocked, usePdfDyn } from './pdfDyn'
+import { DynListModal, DynListUpload, P5Table, useDynLists } from './DynList'
 
 export function SendModal({ a, b, mode, onClose, base = '/republic', title = "Qashqadaryo dinamikasini Telegram'ga yuborish", origHint = "Respublika yuborgan fayl, o'zgartirishsiz", images = 0 }) {
   const { can } = useAuth()
@@ -76,7 +77,7 @@ const PAGE_ICONS = [['konsentrator', Radio], ['aloqaga', WifiOff], ['tarmoqdan',
 const pageIcon = (name = '') => (PAGE_ICONS.find(([k]) => name.toLowerCase().includes(k)) || [0, FileText])[1]
 
 // Bitta jadval kartochkasi: sarlavha + saralanadigan jadval (har bir jadvalning o'z saralashi bor)
-function PdfTable({ p, no, region, rank }) {
+function PdfTable({ p, no, region, rank, drill }) {
   const sort = useColSort()
   const sc = useMemo(() => headCols(p.head), [p])
   const rows = useMemo(() => {
@@ -101,12 +102,12 @@ function PdfTable({ p, no, region, rank }) {
           <tbody>
             <tr className="total">
               <td className="name">Jami</td>
-              {p.cols.map((c, i) => <Cell key={i} col={c} row={{ cur: p.cur, base: p.base }} total canDrill={false} onDrill={() => {}} />)}
+              {p.cols.map((c, i) => <Cell key={i} col={c} row={{ cur: p.cur, base: p.base }} total canDrill={!!drill?.can(p.n, c)} onDrill={() => drill.open(p.n, c, 'Jami')} />)}
             </tr>
             {rows.map((r) => (
               <tr key={r.id} className={rank && /qashqadaryo/i.test(r.name) ? 'me' : ''}>
                 <td className="name">{r.rk > 0 && <b className={`rk r${r.rk <= 3 ? r.rk : ''}`}>{r.rk}</b>}{r.name}</td>
-                {p.cols.map((c, i) => <Cell key={i} col={c} row={r} canDrill={false} onDrill={() => {}} />)}
+                {p.cols.map((c, i) => <Cell key={i} col={c} row={r} canDrill={!!drill?.can(p.n, c)} onDrill={() => drill.open(p.n, c, r.name)} />)}
               </tr>))}
           </tbody>
         </table>
@@ -116,7 +117,7 @@ function PdfTable({ p, no, region, rank }) {
 }
 
 // Menyu: Jadval (barcha jadvallar ketma-ket) | Ma'lumot yuklash. Dashboard — Bosh sahifada (v21).
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub }) {
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, lists: withLists = false }) {
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
@@ -126,6 +127,14 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
   const canUp = !!uploadKind && can(`${perm}.upload`)
   const t = sp.get('t')
   const onUp = canUp && (t === 'yuklash' || !canView)
+  // v22: nomma-nom ro'yxatlar va 8-jadval (faqat Qashqadaryo Dinamika)
+  const lists = useDynLists(withLists && canView && !onUp)
+  const [dl, setDl] = useState(null)
+  const colIdx = (c) => (c?.t === 'n' && /^c\d+$/.test(c.m) ? Number(c.m.slice(1)) : -1)
+  const drill = withLists ? {
+    can: (n, c) => lists.canOpen(n, colIdx(c), data?.b),
+    open: (n, c, row) => setDl({ page: n, col: typeof c === 'number' ? c : colIdx(c), row }),
+  } : null
   const items = [...(canView ? [{ k: 'jadval', label: 'Jadval', icon: Table2, on: !onUp, go: () => { setSp({ t: 'jadval' }, { replace: true }); if (onUp) st.load() } }] : []),
     ...(canUp ? [{ k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, on: onUp, go: () => setSp({ t: 'yuklash' }, { replace: true }) }] : [])]
   const tabBar = items.length > 0 && (
@@ -139,7 +148,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         {tabBar}
         <div className="card head-card"><div className="titles"><h2 className="ttl">{title} — ma'lumot yuklash</h2>
           <p className="sub">{uploadSub}</p></div></div>
-        <PdfUpload kind={uploadKind} />
+        <PdfUpload kind={uploadKind} extra={withLists ? <DynListUpload /> : null} />
       </div>)
   }
   const pages = data?.pages || []
@@ -157,10 +166,15 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
       {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} uploadTo={uploadKind ? `?t=yuklash` : undefined} /> : (<>
         {pages.length > 1 && (
           <nav className="pt-jump">{pages.map((p, i) => { const Ic = pageIcon(p.short); return (
-            <button key={p.n} type="button" onClick={() => jump(p.n)}><i>{i + 1}</i><Ic size={14} />{p.short}</button>) })}</nav>)}
+            <button key={p.n} type="button" onClick={() => jump(p.n)}><i>{i + 1}</i><Ic size={14} />{p.short}</button>) })}
+            {withLists && <button type="button" onClick={() => jump('p5')}><i>{pages.length + 1}</i><BarChart3 size={14} />Umuman aloqaga chiqmagan</button>}</nav>)}
         <div className="note pt-note">{data.a ? <>Kunlik dinamika (↑↓): oxirgi ikki yuklangan PDF — <b>{dmy(data.a)}</b> bilan <b>{dmy(data.b)}</b> o'rtasidagi o'zgarish.</> : <>Dinamika (↑↓): oy boshidan <b>{dmy(data.b)}</b> gacha ({note}). Oxirgi ikki kunni solishtirish uchun «Kunlik» ni tanlang.</>}</div>
-        {pages.map((p, i) => <PdfTable key={`${p.n}-${data.b}-${data.a || ''}`} p={p} no={i + 1} region={region} rank={rank} />)}
+        {withLists && lists.has && !lists.dates.includes(data.b) && (
+          <div className="note dl-note"><ListChecks size={16} />Nomma-nom ro'yxat <b>{dmy(lists.dates[lists.dates.length - 1])}</b> holatiga — jadvaldagi raqamlar faqat shu sana tanlanganda bosiladi.</div>)}
+        {pages.map((p, i) => <PdfTable key={`${p.n}-${data.b}-${data.a || ''}`} p={p} no={i + 1} region={region} rank={rank} drill={drill} />)}
+        {withLists && <P5Table b={data.b} a={data.a} mode={mode} region={region} no={pages.length + 1} lists={lists} onDrill={(n, c, row) => drill.open(n, c, row)} />}
       </>)}
+      {dl && <DynListModal page={dl.page} col={dl.col} row={dl.row} region={region} onClose={() => setDl(null)} />}
       {st.send && data && <SendModal a={data.a} b={data.b} mode={mode} base={base} images={images ? data.pages.length : 0}
         title={`${title}ni Telegram'ga yuborish`} onClose={() => st.setSend(false)} />}
     </div>
@@ -170,5 +184,5 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
 export default function Republic() {
   return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika"
     uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
-    origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" />
+    origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" lists />
 }

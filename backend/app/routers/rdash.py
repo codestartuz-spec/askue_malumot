@@ -28,3 +28,10 @@ def dashboard_home(kind: str = "nation", per: str = "d7", region: str = "",
                    db: Session = Depends(get_db), user: User = Depends(current_user)):
     """Bosh sahifa dashboardi: R-Dinamika (nation) va Dinamika (republic) — tizimga kirgan har bir foydalanuvchi ko'radi."""
     return D.home(db, kind, per, region or None)
+
+
+@router.get("/p5")
+def home_p5(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Bosh sahifa → Qashqadaryo: «Umuman aloqaga chiqmagan hisoblagichlar» (Dinamika PDF 5-beti). Hamma ko'radi."""
+    from .republic import p5_payload
+    return p5_payload(db, None, None, "kun", 60)

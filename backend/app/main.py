@@ -9,8 +9,15 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .init_db import init_db
 from .services.devices import client_ip, req_ctx, req_ip
-from .routers import (botusers, register, terms, audit, auth, brigades, drill, dynamics, map as map_router, meta, posts, republic, nation, reports, system,
+from .routers import (dynlist, botusers, register, terms, audit, auth, brigades, drill, dynamics, map as map_router, meta, posts, republic, nation, reports, system,
                       telegram, uploads, users, devices, ag, agq, appsettings, daily, loss, akt, districts, operators, generator, zayavka, rdash, cdash, positions)
+
+
+def _safe_p5() -> None:
+    try:
+        republic.upgrade_p5()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @asynccontextmanager
@@ -20,6 +27,8 @@ async def lifespan(_: FastAPI):
         republic.upgrade_stored()
     except Exception:  # noqa: BLE001
         pass
+    import threading                       # eski PDF'lardan 5-bet (8-jadval) — fonda, ishga tushishni kechiktirmaydi
+    threading.Thread(target=_safe_p5, daemon=True).start()
     yield
 
 
@@ -56,7 +65,7 @@ async def _ip_ctx(request, call_next):
     return resp
 
 
-for r in (auth, users, meta, register, terms, botusers, dynamics, drill, brigades, uploads, audit, map_router, telegram, reports, republic, nation, ag, agq, system, posts, devices, appsettings, daily, loss, akt, districts, operators, generator, zayavka, rdash, cdash, positions):
+for r in (auth, users, meta, register, terms, botusers, dynamics, drill, brigades, uploads, audit, map_router, telegram, reports, republic, nation, ag, agq, system, posts, devices, appsettings, daily, loss, akt, districts, operators, generator, zayavka, rdash, cdash, positions, dynlist):
     app.include_router(r.router, prefix="/api")
 
 

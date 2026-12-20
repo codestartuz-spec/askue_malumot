@@ -2,11 +2,13 @@
 import re
 from datetime import date
 
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..db import SessionLocal
-from ..models import RepublicReport
+from ..db import SessionLocal, get_db
+from ..deps import need
+from ..models import RepublicReport, User
 from ..services import filenames as FN
 from ..services import republic as R
 from ..settings_store import app_cfg
@@ -26,7 +28,10 @@ def _parse(rep: dict, filename: str) -> Parsed:
         end = date(int(m[3]), int(m[2]), int(m[1])) if m else None
     if not end:
         raise HTTPException(400, "PDF ichidan sana aniqlanmadi")
-    return Parsed(end, rep["start"], {"pages": rep["pages"]}, len(rep["pages"]))
+    payload = {"pages": rep["pages"]}
+    if rep.get("p5"):
+        payload["p5"] = rep["p5"]                 # PDF 5-beti (8-jadval): diagrammalar ma'lumoti
+    return Parsed(end, rep["start"], payload, len(rep["pages"]))
 
 
 def _view(pages, ad, bd, start):
@@ -70,7 +75,69 @@ def upgrade_stored() -> int:
             except Exception:  # noqa: BLE001
                 continue
             if rep["pages"]:
-                r.data = {"pages": rep["pages"]}
+                r.data = {"pages": rep["pages"], **({"p5": rep["p5"]} if rep.get("p5") else {})}
                 n += 1
         db.commit()
     return n
+
+
+def upgrade_p5() -> int:
+    """Oldin yuklangan PDF'lardan 5-betni (8-jadval) o'qib qo'shadi — bir marta (keyin data["p5"] yoki "p5_none" bor)."""
+    n = 0
+    folder = settings.data_dir / "republic"
+    with SessionLocal() as db:
+        for r in KIND.dates(db):
+            d = dict(r.data or {})
+            if "p5" in d or d.get("p5_none"):
+                continue
+            f = folder / f"{r.end_date.isoformat()}.pdf"
+            if not f.exists():
+                continue
+            try:
+                p5 = R.parse_p5(f.read_bytes())
+            except Exception:  # noqa: BLE001
+                p5 = None
+            if p5:
+                d["p5"] = p5
+                n += 1
+            else:
+                d["p5_none"] = True
+            r.data = d
+            db.commit()
+    return n
+
+
+def _p5_base(reps, bb, a: str | None, mode: str):
+    """Solishtirish sanasi: a berilsa — o'sha; «oy» — shu oyning birinchi 5-betli PDF'i; «kun» — oldingi PDF."""
+    with5 = [r for r in reps if (r.data or {}).get("p5")]
+    if a:
+        return next((r for r in with5 if r.end_date.isoformat() == a), None)
+    older = [r for r in with5 if r.end_date < bb.end_date]
+    if mode == "oy":
+        same = [r for r in older if r.end_date.year == bb.end_date.year and r.end_date.month == bb.end_date.month]
+        return same[-1] if same else None
+    return older[0] if older else None
+
+
+def p5_payload(db: Session, b: str | None, a: str | None, mode: str, hist_n: int = 0) -> dict:
+    reps = KIND.dates(db)                                      # yangi → eski
+    bb = next((r for r in reps if r.end_date.isoformat() == b), None) if b else next(
+        (r for r in reps if (r.data or {}).get("p5")), reps[0] if reps else None)
+    if not bb:
+        return {"cur": None, "base": None, "hist": []}
+    base = _p5_base(reps, bb, a, mode)
+    hist = [{"d": r.end_date.isoformat(), "nc": r.data["p5"].get("chiqmagan"), "total": r.data["p5"].get("total"),
+             "mu": sum((t.get("mu") or 0) for t in r.data["p5"].get("tumans", [])),
+             "t": {t["name"]: t.get("nc") for t in r.data["p5"].get("tumans", [])}}
+            for r in reversed(reps) if (r.data or {}).get("p5")]
+    if hist_n:
+        hist = hist[-hist_n:]
+    return {"b": bb.end_date.isoformat(), "a": base.end_date.isoformat() if base else None,
+            "cur": (bb.data or {}).get("p5"), "base": (base.data or {}).get("p5") if base else None, "hist": hist}
+
+
+@router.get("/p5")
+def p5(b: str | None = None, a: str | None = None, mode: str = "oy", _: User = Depends(need("republic.view")),
+       db: Session = Depends(get_db)):
+    """8-jadval (PDF 5-beti): tanlangan sana, solishtirish sanasi va barcha sanalar tarixi (faqat Qashqadaryo)."""
+    return p5_payload(db, b, a, mode)

@@ -216,6 +216,10 @@ def parse_report(data: bytes) -> dict:
             cells.append({"label": label_for(p["n"], i, n, r["end"], c["label"]), "v": c["v"], "p": c["p"], "d": c["d"]})
         out.append({"n": p["n"], "title": TITLES.get(p["n"], p["title"]), "cells": cells, "rows": p.get("rows", [])})
     r["pages"] = out
+    try:
+        r["p5"] = parse_p5(data)
+    except Exception:  # noqa: BLE001  (5-bet o'qilmasa ham asosiy jadvallar saqlanadi)
+        r["p5"] = None
     return r
 
 
@@ -288,3 +292,153 @@ def compare(a: dict | None, b: dict, base_iso: str, to_iso: str) -> list[dict]:
         res.append({"n": p["n"], "key": key, **spec_json(key), "cur": cur, "base": base, "rows": rows,
                     "to": to_iso, "from": base_iso, "warn": warn})
     return res
+
+
+# ---------------------------------------------------------------- 5-sahifa (8-jadval)
+MON = {"янв": 1, "фев": 2, "мар": 3, "апр": 4, "май": 5, "июн": 6, "июл": 7, "авг": 8, "сен": 9, "окт": 10,
+       "ноя": 11, "дек": 12}
+NUM_RE = re.compile(r"-?\d{1,3}(?: \d{3})*|-?\d+")
+
+
+def _n(t: str) -> int | None:
+    t = t.replace("\xa0", " ").strip()
+    return int(t.replace(" ", "")) if re.fullmatch(r"-?\d{1,3}(?: \d{3})+|-?\d+", t) else None
+
+
+def _runs(page) -> list[dict]:
+    """pdfium matn bo'laklari: {t, x0, y0, x1, y1, v (vertikal)}; y yuqoriga o'sadi."""
+    tp = page.get_textpage()
+    out = []
+    for i in range(tp.count_rects()):
+        x0, y0, x1, y1 = tp.get_rect(i)
+        t = tp.get_text_bounded(x0, y0, x1, y1).replace("\xa0", " ").strip()
+        if t:
+            out.append({"t": t, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "v": (y1 - y0) > (x1 - x0) * 1.3 and len(t) > 1})
+    # bir qatordagi yonma-yon sonlar («815» «522») — bitta son
+    out.sort(key=lambda r: (-round(r["y0"]), r["x0"]))
+    res: list[dict] = []
+    for r in out:
+        p = res[-1] if res else None
+        if (p and not p["v"] and not r["v"] and abs(p["y0"] - r["y0"]) < 1.5 and 0 <= r["x0"] - p["x1"] < 5
+                and re.fullmatch(r"\d{1,3}(?: \d{3})*", p["t"]) and re.fullmatch(r"\d{3}", r["t"])):
+            p["t"] += " " + r["t"]
+            p["x1"] = r["x1"]
+            continue
+        res.append(dict(r))
+    return res
+
+
+def _cx(r):
+    return (r["x0"] + r["x1"]) / 2
+
+
+def _bars(runs, labels, below_y=None) -> list[dict]:
+    """Ustunli grafik: har bir vertikal tuman yorlig'i ustidagi son (yorliq x markaziga eng yaqin)."""
+    top = max(l["y1"] for l in labels)
+    vals = [r for r in runs if _n(r["t"]) is not None and r["y0"] > top - 1 and (below_y is None or r["y1"] < below_y)]
+    out = []
+    for l in sorted(labels, key=_cx):
+        c = _cx(l)
+        near = [r for r in vals if abs(_cx(r) - c) < 7]
+        near.sort(key=lambda r: r["y0"])
+        out.append({"name": l["t"], "v": _n(near[0]["t"]) if near else 0})
+    return out
+
+
+def _top4(runs, head, stop_y, xmax) -> list[dict]:
+    body = [r for r in runs if not r["v"] and stop_y < r["y0"] < head["y0"] - 1 and r["x1"] < xmax]
+    names = [r for r in body if r["x0"] < head["x0"] + 40 and re.search(r"(t\.|sh\.|ETK)$", r["t"])]
+    out = []
+    for nm in sorted(names, key=lambda r: -r["y0"]):
+        line = sorted([r for r in body if abs(r["y0"] - nm["y0"]) < 2.5 and r["x0"] > nm["x1"]], key=lambda r: r["x0"])
+        cnt = next((_n(r["t"]) for r in line if _n(r["t"]) is not None), None)
+        dl = next((r["t"] for r in line if r["t"][:1] in "↑↓"), None)
+        d = None
+        if dl:
+            v = _n(dl[1:].strip().lstrip("-").strip())
+            d = None if v is None else (1 if dl[0] == "↑" else -1) * abs(v)
+        out.append({"name": nm["t"], "v": cnt, "d": d})
+    return out
+
+
+def parse_p5(data: bytes) -> dict | None:
+    """Dinamika PDF'ining 5-sahifasi (diagrammalar): jami hisoblagichlar doirasi, tumanlar bo'yicha aloqaga
+    chiqmagan va muammoli TP ustunlari, «past ko'rsatkichli» top-4 ro'yxatlar, kunlik ustunli grafik."""
+    import pypdfium2 as pdfium
+    from .districts import nk
+    try:
+        pdf = pdfium.PdfDocument(data)
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        for pi in range(len(pdf)):
+            page = pdf[pi]
+            full = page.get_textpage().get_text_range()
+            if "Ҳисобот санаси" not in full or "жами ҳисоблагичлар сони" not in full:
+                continue
+            runs = _runs(page)
+            m = re.search(r"Ҳисобот санаси:\s*(\d{2}\.\d{2}\.\d{4})", full)
+            rdate = _d(m.group(1)) if m else None
+            known = {nk(n) for n in TUMAN_ORDER}
+            labs = [r for r in runs if r["v"] and nk(r["t"]) in known]
+            if len(labs) < 10:
+                continue
+            ys = sorted({round(l["y1"]) for l in labs})
+            split = (ys[0] + ys[-1]) / 2
+            hi = [l for l in labs if l["y1"] > split]
+            lo = [l for l in labs if l["y1"] <= split]
+            nc = _bars(runs, hi) if hi else []
+            mu = _bars(runs, lo, min(l["y0"] for l in hi) if hi else None) if lo else []
+            # doira: jami, aloqaga chiqqan, chiqmagan (foiz)
+            pie_top = max(l["y1"] for l in hi) if hi else 0
+            left = min(l["x0"] for l in hi) if hi else 1e9
+            pct_run = next((r for r in runs if re.fullmatch(r"[\d ]+\(\s*[\d,\.]+%\)", r["t"])), None)
+            chiqmagan = _n(pct_run["t"].split("(")[0]) if pct_run else None
+            pct = pct_run["t"].split("(")[1].rstrip(")").strip() if pct_run else None
+            cand = sorted({_n(r["t"]) for r in runs if not r["v"] and r["y0"] > pie_top and r["x1"] < left
+                           and _n(r["t"]) is not None and _n(r["t"]) > 0}, reverse=True)
+            total = cand[0] if cand else None
+            chiqqan = next((v for v in cand[1:] if v != chiqmagan), None)
+            # top-4
+            heads = sorted([r for r in runs if not r["v"] and "ҳисоблагичлар бўйича" in r["t"]], key=lambda r: -r["y0"])
+            xmax = min(l["x0"] for l in labs) - 2
+            dts = [r["y1"] for r in runs if not r["v"] and re.fullmatch(r"\d{1,2} [а-я]{3}", r["t"])]
+            stop = max(dts) + 30 if dts else 0
+            tops = []
+            for i, h in enumerate(heads):
+                nxt = heads[i + 1]["y1"] if i + 1 < len(heads) else stop
+                key = "off" if "Алоқадан" in h["t"] else "long" if "Узоқ" in h["t"] else f"t{i}"
+                tops.append({"key": key, "title": h["t"], "rows": _top4(runs, h, nxt, xmax)})
+            # kunlik grafik
+            dates = [r for r in runs if not r["v"] and re.fullmatch(r"\d{1,2} [а-я]{3}", r["t"]) and r["t"][-3:] in MON]
+            days = []
+            if dates:
+                dy = max(r["y1"] for r in dates)
+                ceil = min(l["y0"] for l in lo) if lo else 1e9
+                vals = [r for r in runs if r["v"] and _n(r["t"]) is not None and dy < r["y0"] < ceil]
+                step = min((b["x0"] - a["x0"] for a, b in zip(sorted(dates, key=_cx), sorted(dates, key=_cx)[1:])), default=40)
+                for dr in sorted(dates, key=_cx):
+                    c = _cx(dr)
+                    dd, mm = int(dr["t"].split()[0]), MON[dr["t"][-3:]]
+                    yy = rdate.year if rdate else date.today().year
+                    if rdate and mm > rdate.month:
+                        yy -= 1
+                    near = [r for r in vals if abs(_cx(r) - c) < step / 2]
+                    lv = [r for r in near if _cx(r) < c]
+                    rv = [r for r in near if _cx(r) >= c]
+                    days.append({"d": date(yy, mm, dd).isoformat(),
+                                 "long": _n(lv[0]["t"]) if lv else None, "off": _n(rv[0]["t"]) if rv else None})
+            mu_map = {nk(x["name"]): x["v"] for x in mu}
+            tumans = [{"name": x["name"], "nc": x["v"], "mu": mu_map.get(nk(x["name"]))} for x in nc]
+            if not tumans:
+                tumans = [{"name": x["name"], "nc": None, "mu": x["v"]} for x in mu]
+            return {"page": pi + 1, "date": rdate.isoformat() if rdate else None, "total": total, "chiqqan": chiqqan,
+                    "chiqmagan": chiqmagan, "pct": pct, "tumans": tumans, "tops": tops, "days": days}
+    finally:
+        pdf.close()
+    return None
+
+
+TUMAN_ORDER = ["Baxoriston ETK", "G‘uzor t.", "Dehqonobod t.", "Qamashi t.", "Qarshi sh.", "Qarshi t.", "Koson t.",
+               "Kasbi t.", "Kitob t.", "Mirishkor t.", "Muborak t.", "Nishon t.", "Chiroqchi t.", "Shahrisabz sh.",
+               "Shahrisabz t.", "Yakkabog‘ t.", "Ko‘kdala t."]

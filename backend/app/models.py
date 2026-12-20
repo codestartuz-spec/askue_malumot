@@ -926,3 +926,28 @@ class ZvCasDevice(Base):
     iccid: Mapped[str | None] = mapped_column(String(22), nullable=True, index=True)
     account: Mapped[str] = mapped_column(String(40), default="")
     __table_args__ = (UniqueConstraint("kind", "devno", name="uq_zv_cas_dev"), Index("ix_zv_cas_devno", "devno"))
+
+
+class DynListFile(Base):
+    """Dinamika nomma-nom ro'yxati (tur bo'yicha oxirgi yuklangan fayl): sana, nom, qatorlar soni va tumanlar bo'yicha hisob."""
+    __tablename__ = "dyn_list_files"
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    list_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    rows_total: Mapped[int] = mapped_column(Integer, default=0)       # fayldagi barcha qatorlar (respublika)
+    rows: Mapped[int] = mapped_column(Integer, default=0)             # saqlangan (Qashqadaryo) qatorlar
+    counts: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {tuman: {"_": jami, bayroq: soni}}
+    uploaded_by: Mapped[str] = mapped_column(String(64), default="")
+    uploaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DynListRow(Base):
+    """Nomma-nom ro'yxat qatori (faqat Qashqadaryo). data — tur ustunlari tartibidagi qiymatlar; flags — jadval ustunlari bayrog'i."""
+    __tablename__ = "dyn_list_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    tuman: Mapped[str] = mapped_column(String(40), default="")
+    flags: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[list] = mapped_column(JSON, default=list)
+    q: Mapped[str] = mapped_column(String(255), default="")
+    __table_args__ = (Index("ix_dyn_list_kt", "kind", "tuman"),)
