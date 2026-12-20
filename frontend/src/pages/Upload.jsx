@@ -152,7 +152,9 @@ export function PdfUpload({ kind, extra = null }) {
   const empty = (!list || list.length === 0) && pending.length === 0 && sending === null
   return (<>
     {!alive && active && <div className="alert"><Server size={18} />Worker (orqa fon jarayoni) ishlamayapti — PDF o'qilmay navbatda turib qoladi. Serverda worker'ni ishga tushiring.</div>}
-    <div className="card pad">
+    <div className={extra ? 'upl-duo' : undefined}>
+    <div className={`card pad ${extra ? 'upl-pdf' : ''}`}>
+      {extra && <h4 className="upl-card-t"><K.icon size={18} />{K.label} (PDF)</h4>}
       <div className="drops one"><Drop icon={K.icon} label={`${K.label} (PDF)`} hint={K.hint} accept=".pdf" file={file} onFile={setFile} /></div>
       <div className="upl-row">
         <small className="hint">{K.info}</small>
@@ -163,6 +165,7 @@ export function PdfUpload({ kind, extra = null }) {
       {sending !== null && <div className="progress"><div className="bar" style={{ width: `${sending * 100}%` }} /></div>}
     </div>
     {extra}
+    </div>
     <h3 className="sec-title">Yuklangan sanalar</h3>
     {empty ? <div className="card pad mut">Hali {K.noun} PDF'i yuklanmagan.</div> : (
       <div className="card tcard"><div className="tbl-scroll"><table className="list jobs-table"><thead><tr><th>Holat</th><th>Sana</th><th>Davr</th><th>Fayl</th><th>{K.col}</th><th>Yuklagan</th><th /></tr></thead>

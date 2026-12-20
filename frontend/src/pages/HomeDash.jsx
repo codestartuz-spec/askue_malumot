@@ -714,7 +714,7 @@ export default class HomeDash extends React.Component {
                   </svg>
                   {"Yomonlashgan ko'rsatkichlar · "}{v.perLabel}
                 </h2>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "8px" }}>
+                <div className="hd-alg" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px" }}>
                   {(v.worse || []).map((a, a_i) => (<React.Fragment key={a_i}>
                     <a href={`#hd-t${a.n}`} style={{ display: "flex", justifyContent: "space-between", gap: "10px", alignItems: "center", padding: "10px 12px", borderRadius: "12px", background: "rgba(251,113,133,.08)", border: "1px solid rgba(251,113,133,.22)", color: "#ffe4e6", textDecoration: "none", fontSize: "12.5px" }}>
                       <span style={{ minWidth: "0" }}>
@@ -725,7 +725,7 @@ export default class HomeDash extends React.Component {
                           {a.t}
                         </span>
                       </span>
-                      <b style={{ color: "#fb7185", whiteSpace: "nowrap" }}>
+                      <b className="hd-alv" style={{ color: "#fb7185", whiteSpace: "nowrap", background: "rgba(251,113,133,.14)" }}>
                         {a.d}
                       </b>
                     </a>
@@ -739,7 +739,7 @@ export default class HomeDash extends React.Component {
                   </svg>
                   {"Yaxshilangan ko'rsatkichlar · "}{v.perLabel}
                 </h2>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "8px" }}>
+                <div className="hd-alg" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px" }}>
                   {(v.better || []).map((a, a_i) => (<React.Fragment key={a_i}>
                     <a href={`#hd-t${a.n}`} style={{ display: "flex", justifyContent: "space-between", gap: "10px", alignItems: "center", padding: "10px 12px", borderRadius: "12px", background: "rgba(52,211,153,.08)", border: "1px solid rgba(52,211,153,.22)", color: "#dcfce7", textDecoration: "none", fontSize: "12.5px" }}>
                       <span style={{ minWidth: "0" }}>
@@ -750,7 +750,7 @@ export default class HomeDash extends React.Component {
                           {a.t}
                         </span>
                       </span>
-                      <b style={{ color: "#34d399", whiteSpace: "nowrap" }}>
+                      <b className="hd-alv" style={{ color: "#34d399", whiteSpace: "nowrap", background: "rgba(52,211,153,.14)" }}>
                         {a.d}
                       </b>
                     </a>

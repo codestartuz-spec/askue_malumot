@@ -187,8 +187,8 @@ export function DynListUpload() {
   const fm = meta?.files || {}
   const res = job?.status === 'done' ? job.result : null
   return (<>
-    <h3 className="sec-title dl-sec-t"><ListChecks size={20} />Nomma-nom ro'yxatlar (Excel)</h3>
     <div className="card pad dl-up">
+      <h4 className="upl-card-t"><ListChecks size={18} />Nomma-nom ro'yxatlar (Excel)</h4>
       <p className="dl-up-sub">PDF bilan birga keladigan Excel fayllar. Har bir fayl turi avtomatik aniqlanadi va faqat <b>Qashqadaryo HETK</b> qatorlari saqlanadi.
         Yangi fayl shu turdagi eski ro'yxatni to'liq almashtiradi; jadvaldagi raqamlar ro'yxat sanasi tanlangan sanaga teng bo'lganda bosiladi.</p>
       <div className={`drop ${over ? 'over' : ''} ${files.length ? 'has' : ''}`} onClick={() => !run && pr === null && ref.current.click()}
@@ -215,7 +215,7 @@ export function DynListUpload() {
       {res && (res.errors || []).length > 0 && <div className="alert dl-err"><AlertTriangle size={18} /><div>{res.errors.map((e) => <div key={e}>{e}</div>)}</div></div>}
       {job?.status === 'error' && <div className="alert dl-err"><AlertTriangle size={18} /><div>{job.error}</div></div>}
     </div>
-    <div className="card tcard"><div className="tbl-scroll"><table className="list dl-files">
+    <div className="card tcard dl-files-w"><div className="tbl-scroll"><table className="list dl-files">
       <thead><tr><th>Ro'yxat</th><th>Holati</th><th className="n">Qashqadaryo</th><th className="n">Faylda jami</th><th>Fayl</th><th>Yuklagan</th></tr></thead>
       <tbody>{(meta?.kinds || []).map((k) => { const f = fm[k.k]; return (
         <tr key={k.k}><td className="b">{k.title}</td>
