@@ -75,7 +75,7 @@ export default function Dynamics() {
         <i className="tab-glow" style={{ '--i': tabs.findIndex((t) => t.k === table), '--n': tabs.length }} />
       </div>
       {table === 'cas' && subs.length > 1 && (
-        <div className="tabs tabs-sub" role="tablist" aria-label="CAS dinamika">
+        <div className="tabs tabs-sub cas-sub" role="tablist" aria-label="CAS dinamika" style={{ '--n': subs.length }}>
           {subs.map((t) => (
             <button key={t.k} role="tab" aria-selected={t.k === sub} className={`tab ${t.k === sub ? 'on' : ''}`} onClick={() => go('cas', t.k)}>
               <t.icon size={16} /><span>{t.label}</span>

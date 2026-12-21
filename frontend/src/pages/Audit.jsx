@@ -5,7 +5,7 @@ import { useAuth } from '../auth'
 import { Empty, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dt } from '../fmt'
 
-const NAMES = { upload: "Ma'lumot yuklash", brigada_tahrir: 'Brigada tahriri', tp_biriktirish: 'TP biriktirish', "brigada_qo'shildi": "Brigada qo'shildi",
+const NAMES = { upload: "Ma'lumot yuklash", brigada_tahrir: 'Brigada tahriri', tp_biriktirish: 'TP biriktirish', "brigada_qo'shildi": "Brigada qo'shildi", "brigada_o'chirildi": "UB bo'limi o'chirildi",
   "xodim_qo'shildi": "Xodim qo'shildi", "xodim_o'zgardi": "Xodim o'zgardi", parol: 'Parol', kirish: 'Tizimga kirdi', chiqish: 'Tizimdan chiqdi',
   kirish_xato: 'Kirish xatosi', qurilma_blok: 'Qurilma bloklandi', qurilma_ochildi: 'Qurilma ochildi', qurilma_chiqarish: 'Qurilmadan chiqarildi', qurilma_ochirildi: "Qurilma o'chirildi", mehmon_muddat: 'Mehmon muddati tugadi', telegram_bog: "Telegram bog'landi", parol_tiklash: 'Parol tiklandi (bot)',
   agq_yuklash: 'Qashqadaryo AG PDF yuklandi', agq_ochirish: "Qashqadaryo AG ma'lumoti o'chirildi", telegram_agq: 'Qashqadaryo AG Telegramga yuborildi',

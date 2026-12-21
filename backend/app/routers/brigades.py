@@ -129,6 +129,31 @@ def create_brigade(body: BrigadeNew, user: User = Depends(need("brigade.edit")),
     return {"id": b.id}
 
 
+@router.delete("/{bid}")
+def delete_brigade(bid: int, user: User = Depends(need("brigade.view")), db: Session = Depends(get_db)):
+    """Faqat sadmin: TP ham, hisoblagich ham biriktirilmagan UB bo'limini o'chiradi (xodimlari bilan).
+    Eski kunlik kesimlar (snapshots) tarix uchun qoladi — faqat nol qatorlari o'chiriladi."""
+    if not user.is_super:
+        raise HTTPException(403, "UB bo'limini faqat sadmin o'chira oladi")
+    b = db.get(Brigade, bid)
+    if not b:
+        raise HTTPException(404, "Brigada topilmadi")
+    trs = db.execute(text("SELECT COUNT(*) FROM trs WHERE brigade_id=:b"), {"b": bid}).scalar() or 0
+    mets = db.execute(text("SELECT COUNT(*) FROM meters WHERE brigade_id=:b"), {"b": bid}).scalar() or 0
+    if trs or mets:
+        raise HTTPException(409, f"Bu UB bo'limiga {trs} ta TP va {mets} ta hisoblagich biriktirilgan — avval ularni boshqa bo'limga o'tkazing")
+    from ..metrics import ALL_METRICS
+    zero = " AND ".join(f"COALESCE({m},0)=0" for m in ALL_METRICS)
+    db.execute(text(f"DELETE FROM snapshots WHERE brigade_id=:b AND esp_id=:e AND {zero}"), {"b": bid, "e": b.esp_id})
+    members = [r[0] for r in db.execute(text("SELECT full_name FROM brigade_members WHERE brigade_id=:b ORDER BY sort"), {"b": bid})]
+    db.execute(text("DELETE FROM brigade_members WHERE brigade_id=:b"), {"b": bid})
+    name = b.name
+    db.delete(b)
+    log(db, user.username, "brigada_o'chirildi", f"#{bid} {name} (esp {b.esp_id}); xodimlar: {', '.join(members) or '—'}")
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/assign")
 def assign(body: AssignIn, user: User = Depends(need("brigade.assign")), db: Session = Depends(get_db)):
     S.deny_if_restricted(db, user, "TP biriktirish")

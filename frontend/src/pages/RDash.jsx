@@ -410,11 +410,6 @@ export default function RDash({ url = '/rdash', region0 = 'Jami', jami = 'Respub
             <button className="btn primary sm" disabled={!msel?.length} onClick={() => setQ2({ months: msel.join(',') })}>Ko'rsatish</button>
             <button className="btn ghost sm" onClick={() => setQ2({ months: '' })}>Oxirgi 12 oy</button>
           </div>))}
-        <nav className="rd-jump">
-          <button type="button" className={act === 0 ? 'on' : ''} onClick={() => go(0)}><Activity size={14} />Umumiy holat</button>
-          {SECT_.map((s, i) => (
-            <button key={s.n} type="button" style={{ '--sc': s.c }} className={act === s.n ? 'on' : ''} onClick={() => go(s.n)}><i>{i + 1}</i>{s.short}</button>))}
-        </nav>
       </div>
 
       {d.points.length < 2 && <div className="alert info"><AlertTriangle size={16} />Tanlangan davrda bitta sana bor — o'zgarishlarni ko'rish uchun kengroq davr tanlang.</div>}

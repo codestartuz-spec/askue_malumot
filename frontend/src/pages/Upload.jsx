@@ -101,7 +101,7 @@ const PDF_KINDS = {
     info: "PDF ichidagi «Farq: 20.02.2023 - 01.12.2026» sanasi va Qashqadaryo HETK tumanlari qatori (oxirgi «Billingda откл.Status» ustuni bilan) avtomatik o'qiladi. Har bir sana uchun bitta fayl saqlanadi; shu sana qayta yuklansa — yangilanadi. Kunma-kun solishtirish uchun har kuni yangi PDF yuklang." },
 }
 
-export function PdfUpload({ kind, extra = null }) {
+export function PdfUpload({ kind, extra = null, col = false }) {
   const K = PDF_KINDS[kind]
   const toast = useToast()
   const { can } = useAuth()
@@ -179,11 +179,14 @@ export function PdfUpload({ kind, extra = null }) {
               {can('data.delete') && <button className="icon-btn danger" title="O'chirish" onClick={() => setAsk(r)}><Trash2 size={16} /></button>}</td></tr>))}
         </tbody></table></div></div>)}
   </>)
+  const duo = !!extra || col          // v25b: col — «Ma'lumot yuklash» sahifasida ustun (kartochka + uning jadvali)
+  const dead = !alive && active && <div className="alert"><Server size={18} />Worker (orqa fon jarayoni) ishlamayapti — PDF o'qilmay navbatda turib qoladi. Serverda worker'ni ishga tushiring.</div>
   return (<>
-    {!alive && active && <div className="alert"><Server size={18} />Worker (orqa fon jarayoni) ishlamayapti — PDF o'qilmay navbatda turib qoladi. Serverda worker'ni ishga tushiring.</div>}
-    <div className={extra ? 'upl-duo' : undefined}>
-    <div className={`card pad ${extra ? 'upl-pdf' : ''}`}>
-      {extra && <h4 className="upl-card-t"><K.icon size={18} />{K.label} (PDF)</h4>}
+    {!col && dead}
+    <div className={extra ? 'upl-duo' : col ? 'upl-col' : undefined}>
+    <div className={`card pad ${duo ? 'upl-pdf' : ''}`}>
+      {duo && <h4 className="upl-card-t"><K.icon size={18} />{K.label} (PDF)</h4>}
+      {col && dead}
       <div className="drops one"><Drop icon={K.icon} label={`${K.label} (PDF)`} hint={K.hint} accept=".pdf" file={file} onFile={setFile} /></div>
       <div className="upl-row">
         <small className="hint">{K.info}</small>
@@ -194,9 +197,9 @@ export function PdfUpload({ kind, extra = null }) {
       {sending !== null && <div className="progress"><div className="bar" style={{ width: `${sending * 100}%` }} /></div>}
     </div>
     {extra}
-    {extra && <div className="upl-dates">{dates}</div>}
+    {duo && <div className="upl-dates">{dates}</div>}
     </div>
-    {!extra && dates}
+    {!duo && dates}
     {ask && <Confirm icon={Trash2} danger title={`${K.label} ma'lumotini o'chirish`} ok="Ha, o'chirish" onOk={del} onCancel={() => setAsk(null)}>
       <b>{dmy(ask.end)}</b> sanadagi {K.label.toLowerCase()} ({ask.filename}) o'chiriladi: jadval ma'lumoti va serverdagi PDF fayl. Qaytarib bo'lmaydi.
       <small className="hint">Kunlik solishtirish endi oldingi sanalar bilan hisoblanadi.</small></Confirm>}

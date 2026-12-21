@@ -200,7 +200,6 @@ export default function DynPage({ tables, esp, setEsp, from, setFrom, to, setTo,
   const dates = data?.dates || []
   const byBrigade = !!esp
   const empty = !!data && tables.every((t) => !res[t]?.rows?.length)
-  const jump = (t) => document.getElementById(`dt-${t}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
   const openDrill = (kind, col, row) => {
     const isTotal = !row
@@ -249,9 +248,6 @@ export default function DynPage({ tables, esp, setEsp, from, setFrom, to, setTo,
       {err ? <div className="card pad denied">{err}</div> : !data && loading ? <div className="card tcard"><Spinner /></div> : empty || !data ? (
         <div className="card tcard"><Empty icon={CalendarRange}>Hali ma'lumot yuklanmagan. Fayllar «CAS Dinamika» → «Ma'lumot yuklash» tabidan yuklanadi.</Empty></div>
       ) : (<>
-        {tables.length > 1 && (
-          <nav className="pt-jump">{tables.map((t, i) => { const Ic = TICONS[t]; return (
-            <button key={t} type="button" onClick={() => jump(t)}><i>{i + 1}</i><Ic size={14} />{TABLES[t].short}</button>) })}</nav>)}
         <div className="note pt-note">
           {data.base === null ? "Dinamika (↑↓) ko'rinishi uchun kamida ikki xil sanadagi ma'lumot yuklangan bo'lishi kerak. " : ''}
           {!byBrigade ? "Tuman nomiga bosing — o'sha tuman brigadalar kesimida ochiladi. " : ''}

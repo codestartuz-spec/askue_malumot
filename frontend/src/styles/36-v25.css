@@ -194,3 +194,44 @@ html:has(.shell.da-dark)::-webkit-scrollbar-button{display:none;width:0;height:0
 /* 4 ta tab telefonda ham nomi bilan */
 @media (max-width:1000px){.tabs.da-tabs .tab{padding:10px 4px;gap:5px;font-size:12.5px;justify-content:center;min-width:0}.tabs.da-tabs .tab span{display:inline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tabs.da-tabs .tab svg{width:16px;height:16px;flex:none}}
 @media (max-width:440px){.tabs.da-tabs .tab svg{display:none}}
+
+/* ======================================================================================
+   v25b: «Ma'lumot yuklash» — ustunlar (Dinamika: 3 ta, AG: 2 ta); har bir ustun = kartochka + uning jadvali.
+   Kartochkalar va jadvallar qatorlari subgrid bilan bir tekis.
+   ====================================================================================== */
+.upl-duo.upl-cols{grid-template-columns:repeat(var(--n,2),minmax(0,1fr));grid-template-rows:auto auto;gap:16px}
+.upl-cols>.upl-col{display:grid;grid-row:span 2;grid-template-rows:subgrid;gap:16px;min-width:0}
+.upl-cols>.upl-col>.card{margin:0!important;display:flex;flex-direction:column;min-width:0}
+.upl-cols>.upl-col>.upl-dates,.upl-cols>.upl-col>.dl-files-w{grid-column:auto;grid-row:auto;min-width:0;display:flex;flex-direction:column}
+.upl-cols .upl-row{flex-direction:column;align-items:stretch}
+.upl-cols .upl-row .spacer{display:none}
+.upl-cols .upl-row .btn.big{width:100%;justify-content:center}
+.upl-cols .dl-go{flex-direction:row;flex-wrap:wrap;align-items:center}
+.upl-cols .dl-go .hint{flex:1 1 100%}
+.upl-cols .upl-pdf .alert{margin:0 0 10px}
+@media (max-width:1400px){.upl-duo.upl-cols[style*="--n: 3"]{grid-template-columns:repeat(2,minmax(0,1fr))}.upl-cols>.upl-col:nth-child(3){grid-column:1 / -1}}
+@media (max-width:1000px){.upl-duo.upl-cols,.upl-duo.upl-cols[style*="--n: 3"]{grid-template-columns:1fr}.upl-cols>.upl-col:nth-child(3){grid-column:auto}}
+
+/* ---- v25b: tablar o'ng tomonida vertikal aylantirgich chiqmasin (Windows) ---- */
+.tabs{overflow-y:hidden}
+
+/* ---- v25b: CAS dinamika ichki tablari — qatorni teng bo'lib to'ldiradigan tugmalar ---- */
+.tabs.tabs-sub.cas-sub{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:10px;overflow:visible;margin:0 0 14px}
+.tabs.tabs-sub.cas-sub .tab{width:100%;justify-content:center;border-radius:12px;padding:11px 12px;font-size:14px;font-weight:700;
+  background:#fff;border:1px solid #d6e0ee;box-shadow:0 2px 8px rgba(15,40,90,.06);transition:transform .15s,box-shadow .15s,border-color .15s}
+.tabs.tabs-sub.cas-sub .tab:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(29,111,255,.15)}
+.tabs.tabs-sub.cas-sub .tab.on{background:linear-gradient(135deg,#0b2a6b,#1d6fff);color:#fff;border-color:transparent;box-shadow:0 8px 20px rgba(29,111,255,.3)}
+@media (max-width:760px){.tabs.tabs-sub.cas-sub{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tabs.tabs-sub.cas-sub .tab{padding:9px 6px;font-size:12.5px}}
+
+/* ---- v25b: UB bo'limini o'chirish tugmasi ---- */
+.bt-btns .btn.ghost.danger{background:#fff;color:#c81e1e;border:1px solid #f3c0c0;box-shadow:none}
+.bt-btns .btn.ghost.danger:hover{background:#fef2f2;border-color:#ef4444}
+/* ustunlarda jadvallar ixcham: Yuklagan (sichqoncha bilan sana ustida), Faylda jami — yashirin */
+.upl-cols .jobs-table th:nth-child(6),.upl-cols .jobs-table td:nth-child(6){display:none}
+.upl-cols .jobs-table td.mut:nth-child(4){max-width:190px}
+.upl-cols .dl-files th:nth-child(4),.upl-cols .dl-files td:nth-child(4),.upl-cols .dl-files th:nth-child(6),.upl-cols .dl-files td:nth-child(6){display:none}
+.upl-cols .jobs-table td.acts{width:1%}
+.upl-cols[style*="--n: 3"] .jobs-table td.mut:nth-child(4){max-width:120px}
+.upl-cols[style*="--n: 3"] .jobs-table td:first-child .tag{font-size:0;gap:0;padding:5px}
+.upl-cols[style*="--n: 3"] .jobs-table th:first-child{font-size:0;padding-right:0}
+.upl-cols[style*="--n: 3"] .jobs-table th:first-child::before{content:"Holat";font-size:12px}

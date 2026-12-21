@@ -82,7 +82,7 @@ export default function App() {
           <Route path="/loyiha-sozlamalari" element={<Guard any={['districts.manage', 'terms.manage', 'zv.settings']}><Settings section="loyiha" /></Guard>} />
           <Route path="/sozlamalar" element={<SettingsRedirect />} />
           <Route path="/brigadalar" element={<Navigate to="/dinamika?t=ub" replace />} />
-          <Route path="/yuklash" element={<Navigate to="/malumot-yuklash?t=r-ag" replace />} />
+          <Route path="/yuklash" element={<Navigate to="/malumot-yuklash?t=ag" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
           <Route path="/xodimlar/:id" element={<Guard perm="users.manage"><UserDetail /></Guard>} />
           <Route path="/arizalar" element={<Guard perm="users.apply"><Applications /></Guard>} />

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { HardHat, Pencil, Plus, Users, MapPin, Cpu, Gauge, Trash2, ArrowRightLeft, Search, AlertTriangle, UserPlus, Link2, X } from 'lucide-react'
 import { api, qs } from '../api'
 import { useAuth } from '../auth'
-import { Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
+import { Confirm, Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { num } from '../fmt'
 
 function EditModal({ brigade, espId, onClose, onSaved }) {
@@ -110,7 +110,8 @@ function TrModal({ brigade, espId, brigades, canAssign, onClose, onSaved }) {
 }
 
 export default function Brigades() {
-  const { boot, can, reload } = useAuth()
+  const { boot, can, reload, user } = useAuth()
+  const [del, setDel] = useState(null)   // v25b: bo'sh UB bo'limini o'chirish (faqat sadmin)
   const [esp, setEspS] = useState(() => localStorage.getItem('askue_b_esp') || '')
   const [bid, setBidS] = useState(() => localStorage.getItem('askue_b_brig') || '')
   const [data, setData] = useState(null)
@@ -197,6 +198,7 @@ export default function Brigades() {
                           <td className="bt-act"><div className="bt-btns">
                             {can('brigade.edit') && <button className="btn ghost sm" onClick={() => setEdit(b)}><Pencil size={15} />Tahrirlash</button>}
                             <button className="btn ghost sm" onClick={() => setTrs({ brigade: b, espId: b.esp_id })}><Cpu size={15} />TP'lar</button>
+                            {user?.is_super && !b.tp_count && !b.meter_count && <button className="btn ghost sm danger" title="TP va hisoblagich biriktirilmagan — o'chirish mumkin" onClick={() => setDel(b)}><Trash2 size={15} />O'chirish</button>}
                           </div></td>
                         </tr>))}
                     </tbody>
@@ -208,6 +210,9 @@ export default function Brigades() {
           {groups.length === 0 && <div className="card"><Empty icon={HardHat}>UB bo'limi topilmadi. Ma'lumot yuklangach avtomatik yaratiladi.</Empty></div>}
         </>)}
       {edit && <EditModal brigade={edit === 'new' ? null : edit} espId={edit !== 'new' ? edit.esp_id : (esp ? Number(esp) : 0)} onClose={() => setEdit(null)} onSaved={afterSave} />}
+      {del && <Confirm icon={Trash2} danger title="UB bo'limini o'chirish" ok="Ha, o'chirish" onCancel={() => setDel(null)}
+        onOk={async () => { const b = del; setDel(null); try { await api.del(`/brigades/${b.id}`); toast(`«${b.name}» o'chirildi`); afterSave() } catch (e) { toast(e.message, 'err') } }}>
+        <b>{del.name}</b> ({del.esp}) o'chiriladi. Unga TP ham, hisoblagich ham biriktirilmagan; xodimlari ro'yxati ham o'chadi. Bu amalni qaytarib bo'lmaydi.</Confirm>}
       {trs && data && <TrModal brigade={trs.brigade} espId={trs.espId} brigades={data.items.filter((b) => b.esp_id === trs.espId)} canAssign={can('brigade.assign')} onClose={() => setTrs(null)} onSaved={afterSave} />}
     </div>
   )
