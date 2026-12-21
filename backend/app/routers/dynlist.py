@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import need, need_any
+from ..deps import log, need, need_any
 from ..models import PdfJob, RepublicReport, User
 from ..perms import is_guest
 from ..services import dynlist as L
@@ -56,6 +56,39 @@ def listing_xlsx(page: int, col: int, row: str = "Jami", q: str = "", user: User
     dates = sorted({s["date"] for s in res["secs"] if s["date"]})
     name = f"{res['name']} — {res['row']} ({L._dmy(dates[-1]) if dates else ''}).xlsx".replace("/", "-")
     return Response(blob, media_type=XLSX, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+class SendIn(BaseModel):
+    kinds: list[str]
+    chat_ids: list[int]
+    ack: bool = False
+
+
+@router.post("/send")
+def send(body: SendIn, user: User = Depends(need("telegram.send")), _p: User = Depends(need("republic.view")),
+         db: Session = Depends(get_db)):
+    """Belgilangan nomma-nom ro'yxatlarni (faqat Qashqadaryo qatorlari, to'liq) guruhlarga — har biri alohida fayl."""
+    from ..services import posts as P
+    from ..services import scope as S
+    from ..services import sendjobs
+    from ..tasks import submit
+    S.deny_if_restricted(db, user, "Telegramga yuborish")
+    have = L.files_meta(db)
+    kinds = [k for k in L.ORDER if k in set(body.kinds)]
+    if not kinds:
+        raise HTTPException(400, "Kamida bitta ro'yxatni belgilang")
+    miss = [L.KINDS[k]["title"] for k in kinds if k not in have]
+    if miss:
+        raise HTTPException(400, "Yuklanmagan ro'yxat: " + ", ".join(miss))
+    chats = sendjobs.chats_for(db, body.chat_ids)
+    sendjobs.require_bot(db)
+    job_id = sendjobs.create_job(db, user.username)
+    log(db, user.username, "royxat_yuborish", f"{len(kinds)} ta ro'yxat → {', '.join(c[1] for c in chats)}")
+    db.commit()
+    region = app_cfg("region_name") or L.REGION
+    pid, pitems = P.create_post("republic", f"Nomma-nom ro'yxatlar ({len(kinds)} ta)", "", [], body.ack, user.username, chats)
+    submit("dynlist.send", job_id, kinds, chats, region, pid, pitems, body.ack)
+    return {"id": job_id}
 
 
 # ----------------------------------------------------------------------------------------- yuklash (bo'laklab)

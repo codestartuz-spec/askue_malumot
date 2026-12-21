@@ -221,3 +221,37 @@ def test_nation_p5(client, admin, make_user):
     h = client.get("/api/rdash/home?kind=nation", headers=hu).json()
     assert h["um"]["jam"][-1] == 59077
     assert client.get("/api/nation/download?fmt=xlsx&b=2026-11-27", headers=admin).status_code == 200
+
+
+def test_send_lists_to_telegram(client, admin, make_user, fake_tg):
+    """v25: belgilangan ro'yxatlar — har biri alohida Excel (faqat Qashqadaryo qatorlari, to'liq ustunlar)."""
+    from sqlalchemy import text
+    from app.db import engine, upsert_kv
+    from app.services import telegram as tgs
+    j = _upload(client, admin, [("otkl.xlsx", _otkl()), ("off.xlsx", _off())])
+    assert j["status"] == "done", j
+    with engine.begin() as c:
+        upsert_kv(c, "tg_token", "x")
+    tgs.upsert_chat({"id": -100777, "title": "Royxat guruh", "type": "supergroup"}, source="manual")
+    with engine.begin() as c:
+        cid = c.execute(text("SELECT id FROM tg_chats WHERE chat_id='-100777'")).scalar()
+    assert client.post("/api/dynlist/send", json={"kinds": [], "chat_ids": [cid]}, headers=admin).status_code == 400
+    assert client.post("/api/dynlist/send", json={"kinds": ["tp"], "chat_ids": [cid]}, headers=admin).status_code == 400   # yuklanmagan
+    _, hv = make_user(["republic.view"])
+    assert client.post("/api/dynlist/send", json={"kinds": ["otkl"], "chat_ids": [cid]}, headers=hv).status_code == 403
+    r = client.post("/api/dynlist/send", json={"kinds": ["offline", "otkl"], "chat_ids": [cid], "ack": True}, headers=admin)
+    assert r.status_code == 200, r.text
+    for _ in range(60):
+        st = client.get(f"/api/reports/send/{r.json()['id']}", headers=admin).json()
+        if st["status"] != "running":
+            break
+        time.sleep(0.2)
+    assert st["status"] == "done", st
+    sent = [s for s in fake_tg if s[0] == "-100777"]
+    assert [s[1] for s in sent] == ["Aloqadan chiqib ketgan hisoblagichlar (23.11.2026).xlsx",          # ORDER tartibida
+                                    "Billingda Отключен statusidagi hisoblagichlar (23.11.2026).xlsx"]
+    name, blob = L.kind_file(__import__("app.db", fromlist=["SessionLocal"]).SessionLocal(), "otkl", "Qashqadaryo HETK")
+    ws = load_workbook(io.BytesIO(blob)).active
+    heads = [c.value for c in ws[3]]
+    assert "Telefon" in heads and "Iste'molchi" in heads and ws.max_row == 3 + 2
+    assert ws.cell(row=4, column=2).value == "Qarshi sh."

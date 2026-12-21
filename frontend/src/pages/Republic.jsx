@@ -117,7 +117,8 @@ function PdfTable({ p, no, region, rank, drill }) {
 }
 
 // Menyu: Jadval (barcha jadvallar ketma-ket) | Ma'lumot yuklash. Dashboard — Bosh sahifada (v21).
-export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, lists: withLists = false, p5 = false, unit = 'tuman' }) {
+export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = false, images = false, Icon = Globe2, origHint, note, uploadKind, uploadSub, lists: withLists = false, p5 = false, unit = 'tuman', view, tabBar: extBar, upTo }) {
+  // v25: «Dinamika & AG» / «Ma'lumot yuklash» sahifalari view ('jadval' | 'yuklash') va o'z tab panelini beradi
   const { boot, can } = useAuth()
   const [sp, setSp] = useSearchParams()
   const region = scope || boot?.region_name || ''
@@ -126,7 +127,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
   const canView = !uploadKind || can(`${perm}.view`)
   const canUp = !!uploadKind && can(`${perm}.upload`)
   const t = sp.get('t')
-  const onUp = canUp && (t === 'yuklash' || !canView)
+  const onUp = view ? view === 'yuklash' : canUp && (t === 'yuklash' || !canView)
   // v22: nomma-nom ro'yxatlar va 8-jadval (faqat Qashqadaryo Dinamika)
   const lists = useDynLists(withLists && canView && !onUp)
   const [dl, setDl] = useState(null)
@@ -137,7 +138,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
   } : null
   const items = [...(canView ? [{ k: 'jadval', label: 'Jadval', icon: Table2, on: !onUp, go: () => { setSp({ t: 'jadval' }, { replace: true }); if (onUp) st.load() } }] : []),
     ...(canUp ? [{ k: 'yuklash', label: "Ma'lumot yuklash", icon: UploadCloud, on: onUp, go: () => setSp({ t: 'yuklash' }, { replace: true }) }] : [])]
-  const tabBar = items.length > 0 && (
+  const tabBar = view ? extBar : items.length > 0 && (
     <div className="tabs" role="tablist">
       {items.map((x) => <button key={x.k} role="tab" aria-selected={x.on} className={`tab ${x.on ? 'on' : ''}`} onClick={x.go}><x.icon size={18} /><span>{x.label}</span></button>)}
       <i className="tab-glow" style={{ '--i': Math.max(0, items.findIndex((x) => x.on)), '--n': items.length }} />
@@ -162,7 +163,7 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
         </div>
         <PdfFilters st={st} region={region} perm={perm} firstLabel="Oy boshidan" origHint={origHint} images={images} />
       </div>
-      {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} uploadTo={uploadKind ? `?t=yuklash` : undefined} /> : (<>
+      {!data && !st.err ? <Spinner /> : isBlocked(st) ? <PdfEmpty st={st} perm={perm} tab={tab} icon={Icon} uploadTo={upTo || (uploadKind ? `?t=yuklash` : undefined)} /> : (<>
         <div className="note pt-note">{data.a ? <>Kunlik dinamika (↑↓): oxirgi ikki yuklangan PDF — <b>{dmy(data.a)}</b> bilan <b>{dmy(data.b)}</b> o'rtasidagi o'zgarish.</> : <>Dinamika (↑↓): oy boshidan <b>{dmy(data.b)}</b> gacha ({note}). Oxirgi ikki kunni solishtirish uchun «Kunlik» ni tanlang.</>}</div>
         {withLists && lists.has && !lists.dates.includes(data.b) && (
           <div className="note dl-note"><ListChecks size={16} />Nomma-nom ro'yxat <b>{dmy(lists.dates[lists.dates.length - 1])}</b> holatiga — jadvaldagi raqamlar faqat shu sana tanlanganda bosiladi.</div>)}
@@ -176,8 +177,10 @@ export function PdfDynPage({ base, perm, tab, fileLabel, scope, title, rank = fa
   )
 }
 
+export const REPUBLIC_PROPS = { base: '/republic', perm: 'republic', tab: 'resp', fileLabel: 'Qashqadaryo_dinamikasi', title: 'Dinamika',
+  uploadKind: 'resp', uploadSub: "Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang.",
+  origHint: 'Respublika markazi yuborgan asl PDF fayl', note: "Qashqadaryo HETK PDF'i bo'yicha", lists: true, p5: true }
+
 export default function Republic() {
-  return <PdfDynPage base="/republic" perm="republic" tab="resp" fileLabel="Qashqadaryo_dinamikasi" title="Dinamika"
-    uploadKind="resp" uploadSub="Qashqadaryo HETK dinamikasi PDF'ini (tumanlar kesimida, oy boshidan oxirgi sanagacha) yuklang."
-    origHint="Respublika markazi yuborgan asl PDF fayl" note="Qashqadaryo HETK PDF'i bo'yicha" lists p5 />
+  return <PdfDynPage {...REPUBLIC_PROPS} />
 }

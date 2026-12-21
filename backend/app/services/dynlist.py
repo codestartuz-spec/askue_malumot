@@ -577,3 +577,79 @@ def run_job(job_id: int) -> None:
                 s2.commit()
         finally:
             shutil.rmtree(folder, ignore_errors=True)
+
+
+# ------------------------------------------------------------------------------------------- Telegramga yuborish
+def kind_file(db: Session, kind: str, region: str) -> tuple[str, bytes]:
+    """Bitta ro'yxat turining to'liq Excel fayli (faqat saqlangan Qashqadaryo qatorlari, barcha ustunlar)."""
+    cfg = KINDS.get(kind)
+    m = db.get(DynListFile, kind)
+    if not cfg or not m:
+        raise HTTPException(404, "Bu ro'yxat hali yuklanmagan")
+    order = case({t: i for i, t in enumerate(TUMANS)}, value=DynListRow.tuman, else_=99)
+    rows = [{"t": r.tuman, "d": r.data} for r in
+            db.scalars(select(DynListRow).where(DynListRow.kind == kind).order_by(order, DynListRow.id))]
+    d = m.list_date.isoformat() if m.list_date else None
+    sec = {"title": cfg["title"], "cols": [{"k": c[1], "t": c[2]} for c in cfg["cols"]], "date": d,
+           "total": len(rows), "rows": rows}
+    blob = export_xlsx({"name": cfg["title"], "row": "Jami", "secs": [sec]}, region)
+    name = f"{cfg['title']} ({_dmy(d)}).xlsx".replace("/", "-").replace("«", "").replace("»", "")
+    return name, blob
+
+
+@task("dynlist.send")
+def run_send(job_id: int, kinds: list[str], chats, region: str, post_id: int = 0, pitems: dict | None = None,
+             ack: bool = False) -> None:
+    """Belgilangan har bir ro'yxat alohida Excel fayl bo'lib har bir guruhga yuboriladi.
+    «Tanishdim» tugmasi har bir guruhga yuborilgan oxirgi faylga qo'yiladi."""
+    import time
+    from ..config import settings
+    from . import posts as P
+    from . import sendjobs
+    from . import telegram as tg
+    pitems = pitems or {}
+    chat_err: dict[str, str] = {}
+    last_mid: dict[str, int | None] = {}
+    lines: list[str] = []
+    done = fails = 0
+    total = len(kinds) * len(chats)
+
+    def flush(st="running"):
+        sendjobs.flush(job_id, st, done, total, lines)
+
+    try:
+        for ki, kind in enumerate(kinds):
+            is_last = ki == len(kinds) - 1
+            try:
+                with SessionLocal() as db:
+                    name, blob = kind_file(db, kind, region)
+            except HTTPException as e:
+                lines.append(f"✗ {KINDS.get(kind, {}).get('title', kind)}: {e.detail}")
+                fails += len(chats)
+                done += len(chats)
+                flush()
+                continue
+            if post_id:
+                P.add_file(post_id, name)
+            for chat_id, title in chats:
+                iid = pitems.get(str(chat_id))
+                try:
+                    res = tg.send_file(chat_id, name, blob, P.markup(iid) if (ack and is_last and iid) else None)
+                    last_mid[str(chat_id)] = res.get("message_id")
+                    lines.append(f"✓ {name} → {title}")
+                except tg.TgError as e:
+                    lines.append(f"✗ {name} → {title}: {e}")
+                    chat_err[str(chat_id)] = str(e)
+                    fails += 1
+                done += 1
+                flush()
+                time.sleep(settings.send_delay_sec)
+        for chat_id, _t in chats:
+            iid = pitems.get(str(chat_id))
+            if iid:
+                ok = str(chat_id) not in chat_err and str(chat_id) in last_mid
+                P.item_done(iid, ok, last_mid.get(str(chat_id)), chat_err.get(str(chat_id), "" if ok else "Fayl tayyorlanmadi"))
+        flush("error" if fails and fails >= total else "done")
+    except Exception as e:  # noqa: BLE001
+        lines.append(f"✗ Kutilmagan xato: {e}")
+        flush("error")

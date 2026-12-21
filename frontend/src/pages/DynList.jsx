@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ClipboardList, FileSpreadsheet, ListChecks, Loader2, MapPinned, Phone, Rocket, Search, RefreshCw, UploadCloud, X, CalendarDays, BarChart3 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ClipboardList, FileSpreadsheet, ListChecks, Loader2, MapPinned, Phone, Rocket, Search, RefreshCw, UploadCloud, X, CalendarDays, BarChart3, Send, Megaphone, MailCheck } from 'lucide-react'
 import { api, download, putChunk, qs } from '../api'
 import { useAuth } from '../auth'
-import { Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
+import { ChatTable, Empty, Modal, Pager, Spinner, useDebounced, useToast } from '../ui'
 import { dmy, dt, num } from '../fmt'
 
 // v22: Dinamika (Qashqadaryo PDF) nomma-nom ro'yxatlari — jadvaldagi raqam bosilganda shu raqamni tashkil etgan
@@ -123,8 +123,73 @@ const mb = (n) => `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1).replace('.', ',
 const JST = { queued: ['blue', 'Navbatda'], running: ['blue', "O'qilmoqda"], done: ['green', 'Tayyor'], error: ['red', 'Xatolik'] }
 
 /** «Ma'lumot yuklash» tabida: kunlik 11 ta nomma-nom Excel (har biri o'z turini almashtiradi). */
+// v25: yuklangan nomma-nom ro'yxatlarni (faqat Qashqadaryo qatorlari) Telegram guruhlariga — har biri alohida Excel
+export function DynListSendModal({ meta, onClose }) {
+  const toast = useToast()
+  const fm = meta?.files || {}
+  const have = (meta?.kinds || []).filter((k) => fm[k.k])
+  const [chats, setChats] = useState(null)
+  const [kinds, setKinds] = useState(() => new Set(have.map((k) => k.k)))
+  const [sel, setSel] = useState(new Set())
+  const [ack, setAck] = useState(true)
+  const [job, setJob] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const timer = useRef(null)
+  useEffect(() => { api.get('/telegram/chats').then(setChats).catch((e) => { toast(e.message, 'err'); setChats([]) }); return () => clearInterval(timer.current) }, [])
+  const tg = (setter, k) => setter((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n })
+  const poll = (id) => {
+    clearInterval(timer.current)
+    timer.current = setInterval(async () => {
+      try {
+        const j = await api.get(`/reports/send/${id}`)
+        setJob(j)
+        if (j.status !== 'running') { clearInterval(timer.current); setBusy(false); if (j.status === 'done') toast('Yuborish yakunlandi') }
+      } catch { /* */ }
+    }, 1200)
+  }
+  const go = async () => {
+    setBusy(true)
+    try { const r = await api.post('/dynlist/send', { kinds: [...kinds], chat_ids: [...sel], ack }); setJob({ status: 'running', progress: 0, log: '' }); poll(r.id) }
+    catch (e) { toast(e.message, 'err'); setBusy(false) }
+  }
+  const rows = have.reduce((a, k) => a + (kinds.has(k.k) ? fm[k.k].rows || 0 : 0), 0)
+  return (
+    <Modal wide icon={Send} title="Nomma-nom ro'yxatlarni Telegram'ga yuborish" onClose={busy ? () => {} : onClose}
+      footer={<><div className="foot-info">{kinds.size} ta fayl · {num(rows)} qator{sel.size ? ` → ${sel.size} ta guruh` : ''}</div>
+        <button className="btn ghost" onClick={onClose} disabled={busy}>Yopish</button>
+        <button className="btn primary" disabled={busy || !kinds.size || !sel.size} onClick={go}><Send size={16} />Yuborish</button></>}>
+      <div className="send-grid">
+        <div>
+          <div className="mp-sec dark dl-sec">1. Qaysi ro'yxatlar <small>har biri alohida Excel fayl</small>
+            {have.length > 1 && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setKinds(kinds.size === have.length ? new Set() : new Set(have.map((k) => k.k)))}>{kinds.size === have.length ? 'Hech biri' : 'Hammasi'}</button>}</div>
+          {have.length === 0 ? <div className="empty sm"><ListChecks size={30} /><div>Hali ro'yxat yuklanmagan.</div></div> : (
+            <div className="opts dl-opts">{have.map((k) => (
+              <label key={k.k} className={`opt ${kinds.has(k.k) ? 'on' : ''}`}><input type="checkbox" checked={kinds.has(k.k)} onChange={() => tg(setKinds, k.k)} disabled={busy} />
+                <i><FileSpreadsheet size={18} /></i><span><b>{k.title}</b><small>{dmy(fm[k.k].date)} holati · {num(fm[k.k].rows)} qator (Qashqadaryo)</small></span></label>))}</div>)}
+        </div>
+        <div>
+          <div className="mp-sec dark">2. Qaysi kanal yoki guruhga</div>
+          {!chats ? <Spinner /> : chats.length === 0 ? (
+            <div className="empty sm"><Megaphone size={30} /><div>Hali kanal yoki guruh qo'shilmagan. «Xabar yuborish → Bot va guruh sozlamalari» bo'limidan qo'shiladi.</div></div>
+          ) : (
+            <ChatTable chats={chats} sel={sel} busy={busy} onToggle={(id) => tg(setSel, id)} onAll={(v) => setSel(v ? new Set(chats.map((c) => c.id)) : new Set())} />)}
+        </div>
+      </div>
+      <div className="alert dl-pii"><AlertTriangle size={16} /><div>Fayllarda iste'molchi ismi, telefon raqami va manzili to'liq bo'ladi — faqat ishonchli ichki guruhlarga yuboring.</div></div>
+      <label className={`ack-opt ${ack ? 'on' : ''}`}><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} disabled={busy} />
+        <i><MailCheck size={18} /></i><span><b>«Tanishdim» tugmasi</b><small>Oxirgi fayl tagida tugma chiqadi; kim va qachon bosgani «Xabar yuborish → Jurnal» bo'limida ko'rinadi</small></span></label>
+      {job && (<div className="send-prog"><div className="progress"><div className="bar" style={{ width: `${job.progress}%` }} /><span>{Math.round(job.progress)}%</span></div>
+        <div className="send-log">{(job.log || '').split('\n').filter(Boolean).map((l, i) => (
+          <div key={i} className={l.startsWith('✗') ? 'bad' : 'ok'}>{l.startsWith('✗') ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}<span>{l.slice(2)}</span></div>))}
+          {job.status === 'running' && <div className="mut">Yuborilmoqda…</div>}</div></div>)}
+    </Modal>
+  )
+}
+
 export function DynListUpload() {
   const toast = useToast()
+  const { can } = useAuth()
+  const [send, setSend] = useState(false)
   const { meta, load } = useDynLists(true)
   const [files, setFiles] = useState([])
   const [day, setDay] = useState('')
@@ -215,7 +280,9 @@ export function DynListUpload() {
       {res && (res.errors || []).length > 0 && <div className="alert dl-err"><AlertTriangle size={18} /><div>{res.errors.map((e) => <div key={e}>{e}</div>)}</div></div>}
       {job?.status === 'error' && <div className="alert dl-err"><AlertTriangle size={18} /><div>{job.error}</div></div>}
     </div>
-    <div className="dl-files-w"><h3 className="sec-title">Yuklangan ro'yxatlar</h3>
+    <div className="dl-files-w"><div className="dl-files-h"><h3 className="sec-title">Yuklangan ro'yxatlar</h3>
+      {can('telegram.send') && can('republic.view') && Object.keys(fm).length > 0 && <button className="btn primary sm" onClick={() => setSend(true)}><Send size={15} />Telegramga yuborish</button>}</div>
+    {send && <DynListSendModal meta={meta} onClose={() => setSend(false)} />}
     <div className="card tcard"><div className="tbl-scroll"><table className="list dl-files">
       <thead><tr><th>Ro'yxat</th><th>Holati</th><th className="n">Qashqadaryo</th><th className="n">Faylda jami</th><th>Fayl</th><th>Yuklagan</th></tr></thead>
       <tbody>{(meta?.kinds || []).map((k) => { const f = fm[k.k]; return (

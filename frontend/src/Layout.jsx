@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, Table2, MapPinned, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Globe2, UserRound, Phone, Send, FileBarChart2, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, Smartphone, Warehouse, Bot, ClipboardCheck, Download, RotateCw, ServerCog, FolderCog } from 'lucide-react'
+import { Home, Table2, MapPinned, Users, LogOut, KeyRound, Menu, Database, X, ChevronDown, Zap, Globe2, UserRound, Phone, Send, ClipboardList, TrendingDown, LayoutDashboard, SlidersHorizontal, FileSpreadsheet, Eye, EyeOff, ChevronRight, Smartphone, Warehouse, Bot, ClipboardCheck, Download, RotateCw, ServerCog, FolderCog, UploadCloud } from 'lucide-react'
 import { useAuth } from './auth'
 import { Confirm, Logo, Modal, useToast } from './ui'
 import EnergyBackground from './bg'
@@ -14,9 +14,8 @@ import SeasonFx, { useSeason } from './Season'
 const NAV = [
   { to: '/', icon: Home, label: 'Bosh sahifa', end: true },
   { group: "ASKUE ma'lumoti" },
-  { to: '/respublika-dinamikasi', icon: Globe2, label: 'R-Dinamika', any: ['nation.view', 'nation.upload'] },
-  { to: '/respublika', icon: Globe2, label: 'Dinamika', any: ['republic.view', 'republic.upload'] },
-  { to: '/ag', icon: FileBarChart2, label: 'R-AG', any: ['ag.view', 'ag.upload', 'agq.view', 'agq.upload'] },
+  { to: '/dinamika-ag', icon: Globe2, label: 'Dinamika & AG', any: ['nation.view', 'republic.view', 'ag.view', 'agq.view'] },
+  { to: '/malumot-yuklash', icon: UploadCloud, label: "Ma'lumot yuklash", any: ['nation.upload', 'republic.upload', 'ag.upload', 'agq.upload'] },
   { to: '/dinamika', icon: Table2, label: 'CAS Dinamika', any: ['view.konsentrator', 'view.aloqa', 'view.obxod', 'data.upload', 'gen.view', 'settings.manage', 'brigade.view', 'daily.view', 'op.view', 'op.upload'] },
   { to: '/xarita', icon: MapPinned, label: 'Xarita', perm: 'map.view' },
   { group: "Yo'qotishlar" },
@@ -135,7 +134,7 @@ export default function Layout({ children }) {
     return () => clearTimeout(tm)
   }, [loc.pathname, loc.search])
   return (
-    <div className={`shell ${collapsed ? 'collapsed' : ''} dark-chrome ${loc.pathname === '/' ? 'home-dark' : ''}`}>
+    <div className={`shell ${collapsed ? 'collapsed' : ''} dark-chrome ${loc.pathname === '/' ? 'home-dark' : ''} ${/^\/(dinamika-ag|malumot-yuklash)/.test(loc.pathname) ? 'da-dark' : ''}`}>
       <EnergyBackground calm />
       <aside className={`side ${open ? 'open' : ''}`}>
         <div className="side-logo">

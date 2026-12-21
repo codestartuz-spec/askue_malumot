@@ -9,9 +9,8 @@ import { Spinner } from './ui'
 
 const Dynamics = lazy(() => import('./pages/Dynamics'))
 const MapPage = lazy(() => import('./pages/MapPage'))
-const Republic = lazy(() => import('./pages/Republic'))
-const Nation = lazy(() => import('./pages/Nation'))
-const Ag = lazy(() => import('./pages/Ag'))
+const DinamikaAg = lazy(() => import('./pages/DinamikaAg'))
+const OldRedirect = lazy(() => import('./pages/DinamikaAg').then((m) => ({ default: m.OldRedirect })))
 const Home = lazy(() => import('./pages/Home'))
 const Messages = lazy(() => import('./pages/Messages'))
 const Settings = lazy(() => import('./pages/Settings'))
@@ -74,14 +73,16 @@ export default function App() {
           <Route path="/zayavkalar/sozlamalar" element={<Navigate to="/loyiha-sozlamalari?t=zayavka" replace />} />
           <Route path="/tumanlar" element={<Navigate to="/loyiha-sozlamalari?t=tumanlar" replace />} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
-          <Route path="/respublika-dinamikasi" element={<Guard any={['nation.view', 'nation.upload']}><Nation /></Guard>} />
-          <Route path="/respublika" element={<Guard any={['republic.view', 'republic.upload']}><Republic /></Guard>} />
-          <Route path="/ag" element={<Guard any={['ag.view', 'ag.upload', 'agq.view', 'agq.upload']}><Ag /></Guard>} />
+          <Route path="/dinamika-ag" element={<Guard any={['nation.view', 'republic.view', 'ag.view', 'agq.view']}><DinamikaAg section="jadval" /></Guard>} />
+          <Route path="/malumot-yuklash" element={<Guard any={['nation.upload', 'republic.upload', 'ag.upload', 'agq.upload']}><DinamikaAg section="yuklash" /></Guard>} />
+          <Route path="/respublika-dinamikasi" element={<OldRedirect tab="r-dinamika" />} />
+          <Route path="/respublika" element={<OldRedirect tab="dinamika" />} />
+          <Route path="/ag" element={<OldRedirect tab="ag-old" />} />
           <Route path="/tizim-sozlamalari" element={<Guard any={['system.view', 'backup.manage', 'audit.view']}><Settings section="tizim" /></Guard>} />
           <Route path="/loyiha-sozlamalari" element={<Guard any={['districts.manage', 'terms.manage', 'zv.settings']}><Settings section="loyiha" /></Guard>} />
           <Route path="/sozlamalar" element={<SettingsRedirect />} />
           <Route path="/brigadalar" element={<Navigate to="/dinamika?t=ub" replace />} />
-          <Route path="/yuklash" element={<Navigate to="/ag?t=yuklash" replace />} />
+          <Route path="/yuklash" element={<Navigate to="/malumot-yuklash?t=r-ag" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
           <Route path="/xodimlar/:id" element={<Guard perm="users.manage"><UserDetail /></Guard>} />
           <Route path="/arizalar" element={<Guard perm="users.apply"><Applications /></Guard>} />

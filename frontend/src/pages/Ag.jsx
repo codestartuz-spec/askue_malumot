@@ -81,7 +81,7 @@ function AgTable({ d }) {
 }
 
 /** Bitta AG jadvali (Respublika yoki Qashqadaryo): filtr paneli + jadval + Telegram. */
-function AgView({ tabBar, base, perm, fileLabel, scope, hint, upTo }) {
+export function AgView({ tabBar, base, perm, fileLabel, scope, hint, upTo }) {
   const { boot } = useAuth()
   const st = usePdfDyn(base, fileLabel)
   const { data, mode } = st
@@ -106,7 +106,7 @@ function AgView({ tabBar, base, perm, fileLabel, scope, hint, upTo }) {
   )
 }
 
-const UPLOADS = {
+export const UPLOADS = {
   ag: { label: 'Respublika AG', icon: FileBarChart2, perm: 'ag.upload', sub: "Respublika markazi tayyorlagan AG PDF'ini (barcha HETK, «Farq: 20.02.2023 - …», «Billingda откл.Status» ustuni bilan) yuklang." },
   agq: { label: 'Qashqadaryo AG', icon: MapPinned, perm: 'agq.upload', sub: "Qashqadaryo HETK AG PDF'ini (tumanlar kesimida, «Billingda откл.Status» ustuni bilan) yuklang." },
 }
