@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RadioTower, Table2, Layers, Cpu, Gauge, UploadCloud, Archive, Download, Search, X, Trash2, GitCompare, Clock, Database, AlertTriangle,
+import { Table2, Layers, Cpu, Gauge, UploadCloud, Archive, Download, Search, X, Trash2, GitCompare, Clock, Database, AlertTriangle,
   ArrowUp, ArrowDown, ArrowUpDown, Eye, FileSpreadsheet, History, ShieldCheck, Save, MapPinned, Info } from 'lucide-react'
 import { api, download, qs, uploadForm } from '../api'
 import { useAuth } from '../auth'
@@ -394,18 +394,15 @@ export default function Operators() {
   useEffect(() => { reload() }, [reload])
   const tabs = ['jadval'].filter(() => can('op.view')).concat(can('op.upload') ? ['yuklash'] : [], can('op.view') ? ['arxiv'] : [], can('users.manage') ? ['ruxsat'] : [])
   const cur = tabs.includes(tab) ? tab : tabs[0]
-  const T = TABS[cur]
   const isTable = cur === 'jadval'
   const days = useMemo(() => (!meta ? [] : meta.all_days).slice().reverse(), [meta])
-  const jump = (t) => document.getElementById(`op-${t}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const go = (t) => { setTab(t); setDate(''); setCmp('') }
   if (err) return <div className="card pad"><Empty icon={Database}>{err}</Empty></div>
   if (!meta) return <Spinner />
   if (!cur) return <div className="card pad denied">Bu bo'limga kirish uchun ruxsat berilmagan.</div>
   return (
     <div className="loss akt op">
-      <div className="card head-card"><i className="loss-ic akt-ic"><RadioTower size={26} /></i><div className="titles"><h2 className="ttl">Aloqa operatorlari</h2><p className="sub">{T.sub}</p></div></div>
-      <div className="tabs tabs-sub" role="tablist">{tabs.map((t) => {
+      <div className="tabs tabs-sub cas-sub" role="tablist" style={{ '--n': tabs.length }}>{tabs.map((t) => {
         const I = TABS[t].icon
         return <button key={t} role="tab" aria-selected={t === cur} className={`tab ${t === cur ? 'on' : ''}`} onClick={() => go(t)}><I size={18} /><span>{TABS[t].label}</span></button>
       })}</div>
@@ -427,8 +424,6 @@ export default function Operators() {
         </div>)}
       {isTable && !meta.all_days?.length && <div className="card pad"><Empty icon={FileSpreadsheet}>Hali fayl yuklanmagan. {can('op.upload') ? "«Ma'lumot yuklash» bo'limidan Online Device Monitoring faylini yuklang." : ''}</Empty></div>}
       {isTable && meta.all_days?.length > 0 && (<>
-        <nav className="pt-jump">{OP_TABLES.map((t, i) => { const I = TABS[t].icon; return (
-          <button key={t} type="button" onClick={() => jump(t)}><i>{i + 1}</i><I size={14} />{TABS[t].label}</button>) })}</nav>
         {OP_TABLES.map((t, i) => <OpTable key={t} tab={t} no={i + 1} last={i === OP_TABLES.length - 1} date={date} cmp={cmp} can={can} onList={setLst} />)}
       </>)}
       {cur === 'yuklash' && <Upload meta={meta} onDone={reload} />}
