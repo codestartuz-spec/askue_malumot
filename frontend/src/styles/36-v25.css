@@ -249,9 +249,9 @@ html:has(.shell.da-dark)::-webkit-scrollbar-button{display:none;width:0;height:0
 .da-lists .dl-files-w{margin-top:18px}
 @media (max-width:1000px){.tabs.tabs-sub.cas-sub.da-sub{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:560px){.tabs.tabs-sub.cas-sub.da-sub{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.da-dark .content .upl .drops.one{grid-template-columns:1fr}
-.da-dark .content .upl .drops.one .drop{min-height:190px;justify-content:center}
-.da-dark .content .upl .jobs-table td{vertical-align:middle}
+.upl .drops.one{grid-template-columns:1fr}
+.upl .drops.one .drop{min-height:190px;justify-content:center}
+.upl .jobs-table td{vertical-align:middle}
 @media (max-width:600px){
   .tabs.da-tabs:not(.da-sub){overflow-x:auto;scrollbar-width:none}
   .tabs.da-tabs:not(.da-sub)::-webkit-scrollbar{display:none}
