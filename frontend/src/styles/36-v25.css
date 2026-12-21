@@ -235,3 +235,28 @@ html:has(.shell.da-dark)::-webkit-scrollbar-button{display:none;width:0;height:0
 .upl-cols[style*="--n: 3"] .jobs-table td:first-child .tag{font-size:0;gap:0;padding:5px}
 .upl-cols[style*="--n: 3"] .jobs-table th:first-child{font-size:0;padding-right:0}
 .upl-cols[style*="--n: 3"] .jobs-table th:first-child::before{content:"Holat";font-size:12px}
+
+/* ======================================================================================
+   v25c: «Dinamika & AG» → «Ma'lumot yuklash» tabi ichidagi 5 ta yuklash tugmasi (to'q fonda)
+   ====================================================================================== */
+.da-dark .content .tabs.da-sub{background:transparent;border:0;box-shadow:none;backdrop-filter:none;padding:0}
+.da-dark .content .tabs.da-sub .tab{background:rgba(18,16,56,.7);border:1px solid var(--dk-line2);color:var(--dk-mut);box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.da-dark .content .tabs.da-sub .tab svg{color:#a78bfa;filter:none}
+.da-dark .content .tabs.da-sub .tab:hover{color:#fff;border-color:#a78bfa;box-shadow:0 8px 22px rgba(124,58,237,.3)}
+.da-dark .content .tabs.da-sub .tab.on{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-color:transparent;box-shadow:0 8px 24px rgba(124,58,237,.5)}
+.da-dark .content .tabs.da-sub .tab.on svg{color:#fff}
+.tabs.da-sub .tab span{display:inline!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.da-lists .dl-files-w{margin-top:18px}
+@media (max-width:1000px){.tabs.tabs-sub.cas-sub.da-sub{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){.tabs.tabs-sub.cas-sub.da-sub{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.da-dark .content .upl .drops.one{grid-template-columns:1fr}
+.da-dark .content .upl .drops.one .drop{min-height:190px;justify-content:center}
+.da-dark .content .upl .jobs-table td{vertical-align:middle}
+@media (max-width:600px){
+  .tabs.da-tabs:not(.da-sub){overflow-x:auto;scrollbar-width:none}
+  .tabs.da-tabs:not(.da-sub)::-webkit-scrollbar{display:none}
+  .tabs.da-tabs:not(.da-sub) .tab{flex:0 0 auto;padding:10px 12px}
+  .tabs.da-tabs:not(.da-sub) .tab span{overflow:visible;text-overflow:clip}
+  .tabs.da-tabs:not(.da-sub) .tab-glow{display:none}
+  .tabs.da-tabs:not(.da-sub) .tab.on{box-shadow:inset 0 -2px 0 #ef4444}
+}

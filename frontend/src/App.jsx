@@ -73,8 +73,8 @@ export default function App() {
           <Route path="/zayavkalar/sozlamalar" element={<Navigate to="/loyiha-sozlamalari?t=zayavka" replace />} />
           <Route path="/tumanlar" element={<Navigate to="/loyiha-sozlamalari?t=tumanlar" replace />} />
           <Route path="/xarita" element={<Guard perm="map.view"><MapPage /></Guard>} />
-          <Route path="/dinamika-ag" element={<Guard any={['nation.view', 'republic.view', 'ag.view', 'agq.view']}><DinamikaAg section="jadval" /></Guard>} />
-          <Route path="/malumot-yuklash" element={<Guard any={['nation.upload', 'republic.upload', 'ag.upload', 'agq.upload']}><DinamikaAg section="yuklash" /></Guard>} />
+          <Route path="/dinamika-ag" element={<Guard any={['nation.view', 'republic.view', 'ag.view', 'agq.view', 'nation.upload', 'republic.upload', 'ag.upload', 'agq.upload']}><DinamikaAg /></Guard>} />
+          <Route path="/malumot-yuklash" element={<OldRedirect tab="upload" />} />
           <Route path="/respublika-dinamikasi" element={<OldRedirect tab="r-dinamika" />} />
           <Route path="/respublika" element={<OldRedirect tab="dinamika" />} />
           <Route path="/ag" element={<OldRedirect tab="ag-old" />} />
@@ -82,7 +82,7 @@ export default function App() {
           <Route path="/loyiha-sozlamalari" element={<Guard any={['districts.manage', 'terms.manage', 'zv.settings']}><Settings section="loyiha" /></Guard>} />
           <Route path="/sozlamalar" element={<SettingsRedirect />} />
           <Route path="/brigadalar" element={<Navigate to="/dinamika?t=ub" replace />} />
-          <Route path="/yuklash" element={<Navigate to="/malumot-yuklash?t=ag" replace />} />
+          <Route path="/yuklash" element={<Navigate to="/dinamika-ag?t=yuklash&u=r-ag" replace />} />
           <Route path="/xodimlar" element={<Guard perm="users.manage"><Users /></Guard>} />
           <Route path="/xodimlar/:id" element={<Guard perm="users.manage"><UserDetail /></Guard>} />
           <Route path="/arizalar" element={<Guard perm="users.apply"><Applications /></Guard>} />
